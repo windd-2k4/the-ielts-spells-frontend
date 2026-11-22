@@ -1,9 +1,10 @@
 import {
   ArrowClockwise, ArrowCounterClockwise, Brain, CaretDown, CaretLeft, CaretRight, ChartBar, Check, CheckCircle, CircleNotch, ClipboardText, Copy,
   DotsSixVertical, FileText, FloppyDisk, FunnelSimple, Infinity as InfinityIcon, MagnifyingGlass, Microphone, Minus, NotePencil,
-  PaperPlaneTilt, Plus, ShieldCheck, Sparkle, UsersThree, WarningCircle, X,
+  PaperPlaneTilt, Plus, ShieldCheck, Sparkle, UsersThree, WarningCircle, Waveform, X,
 } from "@phosphor-icons/react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import type { AnswerUpgrade, SpeechMetrics } from "@ielts/contracts";
 import { useAuth } from "../auth/AuthContext";
 import AuthenticatedMediaImage from "../components/test-builder/AuthenticatedMediaImage";
 import { apiFetch, apiMediaUrl, revokeMediaUrl } from "../lib/api";
@@ -38,6 +39,8 @@ type SpeakingEvaluation = {
   aiStatus: string; overallBandAi: number | null; criteria: Record<string, Criterion>;
   aiStrengths: string[]; aiImprovements: string[]; teacherStatus: string; overallBandTeacher: number | null;
   teacherFeedback: string | null; teacherStrengths: string[]; teacherImprovements: string[]; createdAt: string;
+  speechMetrics?: SpeechMetrics | null;
+  answerUpgrades?: AnswerUpgrade[] | null;
 };
 type EntitlementMode = "DISABLED" | "LIMITED" | "UNLIMITED";
 type Entitlement = {
@@ -571,11 +574,143 @@ function SpeakingPanel() {
         <section className="rounded-2xl border border-outline-variant/65 bg-surface p-4"><h3 className="text-sm font-extrabold">Bản ghi toàn bài</h3><div className="custom-scrollbar mt-3 max-h-[650px] space-y-3 overflow-y-auto pr-1">{selected.segments?.map((segment, index) => <article key={`${segment.questionKey}-${index}`} className="rounded-xl border border-outline-variant/55 bg-surface-container-low/35 p-3"><strong className="block text-xs text-primary">Câu {index + 1}</strong><p className="mt-2 whitespace-pre-wrap font-serif text-sm leading-6">{segment.transcript || "Chưa có transcript."}</p>{segment.audioUrl ? <AuthenticatedSpeakingAudio src={segment.audioUrl}/> : <span className="mt-2 block text-[11px] text-on-surface-variant">Không có file ghi âm.</span>}</article>)}</div></section>
         <div className="space-y-4">
           <AiSummary status={selected.aiStatus} overall={selected.overallBandAi} criteria={selected.criteria} labels={speakingLabels} strengths={selected.aiStrengths} improvements={selected.aiImprovements}/>
+          <SpeakingAiInsights speechMetrics={selected.speechMetrics} answerUpgrades={selected.answerUpgrades}/>
           <TeacherForm overall={calculatedOverall} setOverall={setOverall} overallReadOnly criteria={keys} labels={speakingLabels} bands={bands} setBands={setBands} feedback={criterionFeedback} setFeedback={setCriterionFeedback} feedbackText={feedback} setFeedbackText={setFeedback} strengths={strengths} setStrengths={setStrengths} improvements={improvements} setImprovements={setImprovements} saving={saving} published={selected.teacherStatus === "PUBLISHED"} onSave={save}/>
         </div>
       </section>
     </div> : null}
   </EvaluationLayout>;
+}
+
+function SpeakingAiInsights({
+  speechMetrics,
+  answerUpgrades,
+}: {
+  speechMetrics?: SpeakingEvaluation["speechMetrics"];
+  answerUpgrades?: SpeakingEvaluation["answerUpgrades"];
+}) {
+  const wpm = speechMetrics?.wordsPerMinute ?? null;
+  const pauseCount = speechMetrics?.pauseCount ?? null;
+  const rawFillers = speechMetrics?.fillerWords;
+  const fillers = useMemo(() => {
+    if (!rawFillers) return [];
+    return Object.entries(rawFillers).map(([word, count]) => ({ word, count }));
+  }, [rawFillers]);
+
+  const issues = (speechMetrics?.pronunciationIssues ?? []).filter(Boolean);
+  const upgrades = answerUpgrades ?? [];
+
+  if (wpm == null && pauseCount == null && fillers.length === 0 && issues.length === 0 && upgrades.length === 0) {
+    return null;
+  }
+
+  return (
+    <section className="rounded-2xl border border-purple-200 bg-purple-50/40 p-4 space-y-3.5">
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="flex items-center gap-2 text-sm font-extrabold text-purple-950">
+          <Waveform className="text-purple-700" size={17} />
+          Phân tích chuyên sâu (Acoustics & Upgrades)
+        </h3>
+        <span className="rounded-full bg-purple-200/80 px-2.5 py-0.5 text-[10px] font-extrabold text-purple-900 uppercase">
+          AI v4
+        </span>
+      </div>
+
+      {/* Fluency & Acoustic Metrics */}
+      {(wpm != null || pauseCount != null || fillers.length > 0) && (
+        <div className="space-y-2">
+          <div className="grid gap-2 sm:grid-cols-2">
+            <div className="rounded-xl border border-purple-100 bg-white p-3">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Tốc độ nói trung bình</span>
+              <div className="mt-1 flex items-baseline gap-2">
+                <strong className="text-xl font-extrabold text-slate-900">{wpm ?? "—"} WPM</strong>
+                <span className="text-xs font-semibold text-emerald-700">
+                  {wpm == null ? "" : wpm < 110 ? "Hơi chậm" : wpm > 155 ? "Hơi nhanh" : "Chuẩn tự nhiên (110-155)"}
+                </span>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-purple-100 bg-white p-3">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Khoảng ngập / ngắt nghỉ</span>
+              <div className="mt-1 flex items-baseline gap-2">
+                <strong className="text-xl font-extrabold text-slate-900">{pauseCount ?? 0} lần</strong>
+                <span className="text-xs font-semibold text-slate-600">
+                  {speechMetrics?.pauseCountEstimated ? "AI ước lượng · " : ""}ngập &gt; 1.5s
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {fillers.length > 0 && (
+            <div className="rounded-xl border border-purple-100 bg-white p-2.5">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Từ đệm phát hiện (Filler words)</span>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {fillers.map((f, idx) => (
+                  <span key={idx} className="inline-flex items-center gap-1 rounded-md bg-rose-50 px-2 py-0.5 text-xs font-bold text-rose-700 ring-1 ring-rose-200">
+                    <span>{f.word}</span>
+                    <span className="rounded-full bg-rose-200 px-1.5 py-0.2 text-[10px]">{f.count}</span>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Pronunciation issues */}
+      {issues.length > 0 && (
+        <div className="space-y-1.5">
+          <h4 className="text-xs font-extrabold text-purple-900">Chi tiết phát âm & Phiên âm IPA ({issues.length} từ)</h4>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {issues.map((issue, idx) => {
+              return (
+                <div key={idx} className="rounded-xl border border-purple-100 bg-white p-2.5 text-xs">
+                  <div className="flex items-center justify-between">
+                    <strong className="font-bold text-slate-900">{issue.word}</strong>
+                    <div className="flex items-center gap-1.5 font-mono text-[11px]">
+                      {issue.ipa && <span className="rounded bg-emerald-50 px-1.5 py-0.5 font-semibold text-emerald-800 ring-1 ring-emerald-200">/{issue.ipa}/</span>}
+                    </div>
+                  </div>
+                  {issue.issue && <p className="mt-1 text-[11px] text-slate-600">{issue.issue}</p>}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Answer Upgrades */}
+      {upgrades.length > 0 && (
+        <div className="space-y-1.5">
+          <h4 className="text-xs font-extrabold text-purple-900">Gợi ý nâng cấp câu trả lời (Band 7.5+ Booster)</h4>
+          <div className="space-y-2">
+            {upgrades.map((u, idx) => {
+              const orig = u.originalText;
+              const upg = u.upgradedText;
+              const collocations = u.collocations;
+              return (
+                <div key={idx} className="rounded-xl border border-purple-200 bg-white p-3 space-y-1.5">
+                  <p className="text-xs text-slate-500 italic">"{orig}"</p>
+                  <p className="text-xs font-semibold text-purple-950">AI 7.5+: "{upg}"</p>
+                  {collocations.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1">
+                      <span className="text-[10px] font-bold text-purple-700">Collocations:</span>
+                      {collocations.map((col, cIdx) => (
+                        <span key={cIdx} className="rounded bg-purple-100 px-1.5 py-0.5 text-[11px] font-medium text-purple-900">
+                          {col}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {u.explanation && <p className="text-[11px] text-slate-600">💡 {u.explanation}</p>}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </section>
+  );
 }
 
 function AuthenticatedSpeakingAudio({ src }: { src: string }) {

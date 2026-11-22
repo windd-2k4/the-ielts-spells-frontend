@@ -5,6 +5,7 @@ import { ArrowDown, BookmarkSimple, CheckSquare, Flag, Lightbulb, ListBullets, T
 import { Fragment, useMemo, useState } from "react";
 import { answerValues, cleanDisplayText, groupQuestionLabel, optionLabel, questionOptions } from "./readingFormat";
 import { AuthenticatedDiagramImage } from "./AuthenticatedDiagramImage";
+import { resolveTemplateQuestion, templateUsesRelativeQuestionSlots } from "./readingTemplateSlots";
 import styles from "./ReadingAttemptPlayer.module.css";
 
 export type ReadingQuestionGroupProps = {
@@ -1306,6 +1307,7 @@ function GapFillQuestionGroup({
       ? cleanDisplayText(group.answerConfig.gapFillTemplate)
       : "";
   const contentTitle = gapFillContentTitle(group);
+  const useRelativeTemplateSlots = templateUsesRelativeQuestionSlots(group, rawTemplate);
 
   const questionByNumber = useMemo(() => {
     const map = new Map<number, ReadingQuestion>();
@@ -1422,9 +1424,7 @@ function GapFillQuestionGroup({
                     if (token.type === "text") {
                       return <span key={tokenIdx}>{token.text}</span>;
                     }
-                    const q =
-                      questionByNumber.get(token.questionNo) ??
-                      group.questions[token.questionNo - 1];
+                    const q = resolveTemplateQuestion(group, questionByNumber, token.questionNo, useRelativeTemplateSlots);
                     if (!q) {
                       return <span key={tokenIdx}>[[{token.questionNo}]]</span>;
                     }
@@ -1448,7 +1448,7 @@ function GapFillQuestionGroup({
                       if (token.type === "text") {
                         return <span key={tokenIdx}>{token.text}</span>;
                       }
-                      const q = questionByNumber.get(token.questionNo) ?? question;
+                      const q = question;
                       return renderGapSlot(q);
                     })}
                   </div>
@@ -1549,6 +1549,7 @@ function TableCompletionGroup({
       ? cleanDisplayText(group.answerConfig.gapFillTemplate)
       : "";
   const contentTitle = gapFillContentTitle(group);
+  const useRelativeTemplateSlots = templateUsesRelativeQuestionSlots(group, rawTemplate);
 
   const questionByNumber = useMemo(() => {
     const map = new Map<number, ReadingQuestion>();
@@ -1621,7 +1622,7 @@ function TableCompletionGroup({
                           if (token.type === "text") {
                             return <span key={tIdx}>{token.text}</span>;
                           }
-                          const q = questionByNumber.get(token.questionNo) ?? group.questions[token.questionNo - 1];
+                          const q = resolveTemplateQuestion(group, questionByNumber, token.questionNo, useRelativeTemplateSlots);
                           if (!q) return <span key={tIdx}>[[{token.questionNo}]]</span>;
                           return (
                             <GapInlineSlot
@@ -1708,6 +1709,7 @@ function FlowChartCompletionGroup({
       ? cleanDisplayText(group.answerConfig.gapFillTemplate)
       : "";
   const contentTitle = gapFillContentTitle(group);
+  const useRelativeTemplateSlots = templateUsesRelativeQuestionSlots(group, rawTemplate);
 
   const questionByNumber = useMemo(() => {
     const map = new Map<number, ReadingQuestion>();
@@ -1774,7 +1776,7 @@ function FlowChartCompletionGroup({
                 {step.body.includes("[[") ? (
                   parseLineTokens(step.body).map((token, tIdx) => {
                     if (token.type === "text") return <span key={tIdx}>{token.text}</span>;
-                    const q = questionByNumber.get(token.questionNo) ?? group.questions[token.questionNo - 1];
+                    const q = resolveTemplateQuestion(group, questionByNumber, token.questionNo, useRelativeTemplateSlots);
                     if (!q) return <span key={tIdx}>[[{token.questionNo}]]</span>;
                     return (
                       <GapInlineSlot

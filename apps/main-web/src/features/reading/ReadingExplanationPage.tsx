@@ -34,6 +34,7 @@ import {
 } from "./readingFormat";
 import { ReadingStatePanel } from "./ReadingStatePanel";
 import { AuthenticatedDiagramImage } from "./AuthenticatedDiagramImage";
+import { resolveTemplateQuestion, templateUsesRelativeQuestionSlots } from "./readingTemplateSlots";
 import styles from "./ReadingExplanationPage.module.css";
 
 function hasEvidenceForQuestion(qResult: ReadingQuestionResult | undefined): boolean {
@@ -1866,6 +1867,7 @@ function ListeningPromptDisplay({
       ? group.answerConfig.gapFillTemplate.trim()
       : "";
   const contentTitle = gapFillContentTitle(group);
+  const useRelativeTemplateSlots = templateUsesRelativeQuestionSlots(group, rawTemplate);
 
   const questionByNumber = useMemo(() => {
     const map = new Map<number, ReadingQuestion>();
@@ -1917,9 +1919,7 @@ function ListeningPromptDisplay({
                 if (token.type === "text") {
                   return <span key={tokenIdx}>{token.text}</span>;
                 }
-                const q =
-                  questionByNumber.get(token.questionNo) ??
-                  group.questions[token.questionNo - 1];
+                const q = resolveTemplateQuestion(group, questionByNumber, token.questionNo, useRelativeTemplateSlots);
                 const isSelected = q && selectedKey === q.key;
                 const qResult = q ? resultByKey.get(q.key) : undefined;
                 const isCorrect = qResult?.correct === true;
@@ -1974,6 +1974,7 @@ function GapFillReviewCard({
       ? group.answerConfig.gapFillTemplate.trim()
       : "";
   const contentTitle = gapFillContentTitle(group);
+  const useRelativeTemplateSlots = templateUsesRelativeQuestionSlots(group, rawTemplate);
 
   const questionByNumber = useMemo(() => {
     const map = new Map<number, ReadingQuestion>();
@@ -2024,9 +2025,7 @@ function GapFillReviewCard({
                   if (token.type === "text") {
                     return <span key={tokenIdx}>{token.text}</span>;
                   }
-                  const q =
-                    questionByNumber.get(token.questionNo) ??
-                    group.questions[token.questionNo - 1];
+                  const q = resolveTemplateQuestion(group, questionByNumber, token.questionNo, useRelativeTemplateSlots);
                   if (!q) {
                     return <span key={tokenIdx}>[[{token.questionNo}]]</span>;
                   }
@@ -2073,7 +2072,7 @@ function GapFillReviewCard({
                     if (token.type === "text") {
                       return <span key={tokenIdx}>{token.text}</span>;
                     }
-                    const q = questionByNumber.get(token.questionNo) ?? question;
+                    const q = question;
                     const slotResult = resultByKey.get(q.key);
                     const slotResp = attemptResponses.find((r) => r.questionKey === q.key);
                     const slotAnswerText = answerValues(slotResp?.answer).join(", ");
@@ -2178,6 +2177,7 @@ function TableReviewCard({
       ? group.answerConfig.gapFillTemplate.trim()
       : "";
   const contentTitle = gapFillContentTitle(group);
+  const useRelativeTemplateSlots = templateUsesRelativeQuestionSlots(group, rawTemplate);
 
   const questionByNumber = useMemo(() => {
     const map = new Map<number, ReadingQuestion>();
@@ -2234,9 +2234,7 @@ function TableReviewCard({
                         if (token.type === "text") {
                           return <span key={tIdx}>{token.text}</span>;
                         }
-                        const q =
-                          questionByNumber.get(token.questionNo) ??
-                          group.questions[token.questionNo - 1];
+                        const q = resolveTemplateQuestion(group, questionByNumber, token.questionNo, useRelativeTemplateSlots);
                         if (!q) return <span key={tIdx}>[[{token.questionNo}]]</span>;
                         const qResult = resultByKey.get(q.key);
                         const studentResp = attemptResponses.find((r) => r.questionKey === q.key);
@@ -2342,6 +2340,7 @@ function FlowChartReviewCard({
       ? group.answerConfig.gapFillTemplate.trim()
       : "";
   const contentTitle = gapFillContentTitle(group);
+  const useRelativeTemplateSlots = templateUsesRelativeQuestionSlots(group, rawTemplate);
 
   const questionByNumber = useMemo(() => {
     const map = new Map<number, ReadingQuestion>();
@@ -2393,9 +2392,7 @@ function FlowChartReviewCard({
               {step.body.includes("[[") ? (
                 parseLineTokensReview(step.body).map((token, tIdx) => {
                   if (token.type === "text") return <span key={tIdx}>{token.text}</span>;
-                  const q =
-                    questionByNumber.get(token.questionNo) ??
-                    group.questions[token.questionNo - 1];
+                  const q = resolveTemplateQuestion(group, questionByNumber, token.questionNo, useRelativeTemplateSlots);
                   if (!q) return <span key={tIdx}>[[{token.questionNo}]]</span>;
                   const qResult = resultByKey.get(q.key);
                   const studentResp = attemptResponses.find((r) => r.questionKey === q.key);

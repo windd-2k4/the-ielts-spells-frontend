@@ -759,6 +759,28 @@ export interface SpeakingAudioUpload {
   durationMs: number;
 }
 
+export interface PronunciationIssue {
+  word: string;
+  ipa: string;
+  issue: string;
+}
+
+export interface SpeechMetrics {
+  wordsPerMinute: number | null;
+  pauseCount: number | null;
+  pauseCountEstimated: boolean;
+  fillerWords: Record<string, number>;
+  pronunciationIssues: PronunciationIssue[];
+}
+
+export interface AnswerUpgrade {
+  questionKey: string;
+  originalText: string;
+  upgradedText: string;
+  collocations: string[];
+  explanation: string;
+}
+
 export interface SpeakingEvaluationResult {
   questionKey: string;
   status: string;
@@ -782,6 +804,8 @@ export interface SpeakingEvaluationResult {
   teacherStrengths: string[];
   teacherImprovements: string[];
   teacherPublishedAt: string | null;
+  speechMetrics: SpeechMetrics;
+  answerUpgrades: AnswerUpgrade[];
 }
 
 export interface SpeakingAttemptResult {

@@ -5,24 +5,54 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
+  BookmarkSimple,
   CaretDown,
   CaretUp,
+  Check,
   CheckCircle,
   Clock,
   House,
+  LightbulbFilament,
   Lock,
   Pause,
   PencilSimple,
   Play,
   Sparkle,
+  SpeakerHigh,
   SpinnerGap,
+  TrendUp,
   WarningCircle,
+  Waveform,
 } from "@phosphor-icons/react";
-import type { SpeakingAttemptResult } from "@ielts/contracts";
+import type { AnswerUpgrade, PronunciationIssue, SpeakingAttemptResult, SpeechMetrics, SpeakingEvaluationResult } from "@ielts/contracts";
 import { StudentSessionGate } from "@/features/student-auth/StudentSessionGate";
 import { apiMediaUrl, revokeMediaUrl } from "@/lib/api";
+import { addVocabularyCard } from "@/features/flashcards/flashcardApi";
 import { getSpeakingAttemptResult, requestSpeakingAiEvaluation } from "./speakingApi";
 import styles from "./SpeakingResultPage.module.css";
+
+function getWpm(metrics?: SpeechMetrics | null): number | null {
+  return metrics?.wordsPerMinute ?? null;
+}
+
+function getPauseCount(metrics?: SpeechMetrics | null): number | null {
+  return metrics?.pauseCount ?? null;
+}
+
+function getFillerWords(metrics?: SpeechMetrics | null): Array<{ word: string; count: number }> {
+  if (!metrics) return [];
+  return Object.entries(metrics.fillerWords ?? {}).map(([word, count]) => ({ word, count }));
+}
+
+function getPronunciationIssues(metrics?: SpeechMetrics | null): PronunciationIssue[] {
+  if (!metrics) return [];
+  return (metrics.pronunciationIssues ?? []).filter(Boolean);
+}
+
+function getAnswerUpgrades(evalItem?: SpeakingEvaluationResult | null): AnswerUpgrade[] {
+  if (!evalItem?.answerUpgrades) return [];
+  return evalItem.answerUpgrades;
+}
 
 export function SpeakingResultPage({ attemptId }: { attemptId: string }) {
   return (
@@ -53,8 +83,34 @@ function SpeakingResultContent({ attemptId }: { attemptId: string }) {
     3: true,
   });
 
-  // Right Tab (IELTS 4 Assessment Criteria)
-  const [activeTab, setActiveTab] = useState<"PRONUNCIATION" | "GRAMMAR" | "VOCAB" | "FLUENCY">("PRONUNCIATION");
+  // Right Tab (IELTS 4 Assessment Criteria + Band 7.5+ Upgrades)
+  const [activeTab, setActiveTab] = useState<"PRONUNCIATION" | "GRAMMAR" | "VOCAB" | "FLUENCY" | "UPGRADES">("PRONUNCIATION");
+  const [savedCollocations, setSavedCollocations] = useState<Record<string, boolean>>({});
+  const [savingCollocation, setSavingCollocation] = useState<string | null>(null);
+
+  async function handleSaveCollocation(collocation: string, original = "", upgraded = "") {
+    if (savedCollocations[collocation] || savingCollocation) return;
+    setSavingCollocation(collocation);
+    try {
+      await addVocabularyCard({
+        term: collocation,
+        meaning: `Collocation Band 7.5+ (từ bài Speaking)`,
+        exampleSentence: upgraded || undefined,
+        note: original ? `Nâng cấp từ câu: "${original}"` : undefined,
+        sourceLabel: "IELTS Speaking AI Upgrade",
+      });
+      setSavedCollocations((prev) => ({ ...prev, [collocation]: true }));
+    } catch {
+      try {
+        await navigator.clipboard.writeText(collocation);
+        setActionError(`Đã sao chép "${collocation}" vào clipboard.`);
+      } catch {
+        setActionError("Không thể lưu hoặc sao chép cụm từ.");
+      }
+    } finally {
+      setSavingCollocation(null);
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -191,7 +247,15 @@ function SpeakingResultContent({ attemptId }: { attemptId: string }) {
       ? { key: "grammatical_range_accuracy", label: "Grammatical Range & Accuracy", band: evaluation?.grammarBand }
       : activeTab === "VOCAB"
         ? { key: "lexical_resource", label: "Lexical Resource", band: evaluation?.lexicalBand }
-        : { key: "fluency_coherence", label: "Fluency & Coherence", band: evaluation?.fluencyBand };
+        : activeTab === "FLUENCY"
+          ? { key: "fluency_coherence", label: "Fluency & Coherence", band: evaluation?.fluencyBand }
+          : { key: "upgrades", label: "Band 7.5+ Upgrades", band: null };
+
+  const wpm = getWpm(evaluation?.speechMetrics);
+  const pauseCount = getPauseCount(evaluation?.speechMetrics);
+  const fillerWords = getFillerWords(evaluation?.speechMetrics);
+  const pronunciationIssues = getPronunciationIssues(evaluation?.speechMetrics);
+  const answerUpgrades = getAnswerUpgrades(evaluation);
 
   return (
     <div className={styles.page}>
@@ -424,6 +488,24 @@ function SpeakingResultContent({ attemptId }: { attemptId: string }) {
                 <span className={styles.dotFluency} />
                 <span>Độ trôi chảy</span>
               </button>
+
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "UPGRADES"}
+                onClick={() => setActiveTab("UPGRADES")}
+                className={`${styles.criteriaTabBtn} ${
+                  activeTab === "UPGRADES" ? styles.criteriaTabBtnActive : ""
+                }`}
+              >
+                <span className={styles.dotUpgrades} />
+                <span>Nâng cấp 7.5+</span>
+                {answerUpgrades.length > 0 && (
+                  <span style={{ fontSize: 10, background: "#8B5CF6", color: "#fff", padding: "1px 5px", borderRadius: 8, fontWeight: 800 }}>
+                    {answerUpgrades.length}
+                  </span>
+                )}
+              </button>
             </div>
 
             {actionError ? <div className={styles.inlineError}><WarningCircle weight="fill" />{actionError}</div> : null}
@@ -431,10 +513,188 @@ function SpeakingResultContent({ attemptId }: { attemptId: string }) {
             <div className={styles.aiEvaluationBox}>
               {!result.resultVisible ? <><div className={styles.aiLockCircle}><Lock size={22} weight="bold"/></div><h3>Kết quả chưa được mở</h3><p>Giáo viên hoặc khóa học sẽ mở kết quả khi đến thời điểm phù hợp.</p></> : null}
               {result.resultVisible && pending ? <><SpinnerGap size={30} className={styles.spinIcon}/><h3>TIS đang nghe và chấm toàn bộ bài nói</h3><p>Bạn có thể rời trang; kết quả sẽ tự cập nhật khi bốn tiêu chí IELTS được xử lý xong.</p></> : null}
-              {result.resultVisible && evaluation?.status === "AI_COMPLETED" ? <>
-                <div className={styles.overallBand}><span>TIS Overall band</span><strong>{evaluation.overallBand?.toFixed(1)}</strong></div>
-                <div className={styles.criterionResult}><div><span>{criterion.label}</span><strong>{criterion.band?.toFixed(1) ?? "-"}</strong></div><p>{evaluation.criteriaFeedback[criterion.key] || "Chưa có nhận xét."}</p></div>
-              </> : null}
+              {result.resultVisible && evaluation?.status === "AI_COMPLETED" ? (
+                <>
+                  <div className={styles.overallBand}>
+                    <span>TIS Overall band</span>
+                    <strong>{evaluation.overallBand?.toFixed(1)}</strong>
+                  </div>
+
+                  {activeTab === "UPGRADES" ? (
+                    <div className={styles.upgradesSection}>
+                      <div className={styles.upgradesHeader}>
+                        <span style={{ display: "flex", alignItems: "center", gap: 5 }}>
+                          <TrendUp size={16} weight="bold" />
+                          <span>Đề xuất diễn đạt Band 7.5+ ({answerUpgrades.length})</span>
+                        </span>
+                        <span style={{ fontSize: 10, color: "var(--muted)", fontWeight: 600 }}>Click cụm từ để lưu sổ từ</span>
+                      </div>
+
+                      {answerUpgrades.length === 0 ? (
+                        <p style={{ fontSize: 12, color: "var(--muted)", fontStyle: "italic", textAlign: "center", padding: "12px 0" }}>
+                          Chưa có gợi ý nâng cấp cho lượt chấm này.
+                        </p>
+                      ) : (
+                        answerUpgrades.map((upgrade, idx) => {
+                          const orig = upgrade.originalText;
+                          const upg = upgrade.upgradedText;
+                          const collocations = upgrade.collocations;
+
+                          return (
+                            <div key={idx} className={styles.upgradeCard}>
+                              <p className={styles.originalSnippet}>
+                                <strong>Câu gốc:</strong> "{orig}"
+                              </p>
+                              <p className={styles.upgradedSnippet}>
+                                <strong>AI Band 7.5+:</strong> "{upg}"
+                              </p>
+
+                              {collocations.length > 0 && (
+                                <div className={styles.collocationRow}>
+                                  <span className={styles.collocationLabel}>Collocations đắt giá:</span>
+                                  <div className={styles.collocationPills}>
+                                    {collocations.map((col, cIdx) => {
+                                      const isSaved = !!savedCollocations[col];
+                                      const isSaving = savingCollocation === col;
+                                      return (
+                                        <button
+                                          key={cIdx}
+                                          type="button"
+                                          onClick={() => void handleSaveCollocation(col, orig, upg)}
+                                          disabled={isSaving}
+                                          className={`${styles.collocationPill} ${isSaved ? styles.collocationPillSaved : ""}`}
+                                          title={isSaved ? "Đã lưu vào Sổ từ" : "Lưu collocation này vào Sổ từ"}
+                                        >
+                                          {isSaved ? <Check size={12} weight="bold" /> : <BookmarkSimple size={12} weight="bold" />}
+                                          <span>{col}</span>
+                                          {isSaved && <span style={{ fontSize: 9 }}>(Đã lưu)</span>}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              )}
+
+                              {upgrade.explanation && (
+                                <p className={styles.upgradeExplanation}>
+                                  💡 {upgrade.explanation}
+                                </p>
+                              )}
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  ) : (
+                    <>
+                      <div className={styles.criterionResult}>
+                        <div>
+                          <span>{criterion.label}</span>
+                          <strong>{criterion.band?.toFixed(1) ?? "-"}</strong>
+                        </div>
+                        <p>{evaluation.criteriaFeedback[criterion.key] || "Chưa có nhận xét."}</p>
+                      </div>
+
+                      {/* Fluency Metrics */}
+                      {activeTab === "FLUENCY" && (wpm != null || pauseCount != null || fillerWords.length > 0) && (
+                        <div className={styles.metricsSection}>
+                          <div className={styles.metricsHeading}>
+                            <Waveform size={14} weight="bold" />
+                            <span>Chỉ số độ lưu loát & âm học</span>
+                          </div>
+
+                          <div className={styles.metricsGrid}>
+                            <div className={styles.metricCard}>
+                              <span className={styles.metricCardLabel}>Tốc độ nói (WPM)</span>
+                              <span className={styles.metricCardValue}>{wpm ?? "—"}</span>
+                              <span className={styles.metricCardStatus}>
+                                {wpm == null
+                                  ? ""
+                                  : wpm < 110
+                                  ? "Hơi chậm (< 110)"
+                                  : wpm > 155
+                                  ? "Hơi nhanh (> 155)"
+                                  : "Chuẩn tự nhiên (110-155)"}
+                              </span>
+                            </div>
+
+                            <div className={styles.metricCard}>
+                              <span className={styles.metricCardLabel}>Khoảng lặng / ngập</span>
+                              <span className={styles.metricCardValue}>{pauseCount ?? 0}</span>
+                              <span className={styles.metricCardStatus} style={{ color: (pauseCount ?? 0) > 5 ? "#B91C1C" : "#059669" }}>
+                                {evaluation.speechMetrics?.pauseCountEstimated ? "AI ước lượng · " : ""}
+                                {(pauseCount ?? 0) > 5 ? "Cần giảm ngắt nghỉ" : "Dưới kiểm soát"}
+                              </span>
+                            </div>
+                          </div>
+
+                          {fillerWords.length > 0 && (
+                            <div className={styles.fillerWordsBox}>
+                              <div className={styles.fillerWordsLabel}>
+                                <span>Từ đệm phát hiện (Filler words)</span>
+                                <span style={{ fontSize: 10, color: "#B91C1C", fontWeight: 700 }}>
+                                  {fillerWords.reduce((acc, f) => acc + f.count, 0)} từ
+                                </span>
+                              </div>
+                              <div className={styles.fillerPills}>
+                                {fillerWords.map((item, idx) => (
+                                  <span key={idx} className={styles.fillerPill}>
+                                    <span>{item.word}</span>
+                                    <span className={styles.fillerPillCount}>{item.count}</span>
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Pronunciation IPA Errors */}
+                      {activeTab === "PRONUNCIATION" && pronunciationIssues.length > 0 && (
+                        <div className={styles.metricsSection}>
+                          <div className={styles.metricsHeading}>
+                            <SpeakerHigh size={14} weight="bold" />
+                            <span>Chi tiết phát âm & Phiên âm IPA ({pronunciationIssues.length})</span>
+                          </div>
+
+                          <div className={styles.pronunciationBox}>
+                            {pronunciationIssues.map((issue, idx) => {
+                              return (
+                                <div key={idx} className={styles.pronunciationCard}>
+                                  <div className={styles.pronunciationWordRow}>
+                                    <span className={styles.pronunciationWord}>{issue.word}</span>
+                                    <div className={styles.ipaBadges}>
+                                      {issue.ipa && <span className={styles.ipaExpected} title="Phiên âm chuẩn">/{issue.ipa}/</span>}
+                                    </div>
+                                  </div>
+                                  {issue.issue && <p className={styles.pronunciationNote}>{issue.issue}</p>}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Callout to Upgrades if available */}
+                      {answerUpgrades.length > 0 && (
+                        <div style={{ marginTop: 10, width: "100%", padding: "8px 10px", borderRadius: 10, background: "#FAF5FF", border: "1px dashed #DDD6FE", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+                          <span style={{ fontSize: 11, color: "#6B21A8", fontWeight: 700, display: "flex", alignItems: "center", gap: 4 }}>
+                            <LightbulbFilament size={14} weight="fill" />
+                            Có {answerUpgrades.length} câu gợi ý nâng Band 7.5+
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab("UPGRADES")}
+                            style={{ fontSize: 11, fontWeight: 800, color: "#7C3AED", background: "#EDE9FE", border: "none", borderRadius: 6, padding: "3px 8px", cursor: "pointer" }}
+                          >
+                            Xem ngay
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </>
+              ) : null}
               {result.resultVisible && !pending && evaluation?.status !== "AI_COMPLETED" ? <>
                 <div className={styles.aiLockCircle}>{result.aiEligible ? <Sparkle size={22} weight="fill"/> : <Lock size={22} weight="bold"/>}</div>
                 <h3>{evaluation?.status === "FAILED" ? "TIS chưa thể hoàn tất lần chấm" : result.aiEligible ? "Nhận đánh giá Speaking từ TIS" : "Bạn chưa có lượt chấm Speaking AI"}</h3>
