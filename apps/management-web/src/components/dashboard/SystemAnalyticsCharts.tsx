@@ -9,8 +9,8 @@ type Props = {
 };
 
 const width = 1200;
-const height = 320;
-const padding = { top: 24, right: 58, bottom: 48, left: 58 };
+const height = 340;
+const padding = { top: 30, right: 76, bottom: 56, left: 76 };
 
 export default function SystemAnalyticsCharts({
   trendPoints,
@@ -36,12 +36,15 @@ export default function SystemAnalyticsCharts({
     ? scoredDays.reduce((sum, point) => sum + (point.averageScore ?? 0), 0) /
       scoredDays.length
     : null;
-  const stepX = trendPoints.length > 1 ? chartWidth / (trendPoints.length - 1) : 0;
   const barWidth = Math.min(28, Math.max(10, chartWidth / Math.max(18, trendPoints.length * 2.2)));
+  const edgeInset = barWidth / 2 + 10;
+  const dataWidth = chartWidth - edgeInset * 2;
+  const stepX = trendPoints.length > 1 ? dataWidth / (trendPoints.length - 1) : 0;
+  const xLabelStep = Math.max(1, Math.ceil(trendPoints.length / 10));
   const getX = (index: number) =>
     trendPoints.length === 1
       ? padding.left + chartWidth / 2
-      : padding.left + index * stepX;
+      : padding.left + edgeInset + index * stepX;
   const getAttemptY = (value: number) =>
     padding.top + chartHeight - (value / maxAttempts) * chartHeight;
   const getScoreY = (value: number) =>
@@ -134,19 +137,21 @@ export default function SystemAnalyticsCharts({
                     stroke="#DED7DA"
                   />
                   <text
-                    x={padding.left - 12}
-                    y={y + 4}
+                    x={padding.left - 14}
+                    y={y + 5}
                     textAnchor="end"
                     fill="currentColor"
-                    className="text-[10px] font-semibold text-on-surface-variant"
+                    fontSize={14}
+                    className="font-semibold text-on-surface-variant"
                   >
                     {Math.round(maxAttempts * ratio)}
                   </text>
                   <text
-                    x={width - padding.right + 12}
-                    y={y + 4}
+                    x={width - padding.right + 14}
+                    y={y + 5}
                     fill="currentColor"
-                    className="text-[10px] font-semibold text-on-surface-variant"
+                    fontSize={14}
+                    className="font-semibold text-on-surface-variant"
                   >
                     {(9 * ratio).toFixed(1)}
                   </text>
@@ -154,15 +159,16 @@ export default function SystemAnalyticsCharts({
               );
             })}
 
-            <text x={padding.left} y={14} fill="currentColor" className="text-[10px] font-bold text-on-surface-variant">
+            <text x={padding.left} y={16} fill="currentColor" fontSize={13} className="font-bold text-on-surface-variant">
               Lượt bài
             </text>
             <text
               x={width - padding.right}
-              y={14}
+              y={16}
               textAnchor="end"
               fill="currentColor"
-              className="text-[10px] font-bold text-on-surface-variant"
+              fontSize={13}
+              className="font-bold text-on-surface-variant"
             >
               Band IELTS
             </text>
@@ -205,15 +211,18 @@ export default function SystemAnalyticsCharts({
                       opacity={hoveredIndex === index ? 1 : 0.78}
                     />
                   )}
-                  <text
-                    x={x}
-                    y={height - 16}
-                    textAnchor="middle"
-                    fill="currentColor"
-                    className="text-[10px] font-medium text-on-surface-variant"
-                  >
-                    {point.dateLabel}
-                  </text>
+                  {(index % xLabelStep === 0 || index === trendPoints.length - 1) && (
+                    <text
+                      x={x}
+                      y={height - 18}
+                      textAnchor="middle"
+                      fill="currentColor"
+                      fontSize={13}
+                      className="font-medium text-on-surface-variant"
+                    >
+                      {point.dateLabel}
+                    </text>
+                  )}
                 </g>
               );
             })}
