@@ -10,7 +10,6 @@ import {
   CaretUp,
   Check,
   CheckCircle,
-  Clock,
   House,
   LightbulbFilament,
   Lock,
@@ -230,16 +229,14 @@ function SpeakingResultContent({ attemptId }: { attemptId: string }) {
     );
   }
 
-  // Calculate statistics
-  let totalQuestions = 0;
-  let answeredQuestions = 0;
-  result.parts.forEach((p) => {
-    totalQuestions += p.questions.length;
-    p.questions.forEach((q) => {
-      const res = result.responses.find((r) => r.questionKey === q.questionKey);
-      if (res?.audioUrl || res?.transcript) answeredQuestions++;
-    });
-  });
+  const questionKeys = result.parts.flatMap((part) => part.questions.map((question) => question.questionKey));
+  const responseFor = (questionKey: string) => result.responses.find((response) => response.questionKey === questionKey)
+    ?? (result.variant ? result.responses[questionKeys.indexOf(questionKey)] : undefined);
+  const totalQuestions = questionKeys.length;
+  const answeredQuestions = questionKeys.filter((questionKey) => {
+    const response = responseFor(questionKey);
+    return Boolean(response?.audioUrl || response?.transcript);
+  }).length;
 
   const criterion = activeTab === "PRONUNCIATION"
     ? { key: "pronunciation", label: "Pronunciation", band: evaluation?.pronunciationBand }
@@ -257,73 +254,86 @@ function SpeakingResultContent({ attemptId }: { attemptId: string }) {
   const pronunciationIssues = getPronunciationIssues(evaluation?.speechMetrics);
   const answerUpgrades = getAnswerUpgrades(evaluation);
 
+  const aiCompleted = result.resultVisible && evaluation?.status === "AI_COMPLETED";
+  const aiStatusInfo = !result.resultVisible
+    ? { label: "Chưa mở", className: styles.aiStatusLocked }
+    : pending
+      ? { label: "Đang chấm", className: styles.aiStatusPending }
+      : aiCompleted
+        ? { label: "Đã chấm AI", className: styles.aiStatusDone }
+        : result.aiEligible
+          ? { label: "Sẵn sàng", className: styles.aiStatusReady }
+          : { label: "Chưa mở khóa", className: styles.aiStatusLocked };
+
+  const titleText = !result.variant || result.variant === "FULL_MOCK"
+    ? "Speaking Test 1 · Full test"
+    : `AI Speaking Examiner · ${result.variant.replace("_", " ")}`;
+
   return (
     <div className={styles.page}>
-      {/* ================= TOPBAR ================= */}
-      <nav className={styles.topbar} aria-label="Điều hướng kết quả Speaking">
-        {fromPlacement ? (
-          <Link href="/student/placement-test/mocktest" className={styles.backLink} style={{ color: "#FF6B00", fontWeight: 700 }}>
-            <ArrowLeft size={16} weight="bold" />
-            <span>Quay lại bài Test đầu vào</span>
-          </Link>
-        ) : (
-          <Link href="/student/practice?skill=SPEAKING" className={styles.backLink}>
-            <ArrowLeft size={16} weight="bold" />
-            <span>Danh mục Speaking</span>
-          </Link>
-        )}
-
-        <div className={styles.topbarTitle}>
-          <span>IELTS Speaking</span>
-          <strong>Kết quả bài thi tự luyện</strong>
-        </div>
-
-        <div className={styles.topbarActions}>
-          {fromPlacement && (
-            <Link
-              href="/student/placement-test/mocktest"
-              className={styles.primaryLink}
-              style={{ background: "#FF6B00", borderColor: "#FF6B00", color: "#FFFFFF" }}
-            >
-              <ArrowLeft size={16} weight="bold" />
-              <span>Tiếp tục Test đầu vào</span>
-            </Link>
-          )}
-          <Link href="/student" className={styles.homeLink}>
-            <House size={16} weight="bold" />
-            <span>Trang học viên</span>
-          </Link>
-          <Link href="/student/practice?skill=SPEAKING" className={styles.primaryLink}>
-            <PencilSimple size={16} weight="bold" />
-            <span>Luyện đề khác</span>
-          </Link>
-        </div>
-      </nav>
-
-      {/* ================= CONTENT ================= */}
       <main className={styles.content}>
-        {/* HERO SECTION */}
-        <header className={styles.hero}>
-          <div className={styles.successIcon}>
-            <CheckCircle size={32} weight="fill" />
+        {/* ================= TOP NAV & SUMMARY BANNER ================= */}
+        <nav className={styles.topNavStrip} aria-label="Điều hướng kết quả Speaking">
+          <div className={styles.topNavLeft}>
+            {fromPlacement ? (
+              <Link href="/student/placement-test/mocktest" className={`${styles.backLink} ${styles.backLinkPlacement}`}>
+                <ArrowLeft size={15} weight="bold" />
+                <span>Quay lại Test đầu vào</span>
+              </Link>
+            ) : (
+              <Link href="/student/practice?skill=SPEAKING" className={styles.backLink}>
+                <ArrowLeft size={15} weight="bold" />
+                <span>Danh mục Speaking</span>
+              </Link>
+            )}
+            <span className={styles.navDivider} aria-hidden="true">/</span>
+            <span className={styles.breadcrumbLabel}>Kết quả bài thi IELTS Speaking</span>
           </div>
 
-          <div>
-            <span className={styles.eyebrow}>Đã nộp thành công</span>
-            <h1>Speaking Test 1 - Full test</h1>
-            <p>
-              Bài nói của bạn đã được hệ thống The IELTS Spells ghi nhận và lưu trữ an toàn. Bạn có thể nghe
-              lại các đoạn ghi âm và đọc lại bản ghi chép bên dưới.
-            </p>
+          <div className={styles.topNavActions}>
+            {fromPlacement && (
+              <Link
+                href="/student/placement-test/mocktest"
+                className={`${styles.primaryLink} ${styles.primaryLinkPlacement}`}
+              >
+                <ArrowLeft size={15} weight="bold" />
+                <span>Tiếp tục Test đầu vào</span>
+              </Link>
+            )}
+            <Link href="/student" className={styles.homeLink}>
+              <House size={15} weight="bold" />
+              <span>Trang học viên</span>
+            </Link>
+            <Link href="/student/practice?skill=SPEAKING" className={styles.primaryLink}>
+              <PencilSimple size={15} weight="bold" />
+              <span>Luyện đề khác</span>
+            </Link>
+          </div>
+        </nav>
+
+        <header className={styles.summaryBanner} aria-label="Tổng quan bài nộp">
+          <div className={styles.summaryTitleArea}>
+            <div className={styles.statusIcon} aria-hidden="true">
+              <CheckCircle size={17} weight="fill" />
+            </div>
+            <div className={styles.summaryText}>
+              <div className={styles.summaryTitleRow}>
+                <h1>{titleText}</h1>
+                <span className={styles.statusPill}>
+                  <span className={styles.statusDot} />
+                  Đã nộp
+                </span>
+              </div>
+            </div>
           </div>
 
           <dl className={styles.summaryMetrics}>
             <div>
               <dt>Số phần</dt>
-              <dd>{result.parts.length}/3 Part</dd>
+              <dd>{result.parts.length}{!result.variant || result.variant === "FULL_MOCK" ? "/3 Part" : " Part"}</dd>
             </div>
             <div>
-              <dt>Câu đã trả lời</dt>
+              <dt>Đã trả lời</dt>
               <dd>{answeredQuestions}/{totalQuestions} câu</dd>
             </div>
             <div>
@@ -333,15 +343,14 @@ function SpeakingResultContent({ attemptId }: { attemptId: string }) {
           </dl>
         </header>
 
-        {/* 2-COLUMN MAIN WORKSPACE */}
+        {/* ================= 2-COLUMN WORKSPACE ================= */}
         <div className={styles.mainGrid}>
-          {/* ================= LEFT COLUMN: RECORDINGS & TRANSCRIPTS ================= */}
-          <section>
+          {/* LEFT COLUMN: SINGLE-LAYER PART LIST */}
+          <section className={styles.answersColumn} aria-label="Bản ghi âm và bản ghi chép">
             {result.parts.map((part) => {
               const isOpen = openParts[part.partNo] ?? true;
               return (
-                <article key={part.id} className={styles.partAccordionCard}>
-                  {/* Accordion Header */}
+                <article key={part.id} className={styles.partCard}>
                   <button
                     type="button"
                     onClick={() =>
@@ -350,68 +359,65 @@ function SpeakingResultContent({ attemptId }: { attemptId: string }) {
                         [part.partNo]: !isOpen,
                       }))
                     }
-                    className={styles.partAccordionHeader}
+                    className={styles.partHeader}
                     aria-expanded={isOpen}
                   >
-                    <div className={styles.partAccordionTitleGroup}>
-                      <span className={styles.partPill}>Part {part.partNo}</span>
+                    <div className={styles.partTitleGroup}>
+                      <span className={styles.partTag}>Part {part.partNo}</span>
                       <strong className={styles.partName}>
                         {part.topicTitle || (part.partNo === 2 ? "Cue Card Topic" : `Part ${part.partNo}`)}
                       </strong>
                     </div>
 
-                    <div style={{ display: "flex", alignItems: "center", gap: 8, color: "var(--muted)" }}>
-                      <span style={{ fontSize: 12, fontWeight: 600 }}>
-                        {part.questions.length} {part.partNo === 2 ? "chủ đề" : "câu hỏi"}
-                      </span>
-                      {isOpen ? <CaretUp size={16} weight="bold" /> : <CaretDown size={16} weight="bold" />}
+                    <div className={styles.partMeta}>
+                      <span>{part.questions.length} câu</span>
+                      {isOpen ? <CaretUp size={15} weight="bold" /> : <CaretDown size={15} weight="bold" />}
                     </div>
                   </button>
 
-                  {/* Accordion Body */}
                   {isOpen && (
                     <div className={styles.questionList}>
-                      {part.questions.map((q) => {
-                        const saved = result.responses.find((r) => r.questionKey === q.questionKey);
-                        const isPlaying = playingKey === q.questionKey;
+                      {part.questions.map((q, qIdx) => {
+                        const saved = responseFor(q.questionKey);
+                        const playbackKey = saved?.questionKey ?? q.questionKey;
+                        const isPlaying = playingKey === playbackKey;
 
                         return (
-                          <div key={q.id} className={styles.questionItem}>
-                            <div className={styles.questionItemHeader}>
-                              <h3 className={styles.questionPromptText}>
-                                {q.promptText || part.topicTitle}
-                              </h3>
+                          <div key={q.id} className={styles.questionRow}>
+                            <div className={styles.questionRowTop}>
+                              <div className={styles.questionTitleWrap}>
+                                <span className={styles.questionNumber}>
+                                  {String(qIdx + 1).padStart(2, "0")}
+                                </span>
+                                <h3 className={styles.questionPromptText}>
+                                  {q.promptText || part.topicTitle}
+                                </h3>
+                              </div>
 
                               {saved?.audioUrl && (
                                 <button
                                   type="button"
-                                  onClick={() => void toggleAudio(q.questionKey, saved.audioUrl!)
+                                  onClick={() => void toggleAudio(playbackKey, saved.audioUrl!)
                                     .catch(() => setActionError("Không thể tải bản ghi âm."))}
-                                  className={styles.audioPillBtn}
+                                  className={`${styles.audioBtn} ${isPlaying ? styles.audioBtnActive : ""}`}
                                   title="Nghe lại bài nói"
                                 >
-                                  {isPlaying ? (
-                                    <Pause size={13} weight="fill" />
-                                  ) : (
-                                    <Play size={13} weight="fill" />
-                                  )}
-                                  <span>Nghe âm thanh</span>
+                                  {isPlaying ? <Pause size={13} weight="fill" /> : <Play size={13} weight="fill" />}
+                                  <span>{isPlaying ? "Đang phát" : "Nghe lại"}</span>
                                 </button>
                               )}
                             </div>
 
-                            {/* Cue Card bullets if Part 2 */}
                             {part.partNo === 2 && part.cueCardBullets && part.cueCardBullets.length > 0 && (
-                              <ul style={{ listStyle: "disc", paddingLeft: 20, fontSize: 13, color: "var(--muted)", margin: "4px 0" }}>
+                              <ul className={styles.cueCardBullets}>
                                 {part.cueCardBullets.map((bullet, idx) => (
                                   <li key={idx}>{bullet}</li>
                                 ))}
                               </ul>
                             )}
 
-                            {/* Transcript box */}
-                            <p className={styles.transcriptBox}>
-                              "{saved?.transcript || "(Chưa nhận diện được nội dung bản ghi chép)"}"
+                            <p className={`${styles.transcriptQuote} ${saved?.transcript ? "" : styles.transcriptEmpty}`}>
+                              {saved?.transcript ? `“${saved.transcript}”` : "(Chưa nhận diện được nội dung bản ghi chép)"}
                             </p>
                           </div>
                         );
@@ -423,243 +429,272 @@ function SpeakingResultContent({ attemptId }: { attemptId: string }) {
             })}
           </section>
 
-          {/* ================= RIGHT COLUMN: THE IELTS SPELLS AI EXAMINER ================= */}
-          <aside className={styles.aiCard}>
-            <div className={styles.aiCardHeader}>
-              <div className={styles.aiIconWrapper}>
-                <Sparkle size={20} weight="fill" />
+          {/* RIGHT COLUMN: AI EXAMINER & TEACHER ASSESSMENT */}
+          <aside className={styles.evaluationPanel} aria-label="Đánh giá từ AI và Giáo viên">
+            <div className={styles.aiSection}>
+              <div className={styles.aiHeader}>
+                <div className={styles.aiHeaderLeft}>
+                  <div className={styles.aiIconWrapper}>
+                    <Sparkle size={18} weight="fill" />
+                  </div>
+                  <div className={styles.aiTitleGroup}>
+                    <span>AI Tutor & Evaluation</span>
+                    <strong>The IELTS Spells AI Examiner</strong>
+                  </div>
+                </div>
+                <span className={`${styles.aiStatusBadge} ${aiStatusInfo.className}`}>
+                  {aiStatusInfo.label}
+                </span>
               </div>
-              <div className={styles.aiTitleGroup}>
-                <span>AI Tutor & Evaluation</span>
-                <strong>The IELTS Spells AI Examiner</strong>
-              </div>
-            </div>
 
-            {/* Criteria Tabs */}
-            <div className={styles.criteriaTabs} role="tablist">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === "PRONUNCIATION"}
-                onClick={() => setActiveTab("PRONUNCIATION")}
-                className={`${styles.criteriaTabBtn} ${
-                  activeTab === "PRONUNCIATION" ? styles.criteriaTabBtnActive : ""
-                }`}
-              >
-                <span className={styles.dotPronunciation} />
-                <span>Phát âm</span>
-              </button>
+              {actionError ? (
+                <div className={styles.inlineError}>
+                  <WarningCircle size={16} weight="fill" />
+                  <span>{actionError}</span>
+                </div>
+              ) : null}
 
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === "GRAMMAR"}
-                onClick={() => setActiveTab("GRAMMAR")}
-                className={`${styles.criteriaTabBtn} ${
-                  activeTab === "GRAMMAR" ? styles.criteriaTabBtnActive : ""
-                }`}
-              >
-                <span className={styles.dotGrammar} />
-                <span>Ngữ pháp</span>
-              </button>
-
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === "VOCAB"}
-                onClick={() => setActiveTab("VOCAB")}
-                className={`${styles.criteriaTabBtn} ${
-                  activeTab === "VOCAB" ? styles.criteriaTabBtnActive : ""
-                }`}
-              >
-                <span className={styles.dotLexical} />
-                <span>Từ vựng</span>
-              </button>
-
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === "FLUENCY"}
-                onClick={() => setActiveTab("FLUENCY")}
-                className={`${styles.criteriaTabBtn} ${
-                  activeTab === "FLUENCY" ? styles.criteriaTabBtnActive : ""
-                }`}
-              >
-                <span className={styles.dotFluency} />
-                <span>Độ trôi chảy</span>
-              </button>
-
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === "UPGRADES"}
-                onClick={() => setActiveTab("UPGRADES")}
-                className={`${styles.criteriaTabBtn} ${
-                  activeTab === "UPGRADES" ? styles.criteriaTabBtnActive : ""
-                }`}
-              >
-                <span className={styles.dotUpgrades} />
-                <span>Nâng cấp 7.5+</span>
-                {answerUpgrades.length > 0 && (
-                  <span style={{ fontSize: 10, background: "#8B5CF6", color: "#fff", padding: "1px 5px", borderRadius: 8, fontWeight: 800 }}>
-                    {answerUpgrades.length}
-                  </span>
-                )}
-              </button>
-            </div>
-
-            {actionError ? <div className={styles.inlineError}><WarningCircle weight="fill" />{actionError}</div> : null}
-
-            <div className={styles.aiEvaluationBox}>
-              {!result.resultVisible ? <><div className={styles.aiLockCircle}><Lock size={22} weight="bold"/></div><h3>Kết quả chưa được mở</h3><p>Giáo viên hoặc khóa học sẽ mở kết quả khi đến thời điểm phù hợp.</p></> : null}
-              {result.resultVisible && pending ? <><SpinnerGap size={30} className={styles.spinIcon}/><h3>TIS đang nghe và chấm toàn bộ bài nói</h3><p>Bạn có thể rời trang; kết quả sẽ tự cập nhật khi bốn tiêu chí IELTS được xử lý xong.</p></> : null}
-              {result.resultVisible && evaluation?.status === "AI_COMPLETED" ? (
+              {aiCompleted && evaluation ? (
                 <>
-                  <div className={styles.overallBand}>
-                    <span>TIS Overall band</span>
-                    <strong>{evaluation.overallBand?.toFixed(1)}</strong>
+                  <div className={styles.bandSummary}>
+                    {evaluation.overallBandAvailable ? (
+                      <div className={styles.overallBand}>
+                        <div>
+                          <span>TIS Overall Band</span>
+                          <small>Trung bình 4 tiêu chí IELTS</small>
+                        </div>
+                        <strong>{evaluation.overallBand?.toFixed(1)}</strong>
+                      </div>
+                    ) : (
+                      <div className={styles.overallBand}>
+                        <div>
+                          <span>Phạm vi đánh giá</span>
+                          <small>Không tính overall band cho bài Part lẻ</small>
+                        </div>
+                        <strong>Part {evaluation.partsEvaluated.join(", ")}</strong>
+                      </div>
+                    )}
+
+                    <div className={styles.miniBandGrid}>
+                      <div className={styles.miniBandCell}>
+                        <span>Phát âm</span>
+                        <strong>{evaluation.pronunciationBand?.toFixed(1) ?? "—"}</strong>
+                      </div>
+                      <div className={styles.miniBandCell}>
+                        <span>Ngữ pháp</span>
+                        <strong>{evaluation.grammarBand?.toFixed(1) ?? "—"}</strong>
+                      </div>
+                      <div className={styles.miniBandCell}>
+                        <span>Từ vựng</span>
+                        <strong>{evaluation.lexicalBand?.toFixed(1) ?? "—"}</strong>
+                      </div>
+                      <div className={styles.miniBandCell}>
+                        <span>Trôi chảy</span>
+                        <strong>{evaluation.fluencyBand?.toFixed(1) ?? "—"}</strong>
+                      </div>
+                    </div>
                   </div>
 
-                  {activeTab === "UPGRADES" ? (
-                    <div className={styles.upgradesSection}>
-                      <div className={styles.upgradesHeader}>
-                        <span style={{ display: "flex", alignItems: "center", gap: 5 }}>
-                          <TrendUp size={16} weight="bold" />
-                          <span>Đề xuất diễn đạt Band 7.5+ ({answerUpgrades.length})</span>
-                        </span>
-                        <span style={{ fontSize: 10, color: "var(--muted)", fontWeight: 600 }}>Click cụm từ để lưu sổ từ</span>
-                      </div>
+                  <div className={styles.criteriaTabs} role="tablist" aria-label="Tiêu chí đánh giá">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={activeTab === "PRONUNCIATION"}
+                      onClick={() => setActiveTab("PRONUNCIATION")}
+                      className={`${styles.criteriaTabBtn} ${activeTab === "PRONUNCIATION" ? styles.criteriaTabBtnActive : ""}`}
+                    >
+                      <span className={styles.dotPronunciation} />
+                      <span>Phát âm</span>
+                    </button>
 
-                      {answerUpgrades.length === 0 ? (
-                        <p style={{ fontSize: 12, color: "var(--muted)", fontStyle: "italic", textAlign: "center", padding: "12px 0" }}>
-                          Chưa có gợi ý nâng cấp cho lượt chấm này.
-                        </p>
-                      ) : (
-                        answerUpgrades.map((upgrade, idx) => {
-                          const orig = upgrade.originalText;
-                          const upg = upgrade.upgradedText;
-                          const collocations = upgrade.collocations;
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={activeTab === "GRAMMAR"}
+                      onClick={() => setActiveTab("GRAMMAR")}
+                      className={`${styles.criteriaTabBtn} ${activeTab === "GRAMMAR" ? styles.criteriaTabBtnActive : ""}`}
+                    >
+                      <span className={styles.dotGrammar} />
+                      <span>Ngữ pháp</span>
+                    </button>
 
-                          return (
-                            <div key={idx} className={styles.upgradeCard}>
-                              <p className={styles.originalSnippet}>
-                                <strong>Câu gốc:</strong> "{orig}"
-                              </p>
-                              <p className={styles.upgradedSnippet}>
-                                <strong>AI Band 7.5+:</strong> "{upg}"
-                              </p>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={activeTab === "VOCAB"}
+                      onClick={() => setActiveTab("VOCAB")}
+                      className={`${styles.criteriaTabBtn} ${activeTab === "VOCAB" ? styles.criteriaTabBtnActive : ""}`}
+                    >
+                      <span className={styles.dotLexical} />
+                      <span>Từ vựng</span>
+                    </button>
 
-                              {collocations.length > 0 && (
-                                <div className={styles.collocationRow}>
-                                  <span className={styles.collocationLabel}>Collocations đắt giá:</span>
-                                  <div className={styles.collocationPills}>
-                                    {collocations.map((col, cIdx) => {
-                                      const isSaved = !!savedCollocations[col];
-                                      const isSaving = savingCollocation === col;
-                                      return (
-                                        <button
-                                          key={cIdx}
-                                          type="button"
-                                          onClick={() => void handleSaveCollocation(col, orig, upg)}
-                                          disabled={isSaving}
-                                          className={`${styles.collocationPill} ${isSaved ? styles.collocationPillSaved : ""}`}
-                                          title={isSaved ? "Đã lưu vào Sổ từ" : "Lưu collocation này vào Sổ từ"}
-                                        >
-                                          {isSaved ? <Check size={12} weight="bold" /> : <BookmarkSimple size={12} weight="bold" />}
-                                          <span>{col}</span>
-                                          {isSaved && <span style={{ fontSize: 9 }}>(Đã lưu)</span>}
-                                        </button>
-                                      );
-                                    })}
-                                  </div>
-                                </div>
-                              )}
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={activeTab === "FLUENCY"}
+                      onClick={() => setActiveTab("FLUENCY")}
+                      className={`${styles.criteriaTabBtn} ${activeTab === "FLUENCY" ? styles.criteriaTabBtnActive : ""}`}
+                    >
+                      <span className={styles.dotFluency} />
+                      <span>Trôi chảy</span>
+                    </button>
 
-                              {upgrade.explanation && (
-                                <p className={styles.upgradeExplanation}>
-                                  💡 {upgrade.explanation}
-                                </p>
-                              )}
-                            </div>
-                          );
-                        })
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={activeTab === "UPGRADES"}
+                      onClick={() => setActiveTab("UPGRADES")}
+                      className={`${styles.criteriaTabBtn} ${activeTab === "UPGRADES" ? styles.criteriaTabBtnActive : ""}`}
+                    >
+                      <span className={styles.dotUpgrades} />
+                      <span>Nâng cấp 7.5+</span>
+                      {answerUpgrades.length > 0 && (
+                        <span className={styles.upgradeCountBadge}>{answerUpgrades.length}</span>
                       )}
-                    </div>
-                  ) : (
-                    <>
-                      <div className={styles.criterionResult}>
-                        <div>
-                          <span>{criterion.label}</span>
-                          <strong>{criterion.band?.toFixed(1) ?? "-"}</strong>
+                    </button>
+                  </div>
+
+                  <div className={styles.criterionBody}>
+                    {activeTab === "UPGRADES" ? (
+                      <div className={styles.upgradesSection}>
+                        <div className={styles.upgradesHeader}>
+                          <span style={{ display: "flex", alignItems: "center", gap: 5 }}>
+                            <TrendUp size={15} weight="bold" />
+                            <span>Đề xuất Band 7.5+ ({answerUpgrades.length})</span>
+                          </span>
+                          <span style={{ fontSize: 11, color: "var(--student-text-muted)", fontWeight: 600 }}>Click cụm từ để lưu sổ từ</span>
                         </div>
-                        <p>{evaluation.criteriaFeedback[criterion.key] || "Chưa có nhận xét."}</p>
+
+                        {answerUpgrades.length === 0 ? (
+                          <p style={{ fontSize: 12.5, color: "var(--student-text-muted)", fontStyle: "italic", textAlign: "center", padding: "10px 0" }}>
+                            Chưa có gợi ý nâng cấp cho lượt chấm này.
+                          </p>
+                        ) : (
+                          answerUpgrades.map((upgrade, idx) => {
+                            const orig = upgrade.originalText;
+                            const upg = upgrade.upgradedText;
+                            const collocations = upgrade.collocations;
+
+                            return (
+                              <div key={idx} className={styles.upgradeCard}>
+                                <p className={styles.originalSnippet}>
+                                  <strong>Câu gốc:</strong> “{orig}”
+                                </p>
+                                <p className={styles.upgradedSnippet}>
+                                  <strong>AI Band 7.5+:</strong> “{upg}”
+                                </p>
+
+                                {collocations.length > 0 && (
+                                  <div className={styles.collocationRow}>
+                                    <span className={styles.collocationLabel}>Collocations đắt giá:</span>
+                                    <div className={styles.collocationPills}>
+                                      {collocations.map((col, cIdx) => {
+                                        const isSaved = !!savedCollocations[col];
+                                        const isSaving = savingCollocation === col;
+                                        return (
+                                          <button
+                                            key={cIdx}
+                                            type="button"
+                                            onClick={() => void handleSaveCollocation(col, orig, upg)}
+                                            disabled={isSaving}
+                                            className={`${styles.collocationPill} ${isSaved ? styles.collocationPillSaved : ""}`}
+                                            title={isSaved ? "Đã lưu vào Sổ từ" : "Lưu collocation này vào Sổ từ"}
+                                          >
+                                            {isSaved ? <Check size={12} weight="bold" /> : <BookmarkSimple size={12} weight="bold" />}
+                                            <span>{col}</span>
+                                            {isSaved && <span style={{ fontSize: 9 }}>(Đã lưu)</span>}
+                                          </button>
+                                        );
+                                      })}
+                                    </div>
+                                  </div>
+                                )}
+
+                                {upgrade.explanation && (
+                                  <p className={styles.upgradeExplanation}>
+                                    💡 {upgrade.explanation}
+                                  </p>
+                                )}
+                              </div>
+                            );
+                          })
+                        )}
                       </div>
-
-                      {/* Fluency Metrics */}
-                      {activeTab === "FLUENCY" && (wpm != null || pauseCount != null || fillerWords.length > 0) && (
-                        <div className={styles.metricsSection}>
-                          <div className={styles.metricsHeading}>
-                            <Waveform size={14} weight="bold" />
-                            <span>Chỉ số độ lưu loát & âm học</span>
+                    ) : (
+                      <>
+                        <div>
+                          <div className={styles.criterionHeaderRow}>
+                            <span>{criterion.label}</span>
+                            <strong>{criterion.band?.toFixed(1) ?? "-"}</strong>
                           </div>
+                          <p className={styles.criterionFeedbackText}>
+                            {evaluation.criteriaFeedback[criterion.key] || "Chưa có nhận xét."}
+                          </p>
+                        </div>
 
-                          <div className={styles.metricsGrid}>
-                            <div className={styles.metricCard}>
-                              <span className={styles.metricCardLabel}>Tốc độ nói (WPM)</span>
-                              <span className={styles.metricCardValue}>{wpm ?? "—"}</span>
-                              <span className={styles.metricCardStatus}>
-                                {wpm == null
-                                  ? ""
-                                  : wpm < 110
-                                  ? "Hơi chậm (< 110)"
-                                  : wpm > 155
-                                  ? "Hơi nhanh (> 155)"
-                                  : "Chuẩn tự nhiên (110-155)"}
-                              </span>
+                        {activeTab === "FLUENCY" && (wpm != null || pauseCount != null || fillerWords.length > 0) && (
+                          <div className={styles.metricsSection}>
+                            <div className={styles.metricsHeading}>
+                              <Waveform size={14} weight="bold" />
+                              <span>Chỉ số độ lưu loát & âm học</span>
                             </div>
 
-                            <div className={styles.metricCard}>
-                              <span className={styles.metricCardLabel}>Khoảng lặng / ngập</span>
-                              <span className={styles.metricCardValue}>{pauseCount ?? 0}</span>
-                              <span className={styles.metricCardStatus} style={{ color: (pauseCount ?? 0) > 5 ? "#B91C1C" : "#059669" }}>
-                                {evaluation.speechMetrics?.pauseCountEstimated ? "AI ước lượng · " : ""}
-                                {(pauseCount ?? 0) > 5 ? "Cần giảm ngắt nghỉ" : "Dưới kiểm soát"}
-                              </span>
-                            </div>
-                          </div>
-
-                          {fillerWords.length > 0 && (
-                            <div className={styles.fillerWordsBox}>
-                              <div className={styles.fillerWordsLabel}>
-                                <span>Từ đệm phát hiện (Filler words)</span>
-                                <span style={{ fontSize: 10, color: "#B91C1C", fontWeight: 700 }}>
-                                  {fillerWords.reduce((acc, f) => acc + f.count, 0)} từ
+                            <div className={styles.metricsGrid}>
+                              <div className={styles.metricCard}>
+                                <span className={styles.metricCardLabel}>Tốc độ nói (WPM)</span>
+                                <span className={styles.metricCardValue}>{wpm ?? "—"}</span>
+                                <span className={styles.metricCardStatus}>
+                                  {wpm == null
+                                    ? ""
+                                    : wpm < 110
+                                      ? "Hơi chậm (< 110)"
+                                      : wpm > 155
+                                        ? "Hơi nhanh (> 155)"
+                                        : "Chuẩn tự nhiên (110-155)"}
                                 </span>
                               </div>
-                              <div className={styles.fillerPills}>
-                                {fillerWords.map((item, idx) => (
-                                  <span key={idx} className={styles.fillerPill}>
-                                    <span>{item.word}</span>
-                                    <span className={styles.fillerPillCount}>{item.count}</span>
-                                  </span>
-                                ))}
+
+                              <div className={styles.metricCard}>
+                                <span className={styles.metricCardLabel}>Khoảng lặng / ngập</span>
+                                <span className={styles.metricCardValue}>{pauseCount ?? 0}</span>
+                                <span className={styles.metricCardStatus} style={{ color: (pauseCount ?? 0) > 5 ? "#B91C1C" : "#059669" }}>
+                                  {evaluation.speechMetrics?.pauseCountEstimated ? "AI ước lượng · " : ""}
+                                  {(pauseCount ?? 0) > 5 ? "Cần giảm ngắt nghỉ" : "Dưới kiểm soát"}
+                                </span>
                               </div>
                             </div>
-                          )}
-                        </div>
-                      )}
 
-                      {/* Pronunciation IPA Errors */}
-                      {activeTab === "PRONUNCIATION" && pronunciationIssues.length > 0 && (
-                        <div className={styles.metricsSection}>
-                          <div className={styles.metricsHeading}>
-                            <SpeakerHigh size={14} weight="bold" />
-                            <span>Chi tiết phát âm & Phiên âm IPA ({pronunciationIssues.length})</span>
+                            {fillerWords.length > 0 && (
+                              <div className={styles.fillerWordsBox}>
+                                <div className={styles.fillerWordsLabel}>
+                                  <span>Từ đệm phát hiện (Filler words)</span>
+                                  <span style={{ fontSize: 10, color: "#B91C1C", fontWeight: 700 }}>
+                                    {fillerWords.reduce((acc, f) => acc + f.count, 0)} từ
+                                  </span>
+                                </div>
+                                <div className={styles.fillerPills}>
+                                  {fillerWords.map((item, idx) => (
+                                    <span key={idx} className={styles.fillerPill}>
+                                      <span>{item.word}</span>
+                                      <span className={styles.fillerPillCount}>{item.count}</span>
+                                    </span>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
                           </div>
+                        )}
 
-                          <div className={styles.pronunciationBox}>
-                            {pronunciationIssues.map((issue, idx) => {
-                              return (
+                        {activeTab === "PRONUNCIATION" && pronunciationIssues.length > 0 && (
+                          <div className={styles.metricsSection}>
+                            <div className={styles.metricsHeading}>
+                              <SpeakerHigh size={14} weight="bold" />
+                              <span>Chi tiết phát âm & Phiên âm IPA ({pronunciationIssues.length})</span>
+                            </div>
+
+                            <div className={styles.pronunciationBox}>
+                              {pronunciationIssues.map((issue, idx) => (
                                 <div key={idx} className={styles.pronunciationCard}>
                                   <div className={styles.pronunciationWordRow}>
                                     <span className={styles.pronunciationWord}>{issue.word}</span>
@@ -669,43 +704,110 @@ function SpeakingResultContent({ attemptId }: { attemptId: string }) {
                                   </div>
                                   {issue.issue && <p className={styles.pronunciationNote}>{issue.issue}</p>}
                                 </div>
-                              );
-                            })}
+                              ))}
+                            </div>
                           </div>
-                        </div>
-                      )}
+                        )}
 
-                      {/* Callout to Upgrades if available */}
-                      {answerUpgrades.length > 0 && (
-                        <div style={{ marginTop: 10, width: "100%", padding: "8px 10px", borderRadius: 10, background: "#FAF5FF", border: "1px dashed #DDD6FE", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
-                          <span style={{ fontSize: 11, color: "#6B21A8", fontWeight: 700, display: "flex", alignItems: "center", gap: 4 }}>
-                            <LightbulbFilament size={14} weight="fill" />
-                            Có {answerUpgrades.length} câu gợi ý nâng Band 7.5+
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => setActiveTab("UPGRADES")}
-                            style={{ fontSize: 11, fontWeight: 800, color: "#7C3AED", background: "#EDE9FE", border: "none", borderRadius: 6, padding: "3px 8px", cursor: "pointer" }}
-                          >
-                            Xem ngay
-                          </button>
-                        </div>
-                      )}
-                    </>
-                  )}
+                        {answerUpgrades.length > 0 && (
+                          <div className={styles.upgradesCallout}>
+                            <span className={styles.upgradesCalloutText}>
+                              <LightbulbFilament size={14} weight="fill" />
+                              Có {answerUpgrades.length} câu gợi ý nâng Band 7.5+
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setActiveTab("UPGRADES")}
+                              className={styles.upgradesCalloutBtn}
+                            >
+                              Xem ngay
+                            </button>
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
                 </>
-              ) : null}
-              {result.resultVisible && !pending && evaluation?.status !== "AI_COMPLETED" ? <>
-                <div className={styles.aiLockCircle}>{result.aiEligible ? <Sparkle size={22} weight="fill"/> : <Lock size={22} weight="bold"/>}</div>
-                <h3>{evaluation?.status === "FAILED" ? "TIS chưa thể hoàn tất lần chấm" : result.aiEligible ? "Nhận đánh giá Speaking từ TIS" : "Bạn chưa có lượt chấm Speaking AI"}</h3>
-                <p>{evaluation?.status === "FAILED" ? "File ghi âm hoặc dịch vụ AI gặp lỗi. Bạn có thể gửi lại mà không tạo điểm giả." : result.aiEligible ? "TIS nghe toàn bộ audio và chấm bốn tiêu chí có trọng số bằng nhau." : "Liên hệ giáo viên để được cấp ngân sách AI. Bản ghi của bạn vẫn được lưu bình thường."}</p>
-                {result.aiEligible ? <button type="button" onClick={() => void requestAi()} disabled={requesting} className={styles.aiUpgradeBtn}>{requesting ? <SpinnerGap className={styles.spinIcon}/> : <Sparkle size={15} weight="fill"/>}<span>{requesting ? "Đang gửi bài..." : "Nhờ TIS chấm bài"}</span></button> : null}
-              </> : null}
+              ) : (
+                <div className={styles.aiStateNotice}>
+                  <div className={styles.aiStateTop}>
+                    <div className={styles.aiStateIcon}>
+                      {!result.resultVisible ? (
+                        <Lock size={17} weight="bold" />
+                      ) : pending ? (
+                        <SpinnerGap size={18} className={styles.spinIcon} />
+                      ) : result.aiEligible ? (
+                        <Sparkle size={17} weight="fill" />
+                      ) : (
+                        <Lock size={17} weight="bold" />
+                      )}
+                    </div>
+                    <h3>
+                      {!result.resultVisible
+                        ? "Kết quả chưa được mở"
+                        : pending
+                          ? "TIS đang nghe và chấm phần đã luyện"
+                          : evaluation?.status === "FAILED"
+                            ? "TIS chưa thể hoàn tất lần chấm"
+                            : result.aiEligible
+                              ? "Nhận đánh giá Speaking từ TIS"
+                              : "Bạn chưa có lượt chấm Speaking AI"}
+                    </h3>
+                  </div>
+
+                  <p>
+                    {!result.resultVisible
+                      ? "Giáo viên hoặc khóa học sẽ mở kết quả khi đến thời điểm phù hợp."
+                      : pending
+                        ? "Bạn có thể rời trang; kết quả sẽ tự cập nhật khi bốn tiêu chí IELTS được xử lý xong."
+                        : evaluation?.status === "FAILED"
+                          ? "File ghi âm hoặc dịch vụ AI gặp lỗi. Bạn có thể gửi lại mà không tạo điểm giả."
+                          : result.aiEligible
+                            ? "TIS nghe toàn bộ audio và chấm bốn tiêu chí IELTS kèm gợi ý nâng Band 7.5+."
+                            : "Liên hệ giáo viên để được cấp ngân sách AI. Bản ghi âm và transcript của bạn vẫn được lưu an toàn bên trái."}
+                  </p>
+
+                  {result.resultVisible && !pending && result.aiEligible ? (
+                    <button
+                      type="button"
+                      onClick={() => void requestAi()}
+                      disabled={requesting}
+                      className={styles.aiUpgradeBtn}
+                    >
+                      {requesting ? <SpinnerGap size={15} className={styles.spinIcon} /> : <Sparkle size={15} weight="fill" />}
+                      <span>{requesting ? "Đang gửi bài..." : "Nhờ TIS chấm bài"}</span>
+                    </button>
+                  ) : (
+                    <span className={styles.aiScopeLine}>
+                      Phạm vi chấm AI: Phát âm · Ngữ pháp · Từ vựng · Độ trôi chảy · Nâng cấp 7.5+
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
 
-            <section className={styles.teacherBox}>
-              <span>Giáo viên chấm bài</span>
-              {!result.resultVisible ? <p>Kết quả giáo viên sẽ hiển thị khi khóa học mở quyền xem.</p> : evaluation?.teacherStatus === "PUBLISHED" ? <><strong>Overall {evaluation.overallBandTeacher?.toFixed(1)}</strong><div className={styles.teacherCriteria}><span>Fluency <b>{evaluation.fluencyBandTeacher?.toFixed(1)}</b></span><span>Lexical <b>{evaluation.lexicalBandTeacher?.toFixed(1)}</b></span><span>Grammar <b>{evaluation.grammarBandTeacher?.toFixed(1)}</b></span><span>Pronunciation <b>{evaluation.pronunciationBandTeacher?.toFixed(1)}</b></span></div><p>{evaluation.teacherFeedback || "Giáo viên đã công bố điểm."}</p></> : <p>{evaluation?.teacherStatus === "REVIEWED" ? "Giáo viên đã lưu bản chấm. Điểm sẽ hiện sau khi công bố." : "Bài của bạn đang chờ giáo viên lựa chọn và chấm."}</p>}
+            <section className={styles.teacherSection}>
+              <span className={styles.teacherLabel}>Giáo viên chấm bài</span>
+              {!result.resultVisible ? (
+                <p>Kết quả giáo viên sẽ hiển thị khi khóa học mở quyền xem.</p>
+              ) : evaluation?.teacherStatus === "PUBLISHED" ? (
+                <>
+                  <strong>Overall {evaluation.overallBandTeacher?.toFixed(1)}</strong>
+                  <div className={styles.teacherCriteria}>
+                    <span>Fluency <b>{evaluation.fluencyBandTeacher?.toFixed(1)}</b></span>
+                    <span>Lexical <b>{evaluation.lexicalBandTeacher?.toFixed(1)}</b></span>
+                    <span>Grammar <b>{evaluation.grammarBandTeacher?.toFixed(1)}</b></span>
+                    <span>Pronunciation <b>{evaluation.pronunciationBandTeacher?.toFixed(1)}</b></span>
+                  </div>
+                  <p>{evaluation.teacherFeedback || "Giáo viên đã công bố điểm."}</p>
+                </>
+              ) : (
+                <p>
+                  {evaluation?.teacherStatus === "REVIEWED"
+                    ? "Giáo viên đã lưu bản chấm. Điểm sẽ hiện sau khi công bố."
+                    : "Bài của bạn đang chờ giáo viên lựa chọn và chấm."}
+                </p>
+              )}
             </section>
           </aside>
         </div>

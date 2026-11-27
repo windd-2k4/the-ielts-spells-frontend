@@ -4,6 +4,7 @@ import type {
   IeltsSkill,
   PageResponse,
   PracticeProgressFilter,
+  SpeakingSessionVariant,
   StudentPracticeCatalogItem,
 } from "@ielts/contracts";
 import {
@@ -56,6 +57,13 @@ const skills = [
 type PracticePlayerMode = "PRACTICE" | "EXAM" | "AI_EXAMINER";
 
 const AI_EXAMINER_ENABLED = process.env.NEXT_PUBLIC_AI_SPEAKING_EXAMINER_ENABLED === "true";
+const AI_EXAMINER_PART_2_ENABLED = process.env.NEXT_PUBLIC_AI_SPEAKING_PART_2_ENABLED === "true";
+const AI_EXAMINER_PART_3_ENABLED = process.env.NEXT_PUBLIC_AI_SPEAKING_PART_3_ENABLED === "true";
+const AI_EXAMINER_FORECAST_ENABLED = process.env.NEXT_PUBLIC_AI_SPEAKING_FORECAST_ENABLED === "true";
+
+function requestedSpeakingVariant(value: string | null): SpeakingSessionVariant {
+  return value === "PART_1" || value === "PART_2" || value === "PART_3" ? value : "FULL_MOCK";
+}
 
 const statusOptions: Array<{ value: PracticeProgressFilter; label: string }> = [
   { value: "ALL", label: "Tất cả" },
@@ -295,16 +303,25 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
   const aiExaminerCatalog = AI_EXAMINER_ENABLED
     && skill === "SPEAKING"
     && searchParams.get("experience") === "AI_EXAMINER";
+  const forecastCatalog = aiExaminerCatalog
+    && AI_EXAMINER_FORECAST_ENABLED
+    && searchParams.get("forecast") === "true";
+  const requestedVariant = requestedSpeakingVariant(searchParams.get("variant"));
+  const selectedVariant = forecastCatalog && requestedVariant === "FULL_MOCK" ? "PART_1" : requestedVariant;
   const typeParam = searchParams.get("type");
-  const testType: "ALL" | "FULL_TEST" | "SINGLE_SKILL" = aiExaminerCatalog
-    ? "FULL_TEST"
+  const testType: "ALL" | "FULL_TEST" | "SINGLE_SKILL" = forecastCatalog
+    ? "ALL"
+    : aiExaminerCatalog ? "FULL_TEST"
     : typeParam === "FULL_TEST" || typeParam === "SINGLE_SKILL" ? typeParam : "ALL";
-  const format = searchParams.get("format") ?? "ALL";
+  const format = forecastCatalog ? "FORECAST" : searchParams.get("format") ?? "ALL";
   const availableQuestionTypes = questionTypesBySkill[skill];
   const selectedQuestionTypes = (searchParams.get("questionTypes") ?? "")
     .split(",")
     .filter((value) => availableQuestionTypes.some((item) => item.id === value));
-  const questionTypesKey = selectedQuestionTypes.join(",");
+  const catalogQuestionTypes = forecastCatalog
+    ? [selectedVariant === "PART_1" ? "PERSONAL_QUESTIONS" : selectedVariant === "PART_2" ? "CUE_CARD" : "DISCUSSION"]
+    : selectedQuestionTypes;
+  const questionTypesKey = catalogQuestionTypes.join(",");
   const query = searchParams.get("q") ?? "";
   const currentPage = Math.max(0, Number(searchParams.get("page") ?? "1") - 1 || 0);
   const [searchDraft, setSearchDraft] = useState(query);
@@ -317,6 +334,9 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
   const [modePrompt, setModePrompt] = useState<{ item: StudentPracticeCatalogItem } | null>(null);
   const [selectedMode, setSelectedMode] = useState<PracticePlayerMode>("PRACTICE");
   const [filtersOpen, setFiltersOpen] = useState(true);
+  const [speakingMenuOpen, setSpeakingMenuOpen] = useState(false);
+  const speakingMenuRef = useRef<HTMLDivElement>(null);
+  const speakingButtonRef = useRef<HTMLButtonElement>(null);
 
   function updateParams(updates: Record<string, string | null>, resetPage = true) {
     const next = new URLSearchParams(searchParams.toString());
@@ -340,10 +360,24 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
   }, []);
 
   useEffect(() => {
+    const closeOutside = (event: MouseEvent) => {
+      if (speakingMenuRef.current && !speakingMenuRef.current.contains(event.target as Node)) {
+        setSpeakingMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", closeOutside);
+    return () => document.removeEventListener("mousedown", closeOutside);
+  }, []);
+
+  useEffect(() => {
+    setSpeakingMenuOpen(false);
+  }, [skill, aiExaminerCatalog]);
+
+  useEffect(() => {
     let active = true;
     setLoading(true);
     setError("");
-    void getPracticeCatalog({ skill, query, testType, format, questionTypes: selectedQuestionTypes, progress, page: currentPage, size: 24 })
+    void getPracticeCatalog({ skill, query, testType, format, questionTypes: catalogQuestionTypes, progress, page: currentPage, size: 24 })
       .then((response) => {
         if (active) setResult(response);
       })
@@ -381,7 +415,8 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
       if (item.activeAttemptId) {
         if (item.skill === "SPEAKING" && mode === "AI_EXAMINER") {
           localStorage.setItem(`ielts_speaking_mode_${item.activeAttemptId}`, "ai_examiner");
-          router.push(`/student/speaking/attempts/${item.activeAttemptId}/examiner`);
+          localStorage.setItem(`ielts_speaking_variant_${item.activeAttemptId}`, selectedVariant);
+          router.push(`/student/speaking/attempts/${item.activeAttemptId}/examiner?variant=${selectedVariant}`);
           return;
         }
         const attempt = item.skill === "WRITING"
@@ -411,9 +446,10 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
         const attempt = await startOrResumeSpeakingSelfPractice(item.testVersionId);
         if (typeof window !== "undefined") {
           localStorage.setItem(`ielts_speaking_mode_${attempt.attemptId}`, mode === "AI_EXAMINER" ? "ai_examiner" : "fixed_practice");
+          if (mode === "AI_EXAMINER") localStorage.setItem(`ielts_speaking_variant_${attempt.attemptId}`, selectedVariant);
         }
         router.push(mode === "AI_EXAMINER"
-          ? `/student/speaking/attempts/${attempt.attemptId}/examiner`
+          ? `/student/speaking/attempts/${attempt.attemptId}/examiner?variant=${selectedVariant}`
           : `/student/speaking/attempts/${attempt.attemptId}`);
       } else {
         const attempt = await startOrResumeSelfPractice(item.testVersionId, item.skill);
@@ -460,7 +496,7 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
       }
       setResumePrompt(null);
       router.push(item.skill === "SPEAKING" && speakingMode === "ai_examiner"
-        ? `/student/speaking/attempts/${attempt.attemptId}/examiner`
+        ? `/student/speaking/attempts/${attempt.attemptId}/examiner?variant=${localStorage.getItem(`ielts_speaking_variant_${resumePrompt.attemptId}`) || "FULL_MOCK"}`
         : `/student/${skillPath}/attempts/${attempt.attemptId}${querySuffix}`);
     } catch (failure) {
       setResumeError(failure instanceof Error ? failure.message : "Không thể làm lại đề này.");
@@ -471,39 +507,144 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
 
   const currentSkill = skills.find((item) => item.id === skill) ?? skills[0];
   const CurrentSkillIcon = currentSkill.icon;
-  const hasFilters = Boolean(query || testType !== "ALL" || format !== "ALL" || progress !== "ALL" || selectedQuestionTypes.length);
+  const hasFilters = Boolean(query || progress !== "ALL" || selectedQuestionTypes.length
+    || (!aiExaminerCatalog && (testType !== "ALL" || format !== "ALL")));
 
   return (
-    <main className={`${styles.page} ${styles[skill.toLowerCase()]}`}>
+    <main className={`${styles.page} ${styles[skill.toLowerCase()]} ${aiExaminerCatalog ? styles.aiExaminerPage : ""}`}>
       <header className={`${styles.hero} ${aiExaminerCatalog ? styles.aiHero : ""}`}>
         <div className={styles.heroMain}>
           <div className={styles.heroKicker}>
             <Link href="/student/practice" className={styles.backToSkills}><ArrowLeft size={15} /> Tất cả kỹ năng</Link>
             <span aria-hidden="true" />
             <p className={styles.eyebrow}>
-              <Sparkle size={14} weight="fill" />
+              {aiExaminerCatalog ? <Robot size={14} weight="fill" /> : <Sparkle size={14} weight="fill" />}
               {aiExaminerCatalog ? "Phòng thi Giám khảo AI · 1-on-1 Simulation" : "Thư viện tự luyện"}
             </p>
           </div>
           <div className={styles.heroCopy}>
-            <h1>{aiExaminerCatalog ? "AI Speaking Examiner" : <>Luyện đề <em>IELTS</em></>}</h1>
+            <h1>{forecastCatalog ? "Luyện Speaking Forecast" : aiExaminerCatalog ? "AI Speaking Examiner" : <>Luyện đề <em>IELTS</em></>}</h1>
             <p>{aiExaminerCatalog
-              ? "Mô phỏng phòng thi thật 1-on-1 với giám khảo AI bản xứ. Đối thoại giọng nói trực tiếp trọn vẹn 3 Parts."
+              ? forecastCatalog
+                ? `Chọn bộ Forecast đã xuất bản và luyện riêng ${selectedVariant.replace("_", " ")} với giám khảo AI.`
+              : selectedVariant === "PART_1"
+                ? "Luyện riêng Part 1 với giám khảo AI và nhận đánh giá theo bốn tiêu chí."
+                : selectedVariant === "PART_2"
+                  ? "Luyện cue card, một phút chuẩn bị và bài nói dài Part 2 với giám khảo AI."
+                  : selectedVariant === "PART_3"
+                    ? "Luyện thảo luận Part 3, phát triển lập luận và nhận đánh giá theo bốn tiêu chí."
+                : "Mô phỏng phòng thi thật 1-on-1 với giám khảo AI bản xứ. Đối thoại giọng nói trực tiếp trọn vẹn 3 Parts."
               : "Select a skill and practice published tests at your own pace."}</p>
           </div>
         </div>
-        <div className={styles.metric} aria-label={`${result.totalElements} đề phù hợp`}>
-          <span>{aiExaminerCatalog ? "Đang sẵn sàng" : "Đang hiển thị"}</span>
-          <strong>{loading ? "-" : result.totalElements}</strong>
-          <small>{aiExaminerCatalog ? "đề phỏng vấn AI" : `đề ${currentSkill.label}`}</small>
-        </div>
+        {aiExaminerCatalog ? (
+          <div className={styles.aiHeroRight}>
+            <div className={styles.aiHeroVisual} aria-hidden="true">
+              <span className={styles.aiHeroRing} />
+              <div className={styles.aiHeroOrb}>
+                <Robot size={22} weight="fill" />
+              </div>
+              <div className={styles.aiHeroWaves}>
+                <i /><i /><i /><i /><i />
+              </div>
+            </div>
+            <div className={styles.metric} aria-label={`${result.totalElements} đề phù hợp`}>
+              <span>Đang sẵn sàng</span>
+              <strong>{loading ? "-" : result.totalElements}</strong>
+              <small>đề phỏng vấn AI</small>
+            </div>
+          </div>
+        ) : (
+          <div className={styles.metric} aria-label={`${result.totalElements} đề phù hợp`}>
+            <span>Đang hiển thị</span>
+            <strong>{loading ? "-" : result.totalElements}</strong>
+            <small>{`đề ${currentSkill.label}`}</small>
+          </div>
+        )}
       </header>
 
-            <div className={styles.catalogNav}>
+      <div className={styles.catalogNav}>
         <nav className={styles.skillTabs} aria-label="Chọn kỹ năng IELTS">
           {skills.map((item) => {
             const Icon = item.icon;
             const active = item.id === skill;
+            if (item.id === "SPEAKING" && AI_EXAMINER_ENABLED) {
+              const ActiveSpeakingIcon = aiExaminerCatalog ? Robot : Microphone;
+              return (
+                <div
+                  key={item.id}
+                  ref={speakingMenuRef}
+                  className={`${styles.skillTabWrap} ${speakingMenuOpen ? styles.skillTabWrapOpen : ""}`}
+                  onMouseEnter={() => setSpeakingMenuOpen(true)}
+                  onMouseLeave={() => setSpeakingMenuOpen(false)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape") {
+                      setSpeakingMenuOpen(false);
+                      speakingButtonRef.current?.focus();
+                    }
+                    if (event.key === "ArrowDown" && !speakingMenuOpen) {
+                      event.preventDefault();
+                      setSpeakingMenuOpen(true);
+                    }
+                  }}
+                  onBlur={(event) => {
+                    if (!event.currentTarget.contains(event.relatedTarget as Node)) {
+                      setSpeakingMenuOpen(false);
+                    }
+                  }}
+                >
+                  <button
+                    ref={speakingButtonRef}
+                    type="button"
+                    className={`${styles.skillTabTrigger} ${styles.speaking} ${aiExaminerCatalog ? styles.skillTabAiActive : ""}`}
+                    aria-current={active ? "page" : undefined}
+                    aria-haspopup="menu"
+                    aria-expanded={speakingMenuOpen}
+                    aria-controls="practice-speaking-mode-menu"
+                    onClick={() => setSpeakingMenuOpen((open) => !open)}
+                  >
+                    <ActiveSpeakingIcon size={18} weight={active ? "fill" : "regular"} />
+                    <span>{item.label}</span>
+                    {active ? (
+                      <em className={styles.skillTabModeBadge}>
+                        {aiExaminerCatalog ? "AI Examiner" : "Thông thường"}
+                      </em>
+                    ) : null}
+                    <CaretDown size={12} weight="bold" className={styles.skillTabCaret} />
+                  </button>
+                  {speakingMenuOpen ? (
+                    <div id="practice-speaking-mode-menu" className={styles.skillDropdown} role="menu" aria-label="Chọn chế độ luyện Speaking">
+                      <Link
+                        href="/student/practice?skill=SPEAKING"
+                        role="menuitem"
+                        className={`${styles.skillDropdownItem} ${styles.skillDropdownItemNormal} ${active && !aiExaminerCatalog ? styles.skillDropdownItemCurrent : ""}`}
+                        onClick={() => setSpeakingMenuOpen(false)}
+                      >
+                        <span className={styles.skillDropdownIcon}><Microphone size={17} weight="duotone" /></span>
+                        <span className={styles.skillDropdownCopy}>
+                          <strong>Luyện Speaking thông thường</strong>
+                          <small>Tự luyện từng câu theo Part 1–3</small>
+                        </span>
+                        {active && !aiExaminerCatalog ? <Check size={15} weight="bold" className={styles.skillDropdownCheck} /> : null}
+                      </Link>
+                      <Link
+                        href="/student/practice?skill=SPEAKING&type=FULL_TEST&experience=AI_EXAMINER"
+                        role="menuitem"
+                        className={`${styles.skillDropdownItem} ${styles.skillDropdownItemAi} ${aiExaminerCatalog ? styles.skillDropdownItemCurrent : ""}`}
+                        onClick={() => setSpeakingMenuOpen(false)}
+                      >
+                        <span className={styles.skillDropdownIcon}><Robot size={17} weight="duotone" /></span>
+                        <span className={styles.skillDropdownCopy}>
+                          <strong>AI Speaking Examiner</strong>
+                          <small>Phỏng vấn 1-on-1 với giám khảo AI</small>
+                        </span>
+                        {aiExaminerCatalog ? <Check size={15} weight="bold" className={styles.skillDropdownCheck} /> : null}
+                      </Link>
+                    </div>
+                  ) : null}
+                </div>
+              );
+            }
             return (
               <Link key={item.id} href={`/student/practice?skill=${item.id}`} className={styles[item.id.toLowerCase()]}
                 aria-current={active ? "page" : undefined}>
@@ -529,24 +670,56 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
             <CaretDown size={17} weight="bold" />
           </button>
           <div id="practice-filter-options" className={`${styles.filterBody} ${filtersOpen ? styles.filterBodyOpen : ""}`}>
-            <fieldset>
+            {aiExaminerCatalog ? <fieldset className={styles.examinerVariantGroup}>
+              <legend><Robot size={15} weight="fill" /> Hình thức phỏng vấn AI</legend>
+              <p>Chọn phạm vi bài phỏng vấn</p>
+              <div className={styles.examinerVariantList}>
+                <button type="button" aria-pressed={!forecastCatalog && selectedVariant === "FULL_MOCK"}
+                  onClick={() => updateParams({ variant: "FULL_MOCK", forecast: null })}>
+                  <span>Full Mock Test</span><small>Đủ 3 Part</small>
+                </button>
+                <button type="button" aria-pressed={!forecastCatalog && selectedVariant === "PART_1"}
+                  onClick={() => updateParams({ variant: "PART_1", forecast: null })}>
+                  <span>Part 1</span><small>Phỏng vấn ngắn</small>
+                </button>
+                <button type="button" disabled={!AI_EXAMINER_PART_2_ENABLED}
+                  aria-pressed={!forecastCatalog && selectedVariant === "PART_2"}
+                  onClick={() => updateParams({ variant: "PART_2", forecast: null })}>
+                  <span>Part 2</span><small>{AI_EXAMINER_PART_2_ENABLED ? "Cue Card" : "Sắp có"}</small>
+                </button>
+                <button type="button" disabled={!AI_EXAMINER_PART_3_ENABLED}
+                  aria-pressed={!forecastCatalog && selectedVariant === "PART_3"}
+                  onClick={() => updateParams({ variant: "PART_3", forecast: null })}>
+                  <span>Part 3</span><small>{AI_EXAMINER_PART_3_ENABLED ? "Thảo luận" : "Sắp có"}</small>
+                </button>
+                <button type="button" disabled={!AI_EXAMINER_FORECAST_ENABLED} aria-pressed={forecastCatalog}
+                  onClick={() => updateParams({ forecast: "true", variant: selectedVariant === "FULL_MOCK" ? "PART_1" : selectedVariant })}>
+                  <span>Forecast</span><small>{AI_EXAMINER_FORECAST_ENABLED ? "Bộ dự đoán" : "Sắp có"}</small>
+                </button>
+              </div>
+              {forecastCatalog ? <div className={styles.forecastPartSelector} aria-label="Chọn Part Forecast">
+                <button type="button" aria-pressed={selectedVariant === "PART_1"}
+                  onClick={() => updateParams({ variant: "PART_1" })}>Part 1</button>
+                <button type="button" disabled={!AI_EXAMINER_PART_2_ENABLED} aria-pressed={selectedVariant === "PART_2"}
+                  onClick={() => updateParams({ variant: "PART_2" })}>Part 2</button>
+                <button type="button" disabled={!AI_EXAMINER_PART_3_ENABLED} aria-pressed={selectedVariant === "PART_3"}
+                  onClick={() => updateParams({ variant: "PART_3" })}>Part 3</button>
+              </div> : null}
+            </fieldset> : <fieldset>
               <legend>Cấu trúc đề</legend>
-              {(aiExaminerCatalog
-                ? [{ value: "FULL_TEST", label: "Full đề" }]
-                : [{ value: "ALL", label: "Tất cả" }, { value: "SINGLE_SKILL", label: "Bài lẻ" }, { value: "FULL_TEST", label: "Full đề" }]
-              ).map((option) => (
+              {[{ value: "ALL", label: "Tất cả" }, { value: "SINGLE_SKILL", label: "Bài lẻ" }, { value: "FULL_TEST", label: "Full đề" }].map((option) => (
                 <label key={option.value}><input type="radio" name="test-type" checked={testType === option.value}
                   onChange={() => updateParams({ type: option.value })} /><span>{option.label}</span></label>
               ))}
-            </fieldset>
-            <fieldset>
+            </fieldset>}
+            {!aiExaminerCatalog ? <fieldset>
               <legend>Dạng bài</legend>
               {formats[skill].map((option) => (
                 <label key={option.value}><input type="radio" name="format" checked={format === option.value}
                   onChange={() => updateParams({ format: option.value })} /><span>{option.label}</span></label>
               ))}
-            </fieldset>
-            <fieldset className={styles.questionTypeGroup}>
+            </fieldset> : null}
+            {!forecastCatalog ? <fieldset className={styles.questionTypeGroup}>
               <legend>Dạng câu hỏi</legend>
               <p>Chọn một hoặc nhiều dạng</p>
               <div className={styles.questionTypeList}>
@@ -565,7 +738,7 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
                   );
                 })}
               </div>
-            </fieldset>
+            </fieldset> : null}
             {hasFilters ? <button type="button" className={styles.clearFilters}
               onClick={() => { setSearchDraft(""); updateParams({ q: null, type: null, format: null, status: null, questionTypes: null }); }}>Xóa bộ lọc</button> : null}
           </div>
@@ -585,7 +758,9 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
           {!loading && !error && result.content.length === 0 ? (
             <div className={styles.empty}>
               <CurrentSkillIcon size={42} weight="duotone" /><h2>Chưa có đề phù hợp</h2>
-              <p>{hasFilters ? "Hãy thử từ khóa hoặc bộ lọc khác." : `Chưa có đề ${currentSkill.label} nào được xuất bản trong danh mục tự luyện.`}</p>
+              <p>{forecastCatalog
+                ? "Chưa có bộ Speaking Forecast nào được xuất bản cho Part đã chọn."
+                : hasFilters ? "Hãy thử từ khóa hoặc bộ lọc khác." : `Chưa có đề ${currentSkill.label} nào được xuất bản trong danh mục tự luyện.`}</p>
               {hasFilters ? <button type="button" onClick={() => { setSearchDraft(""); updateParams({ q: null, type: null, format: null, status: null, questionTypes: null }); }}>Xem tất cả đề</button> : null}
             </div>
           ) : null}
@@ -597,6 +772,7 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
                   item={item}
                   starting={startingId === item.testVersionId}
                   examinerMode={aiExaminerCatalog}
+                  examinerVariant={selectedVariant}
                   onStart={(clickedItem) => {
                     if (aiExaminerCatalog) {
                       void start(clickedItem, "AI_EXAMINER");
@@ -634,7 +810,8 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
               ? localStorage.getItem(`ielts_speaking_mode_${resumePrompt.attemptId}`)
               : null;
             if (resumePrompt.item.skill === "SPEAKING" && speakingMode === "ai_examiner") {
-              router.push(`/student/speaking/attempts/${resumePrompt.attemptId}/examiner`);
+              const variant = localStorage.getItem(`ielts_speaking_variant_${resumePrompt.attemptId}`) || "FULL_MOCK";
+              router.push(`/student/speaking/attempts/${resumePrompt.attemptId}/examiner?variant=${variant}`);
               return;
             }
             let modeSuffix = "";
@@ -937,7 +1114,7 @@ function remainingTime(seconds: number) {
   return `${minutes} phút`;
 }
 
-function PracticeCard({ item, starting, examinerMode, onStart }: { item: StudentPracticeCatalogItem; starting: boolean; examinerMode?: boolean; onStart: (item: StudentPracticeCatalogItem) => void }) {
+function PracticeCard({ item, starting, examinerMode, examinerVariant = "FULL_MOCK", onStart }: { item: StudentPracticeCatalogItem; starting: boolean; examinerMode?: boolean; examinerVariant?: SpeakingSessionVariant; onStart: (item: StudentPracticeCatalogItem) => void }) {
   const Icon = item.skill === "READING" ? BookOpenText : item.skill === "LISTENING" ? Headphones : item.skill === "WRITING" ? PencilSimpleLine : Microphone;
   const resume = Boolean(item.activeAttemptId);
   const coverUrl = typeof item.coverImage?.fileUrl === "string" ? item.coverImage.fileUrl : "";
@@ -959,12 +1136,15 @@ function PracticeCard({ item, starting, examinerMode, onStart }: { item: Student
               </div>
             </div>
             <span className={styles.aiFormatBadge}>
-              <Sparkle size={11} weight="fill" /> AI EXAMINER · 3 PARTS
+              <Sparkle size={11} weight="fill" /> AI EXAMINER · {examinerVariant === "FULL_MOCK" ? "3 PARTS" : examinerVariant.replace("_", " ")}
             </span>
           </div>
         ) : (
           <>
-            <div className={styles.coverFallback} aria-hidden="true"><ChartBar size={76} weight="duotone" /><Icon size={34} weight="fill" /></div>
+            <div className={styles.coverFallback} aria-hidden="true">
+              {item.skill === "SPEAKING" ? <Broadcast size={76} weight="duotone" /> : <ChartBar size={76} weight="duotone" />}
+              <Icon size={34} weight="fill" />
+            </div>
             {coverUrl ? <PracticeCoverImage fileUrl={coverUrl} alt={item.coverImage.altText || ""} className={styles.coverImage} /> : null}
             <span className={styles.format}>{formatLabel(item)}</span>
           </>
@@ -976,7 +1156,7 @@ function PracticeCard({ item, starting, examinerMode, onStart }: { item: Student
             {resume ? (examinerMode ? "Đang phỏng vấn AI" : "Đang làm") : item.attemptsCount > 0 ? (examinerMode ? "Đã thi xong" : "Đã làm") : (examinerMode ? "Chưa thi" : "Chưa làm")}
           </span>
         </div>
-        <h2>{item.title}</h2>
+        <h2 title={item.title}>{item.title}</h2>
         <p>{item.description}</p>
         {visibleQuestionTypes.length ? (
           <div className={styles.cardQuestionTypes} aria-label="Dạng câu hỏi trong đề">
@@ -990,14 +1170,14 @@ function PracticeCard({ item, starting, examinerMode, onStart }: { item: Student
           </div>
         ) : examinerMode ? (
           <div className={styles.cardQuestionTypes} aria-label="Các phần thi trong đề">
-            <span>Part 1: Interview</span>
-            <span>Part 2: Cue Card</span>
-            <span>Part 3: Discussion</span>
+            {examinerVariant === "FULL_MOCK" || examinerVariant === "PART_1" ? <span>Part 1: Interview</span> : null}
+            {examinerVariant === "FULL_MOCK" || examinerVariant === "PART_2" ? <span>Part 2: Cue Card</span> : null}
+            {examinerVariant === "FULL_MOCK" || examinerVariant === "PART_3" ? <span>Part 3: Discussion</span> : null}
           </div>
         ) : null}
         <dl>
-          <div><Clock size={16} /><dt className="sr-only">Thời lượng</dt><dd>{examinerMode ? "~15 phút" : `${item.durationMinutes} phút`}</dd></div>
-          <div><CheckCircle size={16} /><dt className="sr-only">Số câu hoặc task</dt><dd>{examinerMode ? "3 Parts đầy đủ" : `${item.totalItems} ${item.skill === "WRITING" ? "task" : "câu"}`}</dd></div>
+          <div><Clock size={16} /><dt className="sr-only">Thời lượng</dt><dd>{examinerMode ? examinerVariant === "PART_1" ? "~5 phút" : examinerVariant === "PART_2" ? "~4 phút" : examinerVariant === "PART_3" ? "~6 phút" : "~15 phút" : `${item.durationMinutes} phút`}</dd></div>
+          <div><CheckCircle size={16} /><dt className="sr-only">Số câu hoặc task</dt><dd>{examinerMode ? examinerVariant === "PART_1" ? "Part 1 · 3–6 câu" : examinerVariant === "PART_2" ? "Part 2 · Cue Card" : examinerVariant === "PART_3" ? "Part 3 · 3–5 câu" : "3 Parts đầy đủ" : `${item.totalItems} ${item.skill === "WRITING" ? "task" : "câu"}`}</dd></div>
         </dl>
       </div>
       <footer className={styles.cardFooter}>

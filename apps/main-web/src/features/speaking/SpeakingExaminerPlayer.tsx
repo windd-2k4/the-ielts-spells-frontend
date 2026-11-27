@@ -2,34 +2,58 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
   ArrowRight,
   Check,
-  CheckCircle,
   CircleNotch,
+  ClosedCaptioning,
   Headphones,
   Microphone,
+  MicrophoneSlash,
   Pause,
   Play,
+  Sparkle,
   SpeakerHigh,
+  SpeakerSlash,
   Stop,
+  VideoCamera,
+  VideoCameraSlash,
   WarningCircle,
   X,
 } from "@phosphor-icons/react";
 import { ApiClientError } from "@ielts/api-client";
-import type { SpeakingExamState, SpeakingExaminerSession } from "@ielts/contracts";
+import type {
+  SpeakingExamState,
+  SpeakingExaminerSession,
+  SpeakingSessionVariant,
+  SpeakingTurnEndReason,
+} from "@ielts/contracts";
 import type { MicVAD as MicVadInstance } from "@ricky0123/vad-web";
 import { apiMediaUrl, revokeMediaUrl } from "@/lib/api";
 import {
   abortSpeakingExamSession,
+  closeSpeakingExamSession,
   createOrResumeSpeakingExaminerSession,
+  getSpeakingAttempt,
   getSpeakingExaminerSession,
   markSpeakingExamPartTwoReady,
+  startOrResumeSpeakingSelfPractice,
   submitSpeakingExaminerTurn,
   uploadSpeakingAudio,
 } from "./speakingApi";
+import {
+  callPresentationLabel,
+  deriveCallPresentationPhase,
+  deriveSpellieExaminerState,
+  evaluateVadSpeechEnd,
+  getVadTurnPolicy,
+  isAutomaticExamTurn,
+} from "./spellieExaminerState";
+import { Spellie3DExaminer } from "./Spellie3DExaminer";
+import { SpellieExaminer3D } from "./SpellieExaminer3D";
+import { useTtsMouthSync } from "./useTtsMouthSync";
 import styles from "./SpeakingExaminerPlayer.module.css";
 
 interface SpeakingExaminerPlayerProps {
@@ -43,6 +67,8 @@ type Recording = {
   durationMs: number;
   clientTurnId: string;
   storageKey?: string;
+  endReason: SpeakingTurnEndReason;
+  stoppedAtMs: number;
 };
 
 const VAD_ASSET_PATH = (process.env.NEXT_PUBLIC_VAD_ASSET_BASE_PATH
@@ -52,14 +78,16 @@ const VAD_WASM_PATH = (process.env.NEXT_PUBLIC_VAD_ONNX_WASM_BASE_PATH
 const VAD_SILENCE_MS = Math.max(1_500,
   Number(process.env.NEXT_PUBLIC_SPEAKING_VAD_SILENCE_MS || 1_800) || 1_800);
 
-const steps = ["Kiểm tra", "Part 1", "Part 2", "Part 3", "Hoàn tất"] as const;
+function sessionSteps(partsIncluded: number[]) {
+  return ["Kiểm tra", ...partsIncluded.map((part) => `Part ${part}`), "Hoàn tất"];
+}
 
-function stepIndex(state: SpeakingExamState) {
+function stepIndex(state: SpeakingExamState, partsIncluded: number[]) {
   if (["CREATED", "MIC_CHECK", "IDENTITY_CHECK"].includes(state)) return 0;
-  if (state === "PART_1") return 1;
-  if (["PART_2_PREPARATION", "PART_2_LONG_TURN", "PART_2_FOLLOW_UP"].includes(state)) return 2;
-  if (state === "PART_3") return 3;
-  return 4;
+  const partNo = state === "PART_1" ? 1
+    : ["PART_2_PREPARATION", "PART_2_LONG_TURN", "PART_2_FOLLOW_UP"].includes(state) ? 2
+      : state === "PART_3" ? 3 : null;
+  return partNo == null ? partsIncluded.length + 1 : Math.max(1, partsIncluded.indexOf(partNo) + 1);
 }
 
 function stateLabel(state: SpeakingExamState) {
@@ -84,8 +112,55 @@ function formatSeconds(seconds: number) {
   return `${String(Math.floor(safe / 60)).padStart(2, "0")}:${String(safe % 60).padStart(2, "0")}`;
 }
 
+function requestedSpeakingVariant(value: string | null): SpeakingSessionVariant {
+  return value === "PART_1" || value === "PART_2" || value === "PART_3" ? value : "FULL_MOCK";
+}
+
+function variantLabel(variant: SpeakingSessionVariant) {
+  return variant === "FULL_MOCK" ? "Full Mock · Parts 1, 2 & 3" : variant.replace("_", " ").replace("PART ", "Part ");
+}
+
+function briefingCopy(variant: SpeakingSessionVariant, state: SpeakingExamState) {
+  if (state !== "MIC_CHECK") {
+    return {
+      title: "Tiếp tục phiên thi Speaking",
+      lead: `Phiên đang dừng ở ${stateLabel(state)}. Nhấn để tiếp tục đúng câu hỏi đã lưu.`,
+    };
+  }
+  switch (variant) {
+    case "PART_1":
+      return {
+        title: "Phòng thi IELTS Speaking · Part 1",
+        lead: "Phỏng vấn ngắn với giám khảo AI và chấm điểm theo 4 tiêu chí IELTS.",
+      };
+    case "PART_2":
+      return {
+        title: "Phòng thi IELTS Speaking · Part 2",
+        lead: "1 phút chuẩn bị Cue Card và trình bày bài nói dài cùng giám khảo AI.",
+      };
+    case "PART_3":
+      return {
+        title: "Phòng thi IELTS Speaking · Part 3",
+        lead: "Thảo luận chuyên sâu và đánh giá năng lực lập luận học thuật.",
+      };
+    default:
+      return {
+        title: "Phòng thi IELTS Speaking · Full Mock",
+        lead: "Mô phỏng trọn vẹn 3 phần thi vấn đáp chuẩn IELTS cùng giám khảo AI.",
+      };
+  }
+}
+
+function partShortLabel(part: number) {
+  if (part === 1) return "Introduction & Interview";
+  if (part === 2) return "Cue Card · Long Turn";
+  return "Two-way Discussion";
+}
+
 export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProps) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const requestedVariant = requestedSpeakingVariant(searchParams.get("variant"));
   const [session, setSession] = useState<SpeakingExaminerSession | null>(null);
   const [loading, setLoading] = useState(true);
   const [entered, setEntered] = useState(false);
@@ -94,17 +169,29 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
   const [recording, setRecording] = useState<Recording | null>(null);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [waveform, setWaveform] = useState<number[]>(new Array(20).fill(12));
-  const [promptUrl, setPromptUrl] = useState("");
+  const [promptMedia, setPromptMedia] = useState<{
+    turnId: string;
+    audioUrl: string;
+    objectUrl: string;
+  } | null>(null);
   const [promptPlaying, setPromptPlaying] = useState(false);
   const [playbackBlocked, setPlaybackBlocked] = useState(false);
   const [showAbort, setShowAbort] = useState(false);
   const [prepRemaining, setPrepRemaining] = useState<number | null>(null);
   const [prepRecovery, setPrepRecovery] = useState(false);
+  const [readySubmitting, setReadySubmitting] = useState(false);
   const [vadActivity, setVadActivity] = useState<"SILENT" | "SPEAKING">("SILENT");
+  const [micMuted, setMicMuted] = useState(false);
+  const [speakerMuted, setSpeakerMuted] = useState(false);
+  const [showCaptions, setShowCaptions] = useState(false);
+  const [cameraEnabled, setCameraEnabled] = useState(false);
+  const [cameraError, setCameraError] = useState("");
 
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const streamRef = useRef<MediaStream | null>(null);
+  const cameraStreamRef = useRef<MediaStream | null>(null);
+  const cameraVideoElRef = useRef<HTMLVideoElement | null>(null);
   const recordingStartedRef = useRef(0);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const animationRef = useRef<number | null>(null);
@@ -112,17 +199,90 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
   const vadRef = useRef<MicVadInstance | null>(null);
   const promptAudioRef = useRef<HTMLAudioElement | null>(null);
   const answerAudioRef = useRef<HTMLAudioElement | null>(null);
-  const stopRecordingRef = useRef<() => void>(() => undefined);
+  const stopRecordingRef = useRef<(reason?: SpeakingTurnEndReason) => void>(() => undefined);
+  const sessionRef = useRef<SpeakingExaminerSession | null>(null);
+  const readyRequestInFlightRef = useRef(false);
+  const autoReadyVersionRef = useRef<number | null>(null);
+  const initializedPrepVersionRef = useRef<string | null>(null);
+  const prepDeadlineMsRef = useRef<number | null>(null);
+  const autoPlayedTurnKeyRef = useRef<string | null>(null);
+  const autoSubmittedRecordingRef = useRef<string | null>(null);
+  const submitInFlightRef = useRef(false);
+  const closeInFlightRef = useRef(false);
+  const vadSpeechActiveRef = useRef(false);
+  const shortSpeechStopRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const endReasonRef = useRef<SpeakingTurnEndReason>("MANUAL_STOP");
+  const endReasonLockedRef = useRef(false);
+  const speechSegmentsCountRef = useRef(0);
+  const micMutedRef = useRef(false);
+  const promptAudioCacheRef = useRef<Map<string, Promise<string>>>(new Map());
+  const cachedPromptUrlsRef = useRef<Set<string>>(new Set());
 
   const currentTurn = session?.currentTurn ?? null;
+  const promptUrl =
+    currentTurn
+    && promptMedia?.turnId === currentTurn.turnId
+    && promptMedia.audioUrl === currentTurn.audioUrl
+      ? promptMedia.objectUrl
+      : "";
+  sessionRef.current = session;
+  micMutedRef.current = micMuted;
+  const { mouthLevelRef, lipSyncMode, resumeAudioGraph } = useTtsMouthSync(promptAudioRef, promptUrl, promptPlaying);
+  const examinerState = deriveSpellieExaminerState({
+    examState: session?.state,
+    captureStatus,
+    promptPlaying,
+    playbackBlocked,
+    hasError: Boolean(error),
+  });
+  const presentationPhase = deriveCallPresentationPhase({
+    examState: session?.state,
+    captureStatus,
+    promptPlaying,
+    playbackBlocked,
+    hasError: Boolean(error),
+  });
+  const presentationLabel = callPresentationLabel(presentationPhase, {
+    promptPlaying,
+    captureStatus,
+  });
   const isPartTwoLongTurn = session?.state === "PART_2_LONG_TURN";
-  const currentStep = session ? stepIndex(session.state) : 0;
+  const partsIncluded = session?.partsIncluded?.length
+    ? session.partsIncluded
+    : (session?.variant ?? requestedVariant) === "PART_1" ? [1]
+      : (session?.variant ?? requestedVariant) === "PART_2" ? [2]
+        : (session?.variant ?? requestedVariant) === "PART_3" ? [3] : [1, 2, 3];
+  const steps = sessionSteps(partsIncluded);
+  const currentStep = session ? stepIndex(session.state, partsIncluded) : 0;
   const maxAnswerSeconds = currentTurn?.answerTimeSeconds ?? 45;
   const preparationSeconds = currentTurn?.preparationTimeSeconds ?? 60;
+  const isAutomaticTurn = isAutomaticExamTurn(session?.state);
 
-  const cleanupCapture = useCallback(() => {
+  const attachCameraVideo = useCallback((node: HTMLVideoElement | null) => {
+    cameraVideoElRef.current = node;
+    if (node && cameraStreamRef.current) {
+      if (node.srcObject !== cameraStreamRef.current) {
+        node.srcObject = cameraStreamRef.current;
+      }
+      void node.play().catch(() => undefined);
+    }
+  }, []);
+
+  const stopCamera = useCallback(() => {
+    cameraStreamRef.current?.getTracks().forEach((track) => track.stop());
+    cameraStreamRef.current = null;
+    if (cameraVideoElRef.current) {
+      cameraVideoElRef.current.srcObject = null;
+    }
+    setCameraEnabled(false);
+  }, []);
+
+  const stopTurnCapture = useCallback(() => {
     if (timerRef.current) clearInterval(timerRef.current);
     timerRef.current = null;
+    if (shortSpeechStopRef.current) clearTimeout(shortSpeechStopRef.current);
+    shortSpeechStopRef.current = null;
+    vadSpeechActiveRef.current = false;
     if (animationRef.current) cancelAnimationFrame(animationRef.current);
     animationRef.current = null;
     void vadRef.current?.pause().catch(() => undefined);
@@ -130,11 +290,57 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
       console.warn("[speaking-examiner-vad] cleanup failed", reason);
     });
     vadRef.current = null;
-    streamRef.current?.getTracks().forEach((track) => track.stop());
-    streamRef.current = null;
     void audioContextRef.current?.close().catch(() => undefined);
     audioContextRef.current = null;
     setVadActivity("SILENT");
+  }, []);
+
+  const cleanupCapture = useCallback(() => {
+    stopTurnCapture();
+    const recorder = recorderRef.current;
+    if (recorder && recorder.state !== "inactive") {
+      try {
+        recorder.onstop = null;
+        recorder.stop();
+      } catch {
+        // Best-effort recorder stop during room exit/unmount.
+      }
+    }
+    recorderRef.current = null;
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+    stopCamera();
+    if (promptAudioRef.current) {
+      promptAudioRef.current.pause();
+    }
+    if (answerAudioRef.current) {
+      answerAudioRef.current.pause();
+    }
+    cachedPromptUrlsRef.current.forEach((url) => revokeMediaUrl(url));
+    cachedPromptUrlsRef.current.clear();
+    promptAudioCacheRef.current.clear();
+    setPromptPlaying(false);
+  }, [stopCamera, stopTurnCapture]);
+
+  const preloadPromptAudio = useCallback((audioPath: string): Promise<string> => {
+    const cached = promptAudioCacheRef.current.get(audioPath);
+    if (cached) return cached;
+    const started = performance.now();
+    const request = apiMediaUrl(audioPath)
+      .then((objectUrl) => {
+        cachedPromptUrlsRef.current.add(objectUrl);
+        console.info("[speaking-examiner-timing] prompt-audio-ready", {
+          audioPath,
+          fetchMs: Math.round(performance.now() - started),
+        });
+        return objectUrl;
+      })
+      .catch((reason) => {
+        promptAudioCacheRef.current.delete(audioPath);
+        throw reason;
+      });
+    promptAudioCacheRef.current.set(audioPath, request);
+    return request;
   }, []);
 
   const resetRecording = useCallback(() => {
@@ -151,29 +357,47 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
     setLoading(true);
     setError("");
     try {
-      const loaded = await createOrResumeSpeakingExaminerSession(attemptId);
+      const loaded = await createOrResumeSpeakingExaminerSession(attemptId, requestedVariant);
       setSession(loaded);
-      if (loaded.state === "PART_2_PREPARATION") {
-        const saved = localStorage.getItem(`speaking-exam-prep-${loaded.sessionId}-${loaded.stateVersion}`);
-        if (saved) {
-          const elapsed = Math.floor((Date.now() - Number(saved)) / 1_000);
-          setPrepRemaining(Math.max(0, (loaded.currentTurn?.preparationTimeSeconds ?? 60) - elapsed));
-        } else {
-          setPrepRecovery(true);
-          setPrepRemaining(null);
-        }
-      }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Không thể mở phiên AI Speaking Examiner.");
     } finally {
       setLoading(false);
     }
-  }, [attemptId]);
+  }, [attemptId, requestedVariant]);
 
   useEffect(() => {
     void loadSession();
-    return () => cleanupCapture();
+    window.addEventListener("pagehide", cleanupCapture);
+    return () => {
+      window.removeEventListener("pagehide", cleanupCapture);
+      cleanupCapture();
+    };
   }, [cleanupCapture, loadSession]);
+
+  useEffect(() => {
+    if (promptAudioRef.current) {
+      promptAudioRef.current.muted = speakerMuted;
+    }
+  }, [entered, promptUrl, speakerMuted]);
+
+  async function startNewVariantAttempt() {
+    setLoading(true);
+    setError("");
+    const targetVariant = searchParams.get("variant") ? requestedVariant : (session?.variant ?? requestedVariant);
+    try {
+      const currentAttempt = await getSpeakingAttempt(attemptId);
+      const nextAttempt = await startOrResumeSpeakingSelfPractice(currentAttempt.testVersionId, true);
+      localStorage.setItem(`ielts_speaking_mode_${nextAttempt.attemptId}`, "ai_examiner");
+      localStorage.setItem(`ielts_speaking_variant_${nextAttempt.attemptId}`, targetVariant);
+      setEntered(false);
+      setSession(null);
+      router.replace(`/student/speaking/attempts/${nextAttempt.attemptId}/examiner?variant=${targetVariant}`);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Không thể tạo bài luyện mới.");
+      setLoading(false);
+    }
+  }
 
   useEffect(() => {
     resetRecording();
@@ -181,39 +405,129 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
   }, [currentTurn?.turnId, resetRecording]);
 
   useEffect(() => {
+    if (captureStatus !== "PROCESSING" || !session) return undefined;
     let active = true;
-    let objectUrl = "";
-    setPromptUrl("");
-    setPlaybackBlocked(false);
-    if (!currentTurn?.audioUrl) return undefined;
-    void apiMediaUrl(currentTurn.audioUrl)
-      .then((url) => {
-        if (!active) {
-          revokeMediaUrl(url);
-          return;
+    let syncing = false;
+    const syncCommittedTurn = async () => {
+      if (syncing) return;
+      syncing = true;
+      try {
+        const refreshed = await getSpeakingExaminerSession(session.sessionId);
+        if (active) {
+          setSession((current) => {
+            if (!current
+              || refreshed.stateVersion > current.stateVersion
+              || refreshed.currentTurn?.turnId !== current.currentTurn?.turnId) {
+              return refreshed;
+            }
+            return current;
+          });
         }
-        objectUrl = url;
-        setPromptUrl(url);
-      })
-      .catch(() => setPlaybackBlocked(true));
+      } catch {
+        // The original submit request still owns error reporting and retry state.
+      } finally {
+        syncing = false;
+      }
+    };
+    void syncCommittedTurn();
+    const timer = window.setInterval(() => void syncCommittedTurn(), 2_000);
     return () => {
       active = false;
-      if (objectUrl) revokeMediaUrl(objectUrl);
+      window.clearInterval(timer);
     };
-  }, [currentTurn?.audioUrl]);
+  }, [captureStatus, session?.sessionId, session?.stateVersion]);
 
   useEffect(() => {
-    if (session?.state !== "PART_2_PREPARATION" || prepRemaining == null || prepRemaining <= 0) return undefined;
-    const timer = window.setInterval(() => setPrepRemaining((value) => value == null ? value : Math.max(0, value - 1)), 1_000);
+    let active = true;
+    setPromptPlaying(false);
+    setPlaybackBlocked(false);
+    if (!currentTurn?.turnId || !currentTurn.audioUrl) {
+      setPromptMedia(null);
+      return undefined;
+    }
+    const targetTurnId = currentTurn.turnId;
+    const targetAudioUrl = currentTurn.audioUrl;
+    void preloadPromptAudio(targetAudioUrl)
+      .then((objectUrl) => {
+        if (!active) return;
+        setPromptMedia({ turnId: targetTurnId, audioUrl: targetAudioUrl, objectUrl });
+      })
+      .catch(() => {
+        if (!active) return;
+        setPlaybackBlocked(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [currentTurn?.audioUrl, currentTurn?.turnId, preloadPromptAudio]);
+
+  useEffect(() => {
+    if (session?.state !== "PART_2_PREPARATION" || prepDeadlineMsRef.current == null || prepRemaining === 0) {
+      return undefined;
+    }
+    const tick = () => {
+      if (prepDeadlineMsRef.current == null) return;
+      const remaining = Math.max(0, Math.ceil((prepDeadlineMsRef.current - Date.now()) / 1_000));
+      setPrepRemaining((prev) => (prev === remaining ? prev : remaining));
+    };
+    tick();
+    const timer = window.setInterval(tick, 250);
     return () => window.clearInterval(timer);
   }, [prepRemaining, session?.state]);
 
-  const stopRecording = useCallback(() => {
+  useEffect(() => {
+    if (!session || session.state !== "PART_2_PREPARATION") {
+      initializedPrepVersionRef.current = null;
+      prepDeadlineMsRef.current = null;
+      setPrepRemaining(null);
+      setPrepRecovery(false);
+      return;
+    }
+
+    const versionKey = `${session.sessionId}-${session.stateVersion}-${session.part2PrepDeadlineAt ?? ""}`;
+    if (initializedPrepVersionRef.current === versionKey) return;
+    initializedPrepVersionRef.current = versionKey;
+
+    if (session.part2PrepRemainingSeconds != null) {
+      const remaining = Math.max(0, session.part2PrepRemainingSeconds);
+      prepDeadlineMsRef.current = Date.now() + remaining * 1_000;
+      setPrepRecovery(false);
+      setPrepRemaining(remaining);
+      return;
+    }
+
+    prepDeadlineMsRef.current = null;
+    setPrepRecovery(true);
+    setPrepRemaining(null);
+  }, [
+    session?.part2PrepDeadlineAt,
+    session?.part2PrepRemainingSeconds,
+    session?.sessionId,
+    session?.state,
+    session?.stateVersion,
+  ]);
+
+  const stopRecording = useCallback((reason: SpeakingTurnEndReason = "MANUAL_STOP") => {
     const recorder = recorderRef.current;
     if (!recorder || recorder.state === "inactive") return;
+    if (!endReasonLockedRef.current) {
+      endReasonRef.current = reason;
+      endReasonLockedRef.current = true;
+    }
     recorder.stop();
   }, []);
   stopRecordingRef.current = stopRecording;
+
+  const ensureMicrophone = useCallback(async () => {
+    const existing = streamRef.current;
+    if (existing?.getAudioTracks().some((track) => track.readyState === "live")) return existing;
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    stream.getAudioTracks().forEach((track) => {
+      track.enabled = !micMuted;
+    });
+    streamRef.current = stream;
+    return stream;
+  }, [micMuted]);
 
   const startWaveform = useCallback((stream: MediaStream) => {
     const context = new AudioContext();
@@ -231,7 +545,8 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
   }, []);
 
   const startVad = useCallback(async (stream: MediaStream) => {
-    if (session?.state !== "PART_1" && session?.state !== "PART_3") return;
+    const vadPolicy = getVadTurnPolicy(session?.state, VAD_SILENCE_MS);
+    if (!vadPolicy.enabled) return;
     try {
       const { MicVAD } = await import("@ricky0123/vad-web");
       const vad = await MicVAD.new({
@@ -247,18 +562,44 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
         processorType: "auto",
         positiveSpeechThreshold: 0.72,
         negativeSpeechThreshold: 0.48,
-        redemptionMs: VAD_SILENCE_MS,
+        redemptionMs: vadPolicy.silenceMs,
         minSpeechMs: 300,
         submitUserSpeechOnPause: false,
-        onSpeechStart: () => setVadActivity("SPEAKING"),
+        onSpeechStart: () => {
+          vadSpeechActiveRef.current = true;
+          speechSegmentsCountRef.current += 1;
+          if (shortSpeechStopRef.current) clearTimeout(shortSpeechStopRef.current);
+          shortSpeechStopRef.current = null;
+          setVadActivity("SPEAKING");
+        },
         onSpeechEnd: () => {
+          vadSpeechActiveRef.current = false;
           setVadActivity("SILENT");
-          const durationMs = Date.now() - recordingStartedRef.current;
-          if (durationMs < 4_000) {
-            console.warn("[speaking-examiner-vad] auto-stop-too-early", { durationMs, redemptionMs: VAD_SILENCE_MS });
+          const elapsedMs = Date.now() - recordingStartedRef.current;
+          const decision = evaluateVadSpeechEnd({
+            elapsedMs,
+            speechSegmentsCount: speechSegmentsCountRef.current,
+            micMuted: micMutedRef.current,
+            policy: vadPolicy,
+          });
+          if (decision.action === "ignore") return;
+          if (decision.action === "delay") {
+            console.info("[speaking-examiner-vad] thinking-guard-delay", {
+              state: session?.state,
+              elapsedMs,
+              delayMs: decision.delayMs,
+              silenceMs: vadPolicy.silenceMs,
+              speechSegmentsCount: speechSegmentsCountRef.current,
+            });
+            shortSpeechStopRef.current = setTimeout(() => {
+              shortSpeechStopRef.current = null;
+              if (!vadSpeechActiveRef.current && !micMutedRef.current) {
+                stopRecordingRef.current("VAD_SILENCE");
+              }
+            }, decision.delayMs);
             return;
           }
-          stopRecordingRef.current();
+          stopRecordingRef.current("VAD_SILENCE");
         },
         onVADMisfire: () => setVadActivity("SILENT"),
       });
@@ -270,10 +611,10 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
   }, [session?.state]);
 
   const startRecording = useCallback(async () => {
+    if (recorderRef.current && recorderRef.current.state !== "inactive") return;
     setError("");
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      streamRef.current = stream;
+      const stream = await ensureMicrophone();
       const preferredMime = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
         ? "audio/webm;codecs=opus"
         : MediaRecorder.isTypeSupported("audio/webm") ? "audio/webm" : "";
@@ -282,14 +623,26 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
         : new MediaRecorder(stream);
       recorderRef.current = recorder;
       chunksRef.current = [];
+      endReasonRef.current = "MANUAL_STOP";
+      endReasonLockedRef.current = false;
+      speechSegmentsCountRef.current = 0;
       recorder.ondataavailable = (event) => {
         if (event.data.size) chunksRef.current.push(event.data);
       };
       recorder.onstop = () => {
         const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
         const durationMs = Math.max(1, Date.now() - recordingStartedRef.current);
-        cleanupCapture();
-        setRecording({ blob, durationMs, clientTurnId: crypto.randomUUID(), url: URL.createObjectURL(blob) });
+        const endReason = endReasonRef.current;
+        const stoppedAtMs = performance.now();
+        stopTurnCapture();
+        setRecording({
+          blob,
+          durationMs,
+          clientTurnId: crypto.randomUUID(),
+          url: URL.createObjectURL(blob),
+          endReason,
+          stoppedAtMs,
+        });
         setRecordingSeconds(Math.ceil(durationMs / 1_000));
         setCaptureStatus("RECORDED");
       };
@@ -302,15 +655,70 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
       timerRef.current = setInterval(() => {
         const elapsed = Math.floor((Date.now() - recordingStartedRef.current) / 1_000);
         setRecordingSeconds(elapsed);
-        if (elapsed >= maxAnswerSeconds) stopRecordingRef.current();
+        if (elapsed >= maxAnswerSeconds) stopRecordingRef.current("MAX_DURATION");
       }, 250);
     } catch (reason) {
-      cleanupCapture();
+      stopTurnCapture();
+      streamRef.current?.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
       setError(reason instanceof DOMException && reason.name === "NotAllowedError"
         ? "Microphone đang bị chặn. Hãy cho phép truy cập rồi thử lại."
         : "Không thể mở microphone. Hãy kiểm tra thiết bị và thử lại.");
     }
-  }, [cleanupCapture, maxAnswerSeconds, startVad, startWaveform]);
+  }, [ensureMicrophone, maxAnswerSeconds, startVad, startWaveform, stopTurnCapture]);
+
+  const handlePromptEnded = useCallback(() => {
+    setPromptPlaying(false);
+    if (session?.state === "CLOSING") {
+      void completeSession();
+      return;
+    }
+    if (isAutomaticTurn && captureStatus === "READY") void startRecording();
+  }, [captureStatus, isAutomaticTurn, session?.state, startRecording]);
+
+  const toggleMicrophone = useCallback(() => {
+    setMicMuted((muted) => {
+      const next = !muted;
+      streamRef.current?.getAudioTracks().forEach((track) => {
+        track.enabled = !next;
+      });
+      return next;
+    });
+  }, []);
+
+  const toggleSpeakerMute = useCallback(() => {
+    setSpeakerMuted((muted) => !muted);
+  }, []);
+
+  const toggleCamera = useCallback(async () => {
+    if (cameraStreamRef.current || cameraEnabled) {
+      stopCamera();
+      setCameraError("");
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCameraError("Trình duyệt không hỗ trợ bật camera xem trước.");
+      return;
+    }
+    setCameraError("");
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
+        audio: false,
+      });
+      cameraStreamRef.current = stream;
+      if (cameraVideoElRef.current) {
+        cameraVideoElRef.current.srcObject = stream;
+        void cameraVideoElRef.current.play().catch(() => undefined);
+      }
+      setCameraEnabled(true);
+    } catch (reason) {
+      stopCamera();
+      setCameraError(reason instanceof DOMException && reason.name === "NotAllowedError"
+        ? "Quyền camera bị từ chối — bạn vẫn có thể thi bình thường bằng micro."
+        : "Không tìm thấy hoặc không thể mở camera — bạn vẫn có thể thi bình thường.");
+    }
+  }, [cameraEnabled, stopCamera]);
 
   const playPrompt = useCallback(async () => {
     if (!promptUrl || !promptAudioRef.current) {
@@ -318,30 +726,39 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
       return;
     }
     try {
+      await resumeAudioGraph();
       if (promptPlaying) {
         promptAudioRef.current.pause();
         setPromptPlaying(false);
         return;
       }
       promptAudioRef.current.currentTime = 0;
+      promptAudioRef.current.muted = speakerMuted;
       await promptAudioRef.current.play();
       setPromptPlaying(true);
       setPlaybackBlocked(false);
     } catch {
       setPlaybackBlocked(true);
     }
-  }, [promptPlaying, promptUrl]);
+  }, [promptPlaying, promptUrl, resumeAudioGraph, speakerMuted]);
 
   useEffect(() => {
-    if (!entered || !promptUrl || !promptAudioRef.current) return;
+    if (!entered || !promptUrl || !promptAudioRef.current || !session || !currentTurn) return;
+    if (session.state === "PART_2_PREPARATION") return;
+    const playKey = `${session.state}:${currentTurn.turnId}`;
+    if (autoPlayedTurnKeyRef.current === playKey) return;
+    autoPlayedTurnKeyRef.current = playKey;
     promptAudioRef.current.currentTime = 0;
+    promptAudioRef.current.muted = speakerMuted;
     void promptAudioRef.current.play()
       .then(() => {
         setPromptPlaying(true);
         setPlaybackBlocked(false);
       })
-      .catch(() => setPlaybackBlocked(true));
-  }, [currentTurn?.turnId, entered, promptUrl]);
+      .catch(() => {
+        setPlaybackBlocked(true);
+      });
+  }, [currentTurn?.turnId, entered, promptUrl, session?.state]);
 
   async function refreshAfterConflict(message = "Phiên đã được cập nhật. Nội dung mới nhất đã được tải lại.") {
     if (!session) return;
@@ -352,24 +769,52 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
   }
 
   async function submitAnswer() {
-    if (!session || !currentTurn || !recording || captureStatus === "UPLOADING" || captureStatus === "PROCESSING") return;
+    if (!session || !recording || submitInFlightRef.current
+      || captureStatus === "UPLOADING" || captureStatus === "PROCESSING") return;
+    if (!currentTurn) {
+      setError("Không tìm thấy lượt kiểm tra hiện tại. Hãy tải lại trang để đồng bộ phiên.");
+      return;
+    }
+    submitInFlightRef.current = true;
     setError("");
     try {
       let storageKey = recording.storageKey;
+      let uploadMs = 0;
       if (!storageKey) {
         setCaptureStatus("UPLOADING");
+        const uploadStarted = performance.now();
         const uploaded = await uploadSpeakingAudio(attemptId, currentTurn.turnId, recording.blob);
+        uploadMs = Math.round(performance.now() - uploadStarted);
         storageKey = uploaded.storageKey;
         setRecording((value) => value ? { ...value, storageKey } : value);
       }
       setCaptureStatus("PROCESSING");
+      const submitStarted = performance.now();
       const result = await submitSpeakingExaminerTurn(session.sessionId, {
         clientTurnId: recording.clientTurnId,
         examinerTurnId: currentTurn.turnId,
         stateVersion: session.stateVersion,
         storageKey,
         durationMs: recording.durationMs,
+        endReason: recording.endReason,
+        clientUploadMs: uploadMs,
       });
+      const submitMs = Math.round(performance.now() - submitStarted);
+      const totalSinceStopMs = Math.round(performance.now() - recording.stoppedAtMs);
+      console.info("[speaking-examiner-timing] turn-submitted", {
+        turnId: currentTurn.turnId,
+        state: session.state,
+        nextState: result.state,
+        endReason: recording.endReason,
+        audioDurationMs: recording.durationMs,
+        uploadMs,
+        submitMs,
+        totalSinceStopMs,
+        serverLatency: result.latency ?? null,
+      });
+      if (result.nextTurn?.audioUrl) {
+        void preloadPromptAudio(result.nextTurn.audioUrl).catch(() => undefined);
+      }
       const nextSession: SpeakingExaminerSession = {
         ...session,
         state: result.state,
@@ -377,30 +822,65 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
         adaptiveFollowUpsUsed: result.adaptiveFollowUpsUsed,
         currentTurn: result.nextTurn,
         completedAt: result.examCompleted ? new Date().toISOString() : session.completedAt,
+        part2PrepDeadlineAt: result.part2PrepDeadlineAt ?? null,
+        part2PrepRemainingSeconds: result.part2PrepRemainingSeconds ?? null,
       };
-      if (result.state === "PART_2_PREPARATION") {
-        const started = Date.now();
-        localStorage.setItem(`speaking-exam-prep-${session.sessionId}-${result.stateVersion}`, String(started));
-        setPrepRecovery(false);
-        setPrepRemaining(result.nextTurn?.preparationTimeSeconds ?? 60);
-      }
+      resetRecording();
       setSession(nextSession);
+      if (session.state === "MIC_CHECK" && result.state !== "MIC_CHECK") {
+        setEntered(true);
+      }
     } catch (reason) {
+      if ((sessionRef.current?.stateVersion ?? 0) > session.stateVersion) return;
       if (reason instanceof ApiClientError && reason.status === 409) {
         await refreshAfterConflict();
         return;
       }
       setCaptureStatus("RECORDED");
       setError(reason instanceof Error ? reason.message : "Không thể gửi câu trả lời. Bản ghi vẫn được giữ để thử lại.");
+    } finally {
+      submitInFlightRef.current = false;
     }
   }
 
+  async function completeSession() {
+    if (!session || session.state !== "CLOSING" || closeInFlightRef.current) return;
+    closeInFlightRef.current = true;
+    setError("");
+    try {
+      const completed = await closeSpeakingExamSession(session.sessionId, session.stateVersion);
+      setSession(completed);
+    } catch (reason) {
+      if (reason instanceof ApiClientError && reason.status === 409) {
+        await refreshAfterConflict();
+        return;
+      }
+      setError(reason instanceof Error ? reason.message : "Không thể hoàn tất phiên. Hãy nhấn thử lại.");
+    } finally {
+      closeInFlightRef.current = false;
+    }
+  }
+
+  useEffect(() => {
+    if ((session?.state !== "MIC_CHECK" && !isAutomaticTurn)
+      || captureStatus !== "RECORDED" || !recording
+      || autoSubmittedRecordingRef.current === recording.clientTurnId) return;
+    autoSubmittedRecordingRef.current = recording.clientTurnId;
+    void submitAnswer();
+  }, [captureStatus, isAutomaticTurn, recording, session?.state]);
+
+  useEffect(() => {
+    if (session?.state !== "EVALUATION_QUEUED" && session?.state !== "ABORTED") return;
+    cleanupCapture();
+  }, [cleanupCapture, session?.state]);
+
   async function markReady() {
-    if (!session) return;
+    if (!session || readyRequestInFlightRef.current) return;
+    readyRequestInFlightRef.current = true;
+    setReadySubmitting(true);
     setError("");
     try {
       const updated = await markSpeakingExamPartTwoReady(session.sessionId, { stateVersion: session.stateVersion });
-      localStorage.removeItem(`speaking-exam-prep-${session.sessionId}-${session.stateVersion}`);
       setSession(updated);
     } catch (reason) {
       if (reason instanceof ApiClientError && reason.status === 409) {
@@ -408,8 +888,20 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
         return;
       }
       setError(reason instanceof Error ? reason.message : "Không thể chuyển sang bài nói Part 2.");
+    } finally {
+      readyRequestInFlightRef.current = false;
+      setReadySubmitting(false);
     }
   }
+
+  useEffect(() => {
+    if (session?.state !== "PART_2_PREPARATION"
+      || prepRemaining !== 0
+      || prepRecovery
+      || autoReadyVersionRef.current === session.stateVersion) return;
+    autoReadyVersionRef.current = session.stateVersion;
+    void markReady();
+  }, [prepRecovery, prepRemaining, session?.state, session?.stateVersion]);
 
   async function abortSession() {
     if (!session) return;
@@ -440,11 +932,14 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
   }
 
   if (!session) {
+    const variantConflict = error.includes("không thể đổi chế độ");
     return <main className={styles.statePage}>
       <WarningCircle size={38} weight="duotone" />
       <h1>Không thể mở AI Examiner</h1>
       <p>{error || "Phiên luyện nói chưa sẵn sàng."}</p>
-      <button type="button" onClick={() => void loadSession()}>Thử lại</button>
+      {variantConflict
+        ? <button type="button" onClick={() => void startNewVariantAttempt()}>Bắt đầu bài {variantLabel(requestedVariant)} mới</button>
+        : <button type="button" onClick={() => void loadSession()}>Thử lại</button>}
       <Link href="/student/practice?skill=SPEAKING">Về trang Speaking</Link>
     </main>;
   }
@@ -452,133 +947,603 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
   if (session.state === "EVALUATION_QUEUED" || session.state === "ABORTED") {
     const completed = session.state === "EVALUATION_QUEUED";
     return <main className={styles.completionPage}>
-      <span className={styles.completionIcon}>{completed ? <CheckCircle size={34} weight="fill" /> : <X size={30} />}</span>
-      <p className={styles.eyebrow}>{completed ? "Phiên luyện nói đã lưu" : "Phiên đã kết thúc"}</p>
-      <h1>{completed ? "Bài Speaking đã được ghi nhận" : "Bạn đã dừng phiên luyện nói"}</h1>
+      <SpellieExaminer3D pose={completed ? "feedback" : "brand"} enabled={false} className={styles.completionMascot} />
+      <p className={styles.eyebrow}>{completed ? "Phiên đánh giá đã lưu" : "Phiên thi đã kết thúc"}</p>
+      <h1>{completed ? "Bài thi IELTS Speaking đã được ghi nhận" : "Bạn đã dừng phiên đánh giá Speaking"}</h1>
       <p>{completed
-        ? "Các câu trả lời đã gửi được lưu trong phiên luyện nói."
-        : "Bạn có thể quay lại thư viện để chọn một bài luyện khác."}</p>
+        ? "Các bản ghi âm đã được chuyển tới hệ thống phân tích theo bốn tiêu chí IELTS Band Descriptors."
+        : "Bạn có thể bắt đầu lượt thi mới hoặc quay lại thư viện Speaking để lựa chọn bài thi khác."}</p>
+      {error ? <div className={styles.errorBanner} role="alert"><WarningCircle size={18} weight="fill" /><span>{error}</span><button type="button" onClick={() => setError("")} aria-label="Đóng"><X size={15} /></button></div> : null}
       {completed ? <div className={styles.resultNotice}>
-        <strong>Chờ đánh giá</strong>
-        <span>Kết quả chưa có sẵn cho phiên này. Band AI, khi có, chỉ là mức ước lượng.</span>
+        <strong>{session.overallBandAvailable ? "Đang ước lượng Overall Band" : `Đang chấm điểm ${variantLabel(session.variant)}`}</strong>
+        <span>{session.overallBandAvailable
+          ? "Band điểm AI mang tính tham chiếu học thuật dựa trên bốn tiêu chuẩn khảo thí."
+          : "Kết quả chi tiết gồm bốn tiêu chí đánh giá; bài thi từng phần lẻ không tính Overall Band."}</span>
       </div> : null}
-      <button type="button" onClick={() => router.push("/student/practice?skill=SPEAKING")}>Về trang Speaking <ArrowRight size={17} /></button>
+      {completed ? <button type="button" onClick={() => router.push(`/student/speaking/attempts/${attemptId}/result`)}>Xem báo cáo kết quả <ArrowRight size={17} /></button>
+        : <div className={styles.recoveryActionsRow}>
+          <button type="button" className={styles.primaryButton} onClick={() => void startNewVariantAttempt()}>
+            Bắt đầu lượt thi mới <ArrowRight size={17} />
+          </button>
+          <button type="button" className={styles.secondaryButton} onClick={() => router.push("/student/practice?skill=SPEAKING&experience=AI_EXAMINER")}>
+            Về danh mục Speaking
+          </button>
+        </div>}
     </main>;
   }
 
   if (!entered) {
+    const copy = briefingCopy(session.variant, session.state);
     return <main className={styles.welcomePage}>
-      <Link href="/student/practice?skill=SPEAKING" className={styles.backLink}><ArrowLeft size={16} /> Speaking</Link>
-      <section className={styles.welcomePanel}>
-        <p className={styles.eyebrow}>AI Speaking Examiner</p>
-        <h1>{session.state === "MIC_CHECK" ? "Luyện Speaking như một cuộc phỏng vấn thật" : "Tiếp tục phiên luyện nói"}</h1>
-        <p className={styles.welcomeLead}>{session.state === "MIC_CHECK"
-          ? "Nghe câu hỏi, trả lời bằng giọng nói và hoàn thành lần lượt ba phần."
-          : `Bạn đang ở ${stateLabel(session.state)}. Phiên sẽ tiếp tục đúng câu hỏi đã lưu.`}</p>
-        <div className={styles.partPreview}>
-          <div><span>01</span><strong>Part 1</strong><small>Câu hỏi quen thuộc</small></div>
-          <div><span>02</span><strong>Part 2</strong><small>Cue card và bài nói dài</small></div>
-          <div><span>03</span><strong>Part 3</strong><small>Thảo luận mở rộng</small></div>
-        </div>
-        <div className={styles.welcomeActions}>
-          <button type="button" onClick={() => setEntered(true)}>{session.state === "MIC_CHECK" ? "Kiểm tra microphone" : "Tiếp tục phiên"}<ArrowRight size={17} /></button>
-          <span><Headphones size={16} /> Nên dùng tai nghe và chọn nơi yên tĩnh</span>
-        </div>
-      </section>
-      <p className={styles.quietNote}>Không có góp ý giữa bài. Kết quả AI không thay thế điểm IELTS chính thức.</p>
+      <div className={styles.welcomeTopBar}>
+        <Link href="/student/practice?skill=SPEAKING" className={styles.backLink}>
+          <ArrowLeft size={15} /> Speaking
+        </Link>
+        <span className={styles.formatPill}>{variantLabel(session.variant)}</span>
+      </div>
+
+      <div className={styles.welcomeGrid}>
+        <section className={styles.welcomePanel}>
+          <p className={styles.eyebrow}>AI Speaking Examiner</p>
+          <h1>{copy.title}</h1>
+          <p className={styles.welcomeLead}>{copy.lead}</p>
+
+          <div className={styles.partPreview}>
+            {partsIncluded.map((part) => (
+              <div key={part}>
+                <span>{String(part).padStart(2, "0")}</span>
+                <strong>Part {part}</strong>
+                <small>{partShortLabel(part)}</small>
+              </div>
+            ))}
+          </div>
+
+          <div className={styles.equipmentCard} aria-label="Kiểm tra thiết bị trước khi vào phòng">
+            <div className={styles.equipmentHeader}>
+              <strong>Kiểm tra thiết bị</strong>
+              <span>Camera tùy chọn, chỉ xem trước tại máy</span>
+            </div>
+            <div className={styles.equipmentGrid}>
+              <div className={styles.equipmentItem}>
+                <SpeakerHigh size={16} weight="fill" />
+                <div>
+                  <strong>Loa / Âm thanh</strong>
+                  <small>{promptPlaying ? "Đang phát âm thanh mẫu" : promptUrl ? "Âm thanh sẵn sàng" : "Đang tải âm thanh"}</small>
+                </div>
+              </div>
+              <div className={styles.equipmentItem}>
+                <Microphone size={16} weight="fill" />
+                <div>
+                  <strong>Microphone</strong>
+                  <small>{session.state === "MIC_CHECK"
+                    ? captureStatus === "RECORDING" ? "Đang thu âm kiểm tra" : captureStatus === "RECORDED" ? "Đã ghi âm mẫu" : "Chờ kiểm tra"
+                    : "Sẵn sàng ghi âm"}</small>
+                </div>
+              </div>
+              <div className={styles.equipmentItem}>
+                {cameraEnabled ? <VideoCamera size={16} weight="fill" /> : <VideoCameraSlash size={16} />}
+                <div>
+                  <strong>Camera (tùy chọn)</strong>
+                  <small>{cameraEnabled ? "Đang bật tại máy" : "Mặc định tắt"}</small>
+                </div>
+                <button type="button" className={styles.equipmentToggle} onClick={() => void toggleCamera()} aria-pressed={cameraEnabled}>
+                  {cameraEnabled ? "Tắt camera" : "Bật camera"}
+                </button>
+              </div>
+              <div className={styles.equipmentItem}>
+                <Check size={16} weight="bold" />
+                <div>
+                  <strong>Phiên thi</strong>
+                  <small>Đã kết nối</small>
+                </div>
+              </div>
+            </div>
+            {cameraEnabled ? (
+              <div className={styles.equipPreviewWrap}>
+                <video ref={attachCameraVideo} autoPlay muted playsInline className={styles.equipPreviewVideo} />
+                <span>Xem trước camera tại máy (không ghi hay tải lên)</span>
+              </div>
+            ) : null}
+            {cameraError ? <p className={styles.cameraWarning} role="status">{cameraError}</p> : null}
+          </div>
+
+          {error ? <div className={styles.errorBanner} role="alert">
+            <WarningCircle size={17} weight="fill" />
+            <span>{error}</span>
+          </div> : null}
+
+          <div className={styles.welcomeActions}>
+            {session.state === "MIC_CHECK" ? <>
+              <button type="button" onClick={() => void playPrompt()}
+                disabled={!promptUrl || captureStatus === "RECORDING" || captureStatus === "UPLOADING" || captureStatus === "PROCESSING"}>
+                <SpeakerHigh size={17} weight="fill" /> {promptPlaying ? "Đang phát loa" : "Kiểm tra loa"}
+              </button>
+              {captureStatus === "READY" ? <button type="button" onClick={() => {
+                void resumeAudioGraph();
+                void startRecording();
+              }} disabled={promptPlaying}>
+                <Microphone size={17} weight="fill" /> Kiểm tra microphone
+              </button> : null}
+              {captureStatus === "RECORDING" ? <button type="button" onClick={() => {
+                void resumeAudioGraph();
+                stopRecording("MANUAL_STOP");
+              }}>
+                <Stop size={17} weight="fill" /> Dừng kiểm tra
+              </button> : null}
+              {captureStatus === "RECORDED" && recording ? <button type="button" onClick={() => {
+                void resumeAudioGraph();
+                void submitAnswer();
+              }}>
+                <Check size={17} weight="bold" /> Hoàn tất kiểm tra
+              </button> : null}
+              {captureStatus === "UPLOADING" || captureStatus === "PROCESSING" ? <button type="button" disabled>
+                <CircleNotch size={17} className={styles.spin} /> Đang xác nhận thiết bị
+              </button> : null}
+            </> : <button
+              type="button"
+              onClick={() => {
+                void resumeAudioGraph();
+                setEntered(true);
+              }}
+            >
+              {session.stateVersion <= 2 ? "Vào phòng" : "Tiếp tục phiên"}
+              <ArrowRight size={16} />
+            </button>}
+            <span>
+              <Headphones size={16} />
+              {session.state === "MIC_CHECK" && captureStatus === "RECORDING"
+                ? "Hãy nói một câu ngắn rồi dừng kiểm tra"
+                : "Nên dùng tai nghe & chọn nơi yên tĩnh"}
+            </span>
+          </div>
+          <audio ref={promptAudioRef} src={promptUrl || undefined} onEnded={handlePromptEnded} onPause={() => setPromptPlaying(false)} />
+        </section>
+
+        <aside className={styles.examinerShowcase} aria-label="Giám khảo AI Spellie">
+          <div className={styles.examinerHalo} aria-hidden="true">
+            <span className={styles.examinerRing} />
+            <span className={styles.examinerRingDelayed} />
+          </div>
+          <span className={`${styles.sparkleAccent} ${styles.sparkleTop}`} aria-hidden="true">
+            <Sparkle size={16} weight="fill" />
+          </span>
+          <span className={`${styles.sparkleAccent} ${styles.sparkleBottom}`} aria-hidden="true">
+            <Sparkle size={13} weight="fill" />
+          </span>
+
+          <div className={styles.welcomeMascotWrap}>
+            <Spellie3DExaminer pose="examiner" state="idle" showQuill className={styles.welcomeMascot} />
+          </div>
+
+          <div className={styles.examinerPill}>
+            <span className={styles.liveDot} />
+            <strong>Spellie</strong>
+            <span>AI Speaking Examiner</span>
+          </div>
+        </aside>
+      </div>
+
+      <p className={styles.quietNote}>
+        Không ngắt lời giữa bài · Kết quả AI chỉ mang tính tham khảo.
+      </p>
     </main>;
   }
 
   return <div className={styles.examShell}>
     <header className={styles.header}>
       <div className={styles.brandBlock}>
-        <span className={styles.brandMark}>IS</span>
-        <div><strong>The IELTS Spells</strong><small>AI Speaking Examiner</small></div>
+        <img
+          src="/images/spellie/spellie_07_avatar.webp"
+          alt="Spellie AI Speaking Examiner"
+          className={styles.brandAvatar}
+        />
+        <div><strong>The IELTS Spells</strong><small>AI Speaking Examiner · Spellie</small></div>
       </div>
       <ol className={styles.stepper} aria-label="Tiến trình bài Speaking">
         {steps.map((step, index) => <li key={step} className={index === currentStep ? styles.activeStep : index < currentStep ? styles.doneStep : ""}>
           <span>{index < currentStep ? <Check size={13} weight="bold" /> : index + 1}</span><em>{step}</em>
         </li>)}
       </ol>
-      <button type="button" className={styles.abortButton} onClick={() => setShowAbort(true)}>Kết thúc phiên</button>
+      <button type="button" className={styles.abortButton} onClick={() => setShowAbort(true)}>Thoát phòng</button>
     </header>
 
     <main className={styles.workspace}>
-      <div className={styles.stageBar}>
-        <div><span className={styles.liveDot} /> Đã kết nối</div>
-        <strong>{stateLabel(session.state)}</strong>
-      </div>
+      <audio ref={promptAudioRef} src={promptUrl || undefined} onEnded={handlePromptEnded} onPause={() => setPromptPlaying(false)} className={styles.hiddenAudio} />
 
       {error ? <div className={styles.errorBanner} role="alert"><WarningCircle size={18} weight="fill" /><span>{error}</span><button type="button" onClick={() => setError("")} aria-label="Đóng"><X size={15} /></button></div> : null}
 
-      {session.state === "PART_2_PREPARATION" && cueCard ? (
-        <section className={styles.preparationLayout}>
-          <CueCard title={cueCard.title} bullets={cueCard.bullets} />
-          <div className={styles.preparationPanel}>
-            <p className={styles.eyebrow}>Part 2 · Chuẩn bị</p>
-            <h1>Chuẩn bị câu trả lời</h1>
-            {prepRecovery ? <div className={styles.recoveryNote}>
-              <WarningCircle size={20} />
-              <p><strong>Không thể khôi phục đồng hồ chuẩn bị.</strong><span>Cue card vẫn được giữ nguyên. Bắt đầu khi bạn đã sẵn sàng.</span></p>
-            </div> : <div className={styles.prepTimer}><strong>{formatSeconds(prepRemaining ?? preparationSeconds)}</strong><span>thời gian chuẩn bị còn lại</span></div>}
-            <p className={styles.helper}>Microphone chưa ghi âm trong bước này.</p>
-            <button type="button" className={styles.primaryButton} onClick={() => void markReady()}>
-              {prepRemaining === 0 ? "Bắt đầu trả lời" : "Tôi đã sẵn sàng"}<ArrowRight size={17} />
+      {cueCard || currentTurn ? (
+        <section className={styles.callRoom}>
+          {cueCard ? (
+            <div className={styles.part2Grid}>
+              <div className={styles.part2MainColumn}>
+                <CueCard title={cueCard.title} bullets={cueCard.bullets} />
+
+                <div className={styles.part2StatusBar} data-recording={captureStatus === "RECORDING"}>
+                  {session.state === "PART_2_PREPARATION" ? (
+                    <>
+                      <div className={styles.part2TimerInfo}>
+                        {prepRecovery ? (
+                          <div className={styles.part2RecoveryCopy}>
+                            <strong>Không thể khôi phục đồng hồ chuẩn bị.</strong>
+                            <span>Cue card vẫn được giữ nguyên. Bắt đầu khi bạn đã sẵn sàng.</span>
+                          </div>
+                        ) : (
+                          <>
+                            <span className={styles.part2TimerLabel}>Chuẩn bị Part 2</span>
+                            <strong className={styles.part2TimerValue}>
+                              {formatSeconds(prepRemaining ?? preparationSeconds)}
+                            </strong>
+                            <small>Microphone chưa ghi âm trong bước này</small>
+                          </>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        className={styles.primaryButton}
+                        onClick={() => {
+                          void resumeAudioGraph();
+                          void markReady();
+                        }}
+                        disabled={readySubmitting}
+                      >
+                        {readySubmitting ? <CircleNotch size={17} className={styles.spin} /> : <ArrowRight size={17} />}
+                        {readySubmitting ? "Đang bắt đầu" : prepRemaining === 0 ? "Bắt đầu trả lời" : "Tôi đã sẵn sàng"}
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <div className={styles.part2LongTurnStatus}>
+                        <div className={styles.part2TimerInfo}>
+                          <span className={styles.part2TimerLabel}>
+                            {captureStatus === "RECORDING"
+                              ? "Đang ghi âm bài nói Part 2"
+                              : captureStatus === "UPLOADING" || captureStatus === "PROCESSING"
+                                ? "Đang lưu bài nói"
+                                : promptPlaying
+                                  ? "Spellie đang mời bắt đầu"
+                                  : "Sẵn sàng bài nói độc thoại"}
+                          </span>
+                          <strong className={styles.part2TimerValue}>
+                            {formatSeconds(recordingSeconds)} <small>/ {formatSeconds(maxAnswerSeconds)}</small>
+                          </strong>
+                        </div>
+                        {captureStatus === "RECORDING" ? (
+                          <div className={styles.liveListeningRow}>
+                            <div className={styles.compactWaveform} aria-label="Mức âm thanh microphone">
+                              {waveform.slice(0, 14).map((height, index) => (
+                                <i key={index} style={{ height: `${Math.max(6, Math.round(height * 0.68))}px` }} />
+                              ))}
+                            </div>
+                            <span className={styles.part2Hint}>
+                              {micMuted
+                                ? "Micro đang tắt — hãy bật lại mic để nói"
+                                : "Ngừng suy nghĩ ngắn sẽ không tự ngắt bài"}
+                            </span>
+                          </div>
+                        ) : captureStatus === "UPLOADING" || captureStatus === "PROCESSING" ? (
+                          <div className={styles.processing}>
+                            <CircleNotch size={19} className={styles.spin} />
+                            <span>
+                              {captureStatus === "UPLOADING"
+                                ? "Đang tải bản ghi âm lên hệ thống…"
+                                : "Đang lưu và chuyển sang lượt tiếp theo…"}
+                            </span>
+                          </div>
+                        ) : captureStatus === "RECORDED" && recording ? (
+                          <div className={styles.recoveryActionsRow}>
+                            <audio ref={answerAudioRef} src={recording.url} onEnded={() => undefined} />
+                            <button type="button" className={styles.secondaryButton} onClick={() => void answerAudioRef.current?.play()}>
+                              <Play size={16} weight="fill" /> Nghe lại
+                            </button>
+                            <button type="button" className={styles.textButton} onClick={resetRecording}>Ghi lại</button>
+                            <button type="button" className={styles.primaryButton} onClick={() => void submitAnswer()}>
+                              {presentationPhase === "RECOVERABLE_ERROR" ? "Thử lưu lại" : "Gửi câu trả lời"} <ArrowRight size={16} />
+                            </button>
+                          </div>
+                        ) : !promptPlaying && (Boolean(error) || playbackBlocked) ? (
+                          <div className={styles.recoveryActionsRow}>
+                            {promptUrl ? (
+                              <button type="button" className={styles.secondaryButton} onClick={() => void playPrompt()}>
+                                <SpeakerHigh size={16} weight="fill" /> {playbackBlocked ? "Tiếp tục cuộc gọi" : "Nghe lời mời"}
+                              </button>
+                            ) : null}
+                            <button type="button" className={styles.primaryButton} onClick={() => void startRecording()}>
+                              <Microphone size={17} weight="fill" /> Bắt đầu trả lời
+                            </button>
+                          </div>
+                        ) : (
+                          <span className={styles.part2Hint}>
+                            {promptPlaying
+                              ? "Spellie đang mời bắt đầu, micro sẽ tự mở ngay sau đó."
+                              : "Cue card luôn hiển thị trong suốt bài nói."}
+                          </span>
+                        )}
+                      </div>
+                      {captureStatus === "RECORDING" ? (
+                        <button type="button" className={styles.stopButton} onClick={() => stopRecording("MANUAL_STOP")}>
+                          <Stop size={17} weight="fill" /> Dừng trả lời
+                        </button>
+                      ) : null}
+                    </>
+                  )}
+                </div>
+              </div>
+
+              <aside
+                className={styles.part2ExaminerCorner}
+                data-phase={presentationPhase}
+                data-lipsync-mode={lipSyncMode}
+                data-examiner-state={examinerState}
+                aria-label="Giám khảo AI Spellie"
+              >
+                <div className={styles.viewportHud}>
+                  <div className={styles.hudLeft}>
+                    <span className={styles.partBadge}>{stateLabel(session.state)}</span>
+                    <span className={styles.statusBadge} data-phase={presentationPhase} aria-live="polite">
+                      <span className={styles.statusDot} />
+                      {presentationLabel}
+                    </span>
+                  </div>
+                </div>
+
+                <div className={styles.part2ExaminerStage}>
+                  <div className={styles.callHalo} data-phase={presentationPhase}>
+                    <Spellie3DExaminer
+                      pose="examiner"
+                      state={examinerState}
+                      mouthLevelRef={mouthLevelRef}
+                      showQuill
+                      className={styles.part2ExaminerModel}
+                    />
+                  </div>
+                  <div className={styles.examinerNameTag}>
+                    <strong>Spellie</strong>
+                    <span>{session.state === "PART_2_PREPARATION" ? "Đợi chuẩn bị" : "Giám khảo"}</span>
+                  </div>
+                </div>
+
+                {showCaptions && session.state === "PART_2_LONG_TURN" ? (
+                  <div className={styles.part2CaptionPill} role="region" aria-label="Phụ đề lời mời Part 2">
+                    <p>Your one minute of preparation time is up. Please start speaking now.</p>
+                  </div>
+                ) : null}
+
+                {playbackBlocked && session.state === "PART_2_LONG_TURN" ? (
+                  <div className={styles.autoplayOverlay}>
+                    <p>Trình duyệt đang tạm dừng âm thanh.</p>
+                    <button type="button" className={styles.primaryButton} onClick={() => void playPrompt()}>
+                      <Play size={16} weight="fill" /> Tiếp tục cuộc gọi
+                    </button>
+                  </div>
+                ) : null}
+
+                <div className={`${styles.studentPip} ${styles.part2StudentPip} ${cameraEnabled ? styles.studentPipActive : ""}`}>
+                  {cameraEnabled ? (
+                    <>
+                      <video ref={attachCameraVideo} autoPlay muted playsInline className={styles.pipVideo} />
+                      <span className={styles.pipTag}>
+                        {micMuted ? <MicrophoneSlash size={12} /> : <span className={styles.pipMicDot} />}
+                        Bạn
+                      </span>
+                    </>
+                  ) : (
+                    <div className={styles.pipOffChip}>
+                      {micMuted ? <MicrophoneSlash size={13} /> : <span className={styles.pipMicDot} />}
+                      <span>Bạn · Cam tắt</span>
+                    </div>
+                  )}
+                </div>
+              </aside>
+            </div>
+          ) : currentTurn ? (
+            <>
+              <div
+                className={styles.examinerViewport}
+                data-phase={presentationPhase}
+                data-lipsync-mode={lipSyncMode}
+                data-examiner-state={examinerState}
+              >
+                <div className={styles.viewportHud}>
+                  <div className={styles.hudLeft}>
+                    <span className={styles.partBadge}>{stateLabel(session.state)}</span>
+                    <span className={styles.statusBadge} data-phase={presentationPhase} aria-live="polite">
+                      <span className={styles.statusDot} />
+                      {presentationLabel}
+                    </span>
+                  </div>
+                  <div className={styles.hudRight}>
+                    <span className={styles.timerBadge}>
+                      {captureStatus === "RECORDING" || captureStatus === "RECORDED"
+                        ? `${formatSeconds(recordingSeconds)} / ${formatSeconds(maxAnswerSeconds)}`
+                        : speakerMuted
+                          ? "Loa đang tắt"
+                          : promptPlaying
+                            ? "Đang phát câu hỏi"
+                            : "Đang kết nối"}
+                    </span>
+                  </div>
+                </div>
+
+                <div className={styles.viewportCenter}>
+                  <div className={styles.callHalo} data-phase={presentationPhase}>
+                    <Spellie3DExaminer
+                      pose="examiner"
+                      state={examinerState}
+                      mouthLevelRef={mouthLevelRef}
+                      showQuill
+                      className={styles.callExaminerModel}
+                    />
+                  </div>
+                  <div className={styles.examinerNameTag}>
+                    <strong>Spellie</strong>
+                    <span>AI Speaking Examiner</span>
+                  </div>
+                </div>
+
+                {showCaptions ? (
+                  <div className={styles.captionsBar} role="region" aria-label="Phụ đề câu hỏi của Spellie">
+                    <p>{currentTurn.promptText}</p>
+                  </div>
+                ) : null}
+
+                {playbackBlocked ? (
+                  <div className={styles.autoplayOverlay}>
+                    <p>Trình duyệt đang tạm dừng âm thanh. Nhấn để nghe Spellie tiếp tục.</p>
+                    <button type="button" className={styles.primaryButton} onClick={() => void playPrompt()}>
+                      <Play size={16} weight="fill" /> Tiếp tục cuộc gọi
+                    </button>
+                  </div>
+                ) : null}
+
+                <div className={`${styles.studentPip} ${cameraEnabled ? styles.studentPipActive : ""}`}>
+                  {cameraEnabled ? (
+                    <>
+                      <video ref={attachCameraVideo} autoPlay muted playsInline className={styles.pipVideo} />
+                      <span className={styles.pipTag}>
+                        {micMuted ? <MicrophoneSlash size={12} /> : <span className={styles.pipMicDot} />}
+                        Bạn
+                      </span>
+                    </>
+                  ) : (
+                    <div className={styles.pipOffChip}>
+                      {micMuted ? <MicrophoneSlash size={13} /> : <span className={styles.pipMicDot} />}
+                      <span>Bạn · Cam tắt</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className={styles.callActivityStrip}>
+                {captureStatus === "RECORDING" ? (
+                  <div className={styles.liveListeningRow}>
+                    <div className={styles.compactWaveform} aria-label="Mức âm thanh microphone">
+                      {waveform.slice(0, 14).map((height, index) => (
+                        <i key={index} style={{ height: `${Math.max(6, Math.round(height * 0.68))}px` }} />
+                      ))}
+                    </div>
+                    <span className={styles.liveActivityText}>
+                      {micMuted
+                        ? "Micro đang tắt — hãy bật lại mic để trả lời"
+                        : isAutomaticTurn
+                          ? vadActivity === "SPEAKING" ? "Đang nghe bạn nói" : "Tự chuyển lượt sau khoảng im lặng"
+                          : "Hãy trả lời bằng tiếng Anh"}
+                    </span>
+                  </div>
+                ) : captureStatus === "UPLOADING" || captureStatus === "PROCESSING" ? (
+                  <div className={styles.processing}>
+                    <CircleNotch size={19} className={styles.spin} />
+                    <span>{captureStatus === "UPLOADING" ? "Đang tải bản ghi âm lên hệ thống…" : "Đang lưu và phân tích lượt trả lời…"}</span>
+                  </div>
+                ) : captureStatus === "RECORDED" && recording ? (
+                  <div className={styles.recoveryActionsRow}>
+                    <audio ref={answerAudioRef} src={recording.url} onEnded={() => undefined} />
+                    <button type="button" className={styles.secondaryButton} onClick={() => void answerAudioRef.current?.play()}>
+                      <Play size={16} weight="fill" /> Nghe lại
+                    </button>
+                    <button type="button" className={styles.textButton} onClick={resetRecording}>Ghi lại</button>
+                    <button type="button" className={styles.primaryButton} onClick={() => void submitAnswer()}>
+                      {presentationPhase === "RECOVERABLE_ERROR" ? "Thử lưu lại" : "Gửi câu trả lời"} <ArrowRight size={16} />
+                    </button>
+                  </div>
+                ) : session.state === "CLOSING" && error ? (
+                  <div className={styles.recoveryActionsRow}>
+                    <button type="button" className={styles.primaryButton} onClick={() => void completeSession()}>
+                      Thử hoàn tất lại <ArrowRight size={16} />
+                    </button>
+                  </div>
+                ) : captureStatus === "READY" && !promptPlaying && (!isAutomaticTurn || Boolean(error) || playbackBlocked) ? (
+                  <div className={styles.recoveryActionsRow}>
+                    {promptUrl ? (
+                      <button type="button" className={styles.secondaryButton} onClick={() => void playPrompt()}>
+                        <SpeakerHigh size={16} weight="fill" /> Nghe lại câu hỏi
+                      </button>
+                    ) : null}
+                    {session.state !== "CLOSING" ? (
+                      <button type="button" className={styles.primaryButton} onClick={() => void startRecording()}>
+                        <Microphone size={17} weight="fill" /> Bắt đầu trả lời
+                      </button>
+                    ) : null}
+                  </div>
+                ) : (
+                  <p className={styles.callIdleHint}>
+                    {session.state === "CLOSING"
+                      ? "Spellie đang đọc lời chào kết thúc bài thi…"
+                      : promptPlaying
+                        ? "Nghe xong câu hỏi, micro sẽ tự động mở."
+                        : "Đang chuẩn bị lượt tiếp theo…"}
+                  </p>
+                )}
+              </div>
+            </>
+          ) : null}
+
+          <div className={styles.callControlDock} role="toolbar" aria-label="Điều khiển phòng thi Speaking">
+            <button
+              type="button"
+              className={`${styles.dockButton} ${micMuted ? styles.dockButtonMuted : ""}`}
+              onClick={toggleMicrophone}
+              aria-pressed={micMuted}
+              disabled={session.state === "PART_2_PREPARATION"}
+            >
+              {micMuted ? <MicrophoneSlash size={18} /> : <Microphone size={18} weight="fill" />}
+              <span>{micMuted ? "Bật mic" : "Tắt mic"}</span>
+            </button>
+
+            <button
+              type="button"
+              className={`${styles.dockButton} ${speakerMuted ? styles.dockButtonMuted : ""}`}
+              onClick={toggleSpeakerMute}
+              aria-pressed={speakerMuted}
+            >
+              {speakerMuted ? <SpeakerSlash size={18} /> : <SpeakerHigh size={18} weight="fill" />}
+              <span>{speakerMuted ? "Bật loa" : "Tắt loa"}</span>
+            </button>
+
+            <button
+              type="button"
+              className={`${styles.dockButton} ${cameraEnabled ? styles.dockButtonActive : ""}`}
+              onClick={() => void toggleCamera()}
+              aria-pressed={cameraEnabled}
+            >
+              {cameraEnabled ? <VideoCamera size={18} weight="fill" /> : <VideoCameraSlash size={18} />}
+              <span>{cameraEnabled ? "Tắt cam" : "Camera"}</span>
+            </button>
+
+            <button
+              type="button"
+              className={`${styles.dockButton} ${showCaptions ? styles.dockButtonActive : ""}`}
+              onClick={() => setShowCaptions((value) => !value)}
+              aria-pressed={showCaptions}
+            >
+              <ClosedCaptioning size={18} weight={showCaptions ? "fill" : "regular"} />
+              <span>{showCaptions ? "Ẩn phụ đề" : "Phụ đề"}</span>
+            </button>
+
+            <button
+              type="button"
+              className={`${styles.dockButton} ${styles.dockStopButton}`}
+              onClick={() => stopRecording("MANUAL_STOP")}
+              disabled={captureStatus !== "RECORDING"}
+              title="Dừng trả lời thủ công nếu muốn kết thúc lượt ngay"
+            >
+              <Stop size={17} weight="fill" />
+              <span>Dừng trả lời</span>
+            </button>
+
+            <button
+              type="button"
+              className={`${styles.dockButton} ${styles.dockExitButton}`}
+              onClick={() => setShowAbort(true)}
+            >
+              <X size={18} />
+              <span>Thoát phòng</span>
             </button>
           </div>
-        </section>
-      ) : currentTurn ? (
-        <section className={`${styles.turnLayout} ${cueCard ? styles.longTurnLayout : ""}`}>
-          {cueCard ? <CueCard title={cueCard.title} bullets={cueCard.bullets} /> : null}
-          <div className={styles.turnColumn}>
-            <div className={styles.questionBlock}>
-              <p className={styles.eyebrow}>{stateLabel(session.state)}</p>
-              <h1>{cueCard ? "Bạn có thể bắt đầu khi đã sẵn sàng." : currentTurn.promptText}</h1>
-              <div className={styles.promptControls}>
-                <button type="button" onClick={() => void playPrompt()} disabled={!promptUrl}>
-                  {promptPlaying ? <Pause size={17} weight="fill" /> : <SpeakerHigh size={18} weight="fill" />}
-                  {promptPlaying ? "Examiner đang nói" : "Phát câu hỏi"}
-                </button>
-                {playbackBlocked ? <span>Nhấn để phát lại câu hỏi.</span> : <span>Nghe câu hỏi trước khi trả lời.</span>}
-              </div>
-              <audio ref={promptAudioRef} src={promptUrl || undefined} onEnded={() => setPromptPlaying(false)} onPause={() => setPromptPlaying(false)} />
-            </div>
 
-            <div className={`${styles.recorderPanel} ${captureStatus === "RECORDING" ? styles.recordingPanel : ""}`}>
-              <div className={styles.recorderHeading}>
-                <div><span>{captureStatus === "RECORDING" ? "Đang ghi âm" : captureStatus === "RECORDED" ? "Đã ghi âm" : "Đến lượt bạn"}</span>
-                  <strong>{formatSeconds(recordingSeconds)} <small>/ {formatSeconds(maxAnswerSeconds)}</small></strong></div>
-                <span className={styles.micBadge}><Microphone size={21} weight="fill" /></span>
-              </div>
-
-              <div className={styles.waveform} aria-label={captureStatus === "RECORDING" ? "Mức âm thanh microphone" : "Chưa ghi âm"}>
-                {waveform.map((height, index) => <i key={index} style={{ height: `${height}px` }} />)}
-              </div>
-
-              {captureStatus === "RECORDING" ? <p className={styles.captureHint}>
-                {session.state === "PART_1" || session.state === "PART_3"
-                  ? vadActivity === "SPEAKING" ? "Đang nghe bạn nói" : "Tự dừng sau một khoảng im lặng"
-                  : isPartTwoLongTurn ? "Bạn có thể ngừng một chút để suy nghĩ" : "Hãy trả lời bằng tiếng Anh"}
-              </p> : null}
-
-              <div className={styles.recordActions}>
-                {captureStatus === "READY" ? <button type="button" className={styles.primaryButton} onClick={() => void startRecording()} disabled={promptPlaying}>
-                  <Microphone size={18} weight="fill" /> Bắt đầu trả lời
-                </button> : null}
-                {captureStatus === "RECORDING" ? <button type="button" className={styles.stopButton} onClick={() => stopRecording()}>
-                  <Stop size={17} weight="fill" /> Dừng trả lời
-                </button> : null}
-                {captureStatus === "RECORDED" && recording ? <>
-                  <audio ref={answerAudioRef} src={recording.url} onEnded={() => undefined} />
-                  <button type="button" className={styles.secondaryButton} onClick={() => void answerAudioRef.current?.play()}><Play size={17} weight="fill" /> Nghe lại</button>
-                  <button type="button" className={styles.textButton} onClick={resetRecording}>Ghi lại</button>
-                  <button type="button" className={styles.primaryButton} onClick={() => void submitAnswer()}>Gửi câu trả lời <ArrowRight size={17} /></button>
-                </> : null}
-                {captureStatus === "UPLOADING" || captureStatus === "PROCESSING" ? <div className={styles.processing}><CircleNotch size={21} className={styles.spin} />
-                  <span>{captureStatus === "UPLOADING" ? "Đang tải bản ghi âm" : "Đang xử lý câu trả lời"}</span></div> : null}
-              </div>
-            </div>
-          </div>
+          {cameraError ? (
+            <p className={styles.cameraWarningCenter} role="status">{cameraError}</p>
+          ) : null}
         </section>
       ) : null}
     </main>

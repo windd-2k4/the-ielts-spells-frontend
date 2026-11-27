@@ -3,6 +3,7 @@ import type {
   SpeakingAudioUpload,
   SpeakingAttemptResult,
   SpeakingExaminerSession,
+  SpeakingSessionVariant,
   SpeakingExaminerTurnSubmission,
   SpeakingExamPartTwoReadyRequest,
   AbortSpeakingExamSessionRequest,
@@ -83,12 +84,15 @@ export function uploadSpeakingAudio(attemptId: string, questionKey: string, blob
   return apiUpload<SpeakingAudioUpload>(`${speakingPath}/attempts/${attemptId}/audio`, body);
 }
 
-export function createOrResumeSpeakingExaminerSession(attemptId: string) {
-  return apiFetch<SpeakingExaminerSession>(`${speakingPath}/attempts/${attemptId}/exam-session`, { method: "POST" });
+export function createOrResumeSpeakingExaminerSession(attemptId: string, variant: SpeakingSessionVariant = "FULL_MOCK") {
+  return apiFetch<SpeakingExaminerSession>(`${speakingPath}/attempts/${attemptId}/exam-session`, {
+    method: "POST",
+    body: JSON.stringify({ variant }),
+  });
 }
 
 export function getSpeakingExaminerSession(sessionId: string) {
-  return apiFetch<SpeakingExaminerSession>(`${speakingPath}/exam-sessions/${sessionId}`);
+  return apiFetch<SpeakingExaminerSession>(`${speakingPath}/exam-sessions/${sessionId}`, { cache: "no-store" });
 }
 
 export function submitSpeakingExaminerTurn(sessionId: string, request: SubmitSpeakingExaminerTurnRequest) {
@@ -102,6 +106,13 @@ export function markSpeakingExamPartTwoReady(sessionId: string, request: Speakin
   return apiFetch<SpeakingExaminerSession>(`${speakingPath}/exam-sessions/${sessionId}/part-2/ready`, {
     method: "POST",
     body: JSON.stringify(request),
+  });
+}
+
+export function closeSpeakingExamSession(sessionId: string, stateVersion: number) {
+  return apiFetch<SpeakingExaminerSession>(`${speakingPath}/exam-sessions/${sessionId}/closing/complete`, {
+    method: "POST",
+    body: JSON.stringify({ stateVersion }),
   });
 }
 

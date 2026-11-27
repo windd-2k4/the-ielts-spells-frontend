@@ -601,6 +601,8 @@ export type SpeakingExamState =
   | "EVALUATION_QUEUED"
   | "ABORTED";
 
+export type SpeakingSessionVariant = "FULL_MOCK" | "PART_1" | "PART_2" | "PART_3";
+
 export type SpeakingExaminerTurnKind =
   | "CHECKPOINT"
   | "QUESTION"
@@ -618,6 +620,7 @@ export interface SpeakingExaminerTurn {
   audioUrl: string | null;
   preparationTimeSeconds: number | null;
   answerTimeSeconds: number | null;
+  adaptiveFollowUp?: boolean;
 }
 
 export interface SpeakingExaminerPolicy {
@@ -638,6 +641,9 @@ export interface SpeakingExaminerSession {
   sessionId: string;
   attemptId: string;
   mode: SpeakingExamMode;
+  variant: SpeakingSessionVariant;
+  partsIncluded: number[];
+  overallBandAvailable: boolean;
   state: SpeakingExamState;
   stateVersion: number;
   adaptiveFollowUpsUsed: number;
@@ -646,6 +652,18 @@ export interface SpeakingExaminerSession {
   currentTurn: SpeakingExaminerTurn | null;
   startedAt: string;
   completedAt: string | null;
+  part2PrepDeadlineAt?: string | null;
+  part2PrepRemainingSeconds?: number | null;
+}
+
+export type SpeakingTurnEndReason = "VAD_SILENCE" | "MAX_DURATION" | "MANUAL_STOP";
+
+export interface SpeakingTurnLatencyMetrics {
+  storageReadMs: number;
+  sttProcessingMs: number;
+  followUpGenerationMs: number;
+  ttsProcessingMs: number;
+  serverTurnMs: number;
 }
 
 export interface SubmitSpeakingExaminerTurnRequest {
@@ -655,6 +673,8 @@ export interface SubmitSpeakingExaminerTurnRequest {
   storageKey: string;
   transcript?: string | null;
   durationMs: number;
+  endReason?: SpeakingTurnEndReason | null;
+  clientUploadMs?: number | null;
 }
 
 export interface SpeakingExamPartTwoReadyRequest {
@@ -673,6 +693,9 @@ export interface SpeakingExaminerTurnSubmission {
   adaptiveFollowUpsUsed: number;
   nextTurn: SpeakingExaminerTurn | null;
   examCompleted: boolean;
+  latency?: SpeakingTurnLatencyMetrics | null;
+  part2PrepDeadlineAt?: string | null;
+  part2PrepRemainingSeconds?: number | null;
 }
 
 export interface SpeakingHintOption {
@@ -784,6 +807,10 @@ export interface AnswerUpgrade {
 export interface SpeakingEvaluationResult {
   questionKey: string;
   status: string;
+  variant: SpeakingSessionVariant | null;
+  partsEvaluated: number[];
+  overallBandAvailable: boolean;
+  criteria: Record<string, number | null>;
   overallBand: number | null;
   fluencyBand: number | null;
   lexicalBand: number | null;
@@ -811,6 +838,9 @@ export interface SpeakingEvaluationResult {
 export interface SpeakingAttemptResult {
   attemptId: string;
   status: string;
+  variant: SpeakingSessionVariant | null;
+  partsEvaluated: number[];
+  overallBandAvailable: boolean;
   submittedAt: string | null;
   resultVisible: boolean;
   aiEligible: boolean;
