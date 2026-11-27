@@ -51,6 +51,20 @@ export interface StudentSkillTargets {
   speakingTarget: number;
 }
 
+export interface StudentPortalPreferences {
+  headline: string;
+  biography: string;
+  language: "vi" | "en";
+  showProfileToClass: boolean;
+  showLeaderboardScore: boolean;
+  allowTeacherFeedbackShare: boolean;
+  defaultPracticeSkill: "READING" | "LISTENING" | "WRITING" | "SPEAKING";
+  examFontSize: "sm" | "md" | "lg";
+  autoSaveAnswers: boolean;
+  countdownWarning: boolean;
+  focusMode: boolean;
+}
+
 export interface StudentPortalMetrics {
   assignedTests: number;
   pendingTests: number;
@@ -223,6 +237,17 @@ export function updateStudentProfile(fullName: string, phone: string) {
       body: JSON.stringify({ fullName, phone }),
     },
   );
+}
+
+export function getStudentPortalPreferences() {
+  return apiFetch<StudentPortalPreferences>("/student/portal/preferences");
+}
+
+export function updateStudentPortalPreferences(preferences: StudentPortalPreferences) {
+  return apiFetch<StudentPortalPreferences>("/student/portal/preferences", {
+    method: "PATCH",
+    body: JSON.stringify(preferences),
+  });
 }
 
 export function uploadStudentAvatar(file: File) {

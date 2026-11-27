@@ -132,7 +132,9 @@ export default function StudentAssignmentsPage() {
   const [attemptsMap, setAttemptsMap] = useState<Map<string, StudentPortalAttempt>>(new Map());
   const [catalogMap, setCatalogMap] = useState<Map<string, StudentPracticeCatalogItem>>(new Map());
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
   const [notice, setNotice] = useState("");
   const [startingId, setStartingId] = useState("");
   const [uploadingId, setUploadingId] = useState("");
@@ -147,7 +149,7 @@ export default function StudentAssignmentsPage() {
     let active = true;
     async function load() {
       setLoading(true);
-      setError("");
+      setLoadError("");
       try {
         const [
           reading,
@@ -161,16 +163,16 @@ export default function StudentAssignmentsPage() {
           writingCatalog,
           speakingCatalog,
         ] = await Promise.all([
-          getReadingAssignments("reading").catch(() => []),
-          getReadingAssignments("listening").catch(() => []),
-          getWritingAssignments().catch(() => []),
-          getSpeakingAssignments().catch(() => []),
-          getStudentPortalOverview().catch(() => null),
-          getStudentAttemptHistory().catch(() => []),
-          getPracticeCatalog({ skill: "READING", size: 48 }).catch(() => null),
-          getPracticeCatalog({ skill: "LISTENING", size: 48 }).catch(() => null),
-          getPracticeCatalog({ skill: "WRITING", size: 48 }).catch(() => null),
-          getPracticeCatalog({ skill: "SPEAKING", size: 48 }).catch(() => null),
+          getReadingAssignments("reading"),
+          getReadingAssignments("listening"),
+          getWritingAssignments(),
+          getSpeakingAssignments(),
+          getStudentPortalOverview(),
+          getStudentAttemptHistory(),
+          getPracticeCatalog({ skill: "READING", size: 48 }),
+          getPracticeCatalog({ skill: "LISTENING", size: 48 }),
+          getPracticeCatalog({ skill: "WRITING", size: 48 }),
+          getPracticeCatalog({ skill: "SPEAKING", size: 48 }),
         ]);
         if (!active) return;
 
@@ -230,7 +232,7 @@ export default function StudentAssignmentsPage() {
         }
         setCatalogMap(nextCatalogMap);
       } catch (reason) {
-        if (active) setError(reason instanceof Error ? reason.message : "Không tải được danh sách bài tập.");
+        if (active) setLoadError(reason instanceof Error ? reason.message : "Không tải được danh sách bài tập.");
       } finally {
         if (active) setLoading(false);
       }
@@ -239,7 +241,7 @@ export default function StudentAssignmentsPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [reloadKey]);
 
   const courses = useMemo(
     () => Array.from(new Set(assignments.map((item) => item.courseName))).sort(),
@@ -680,6 +682,13 @@ export default function StudentAssignmentsPage() {
         </div>
       </div>
 
+      {loadError ? (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded border border-[#E7BDB8] bg-[#FFF3F1] px-4 py-3 text-xs font-medium text-[#913F36]">
+          <span className="flex items-start gap-2"><WarningCircle size={16} weight="fill" className="mt-0.5 shrink-0" />{loadError}</span>
+          <button type="button" onClick={() => setReloadKey((value) => value + 1)} className="min-h-11 rounded-lg border border-[#D99A92] px-3 font-bold hover:bg-[#FBE5E1]">Thử lại</button>
+        </div>
+      ) : null}
+
       {error ? (
         <div role="alert" className="flex items-start gap-2 rounded border border-[#E7BDB8] bg-[#FFF3F1] px-4 py-2.5 text-xs font-medium text-[#913F36]">
           <WarningCircle size={16} weight="fill" className="mt-0.5 shrink-0" />
@@ -709,7 +718,7 @@ export default function StudentAssignmentsPage() {
             </div>
           ))}
         </div>
-      ) : dateBuckets.length === 0 ? (
+      ) : loadError ? null : dateBuckets.length === 0 ? (
         <div className="grid min-h-60 place-items-center rounded-md border border-dashed border-[#CFD6DC] dark:border-[#403640] bg-white dark:bg-[#221E24] px-6 text-center">
           <div>
             <span className="mx-auto grid size-12 place-items-center rounded-full bg-[#F0F3F6] dark:bg-[#392630] text-[#BD4F70] dark:text-[#E17A9B]">
