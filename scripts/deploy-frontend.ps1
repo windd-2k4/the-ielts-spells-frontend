@@ -218,7 +218,13 @@ trap rollback ERR
 
 mkdir -p "`$source_dir"
 python3 -m zipfile -e "`$incoming/source.zip" "`$source_dir"
-docker build -f "`$source_dir/deploy/Dockerfile.main-web" -t "ielts-main-web:`$release" "`$source_dir"
+docker build \
+  --build-arg 'NEXT_PUBLIC_API_URL=$ApiUrl' \
+  --build-arg 'NEXT_PUBLIC_SUPABASE_URL=$supabaseUrl' \
+  --build-arg 'NEXT_PUBLIC_SUPABASE_ANON_KEY=$supabaseAnonKey' \
+  -f "`$source_dir/deploy/Dockerfile.main-web" \
+  -t "ielts-main-web:`$release" \
+  "`$source_dir"
 
 sudo mkdir -p "`$management_dir"
 sudo python3 -m zipfile -e "`$incoming/management.zip" "`$management_dir"

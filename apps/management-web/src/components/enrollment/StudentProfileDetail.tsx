@@ -21,7 +21,7 @@ import {
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import type { Course, Enrollment, StudentDetail, StudentLearningInsights } from "../../academic-types";
 import { date } from "../../academic-types";
-import { apiFetch } from "../../lib/api";
+import { apiAssetUrl, apiFetch } from "../../lib/api";
 import StudentProfileLearningOverview from "../student/StudentProfileLearningOverview";
 
 interface StudentProfileDetailProps {
@@ -583,7 +583,7 @@ function InfoRow({ icon, label, value, missing }: { icon: ReactNode; label: stri
 
 function Avatar({ student }: { student: StudentDetail }) {
   return student.avatarPath ? (
-    <img src={student.avatarPath} alt={`Ảnh đại diện của ${student.fullName}`} className="h-14 w-14 shrink-0 rounded-2xl object-cover" />
+    <img src={apiAssetUrl(student.avatarPath)} alt={`Ảnh đại diện của ${student.fullName}`} className="h-14 w-14 shrink-0 rounded-2xl object-cover" />
   ) : (
     <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-primary-container/35 text-xl font-black text-primary">
       {student.fullName.slice(0, 1).toUpperCase()}

@@ -22,7 +22,7 @@ import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from "
 import { Link } from "react-router-dom";
 import type { Page, StudentLifecycleStatus, StudentSummary } from "../academic-types";
 import { date } from "../academic-types";
-import { apiFetch } from "../lib/api";
+import { apiAssetUrl, apiFetch } from "../lib/api";
 
 const PAGE_SIZE = 15;
 type ActivityFilter = "all" | "true" | "false";
@@ -879,7 +879,7 @@ function Avatar({ name, src, active }: { name: string; src: string | null; activ
     <div className="relative shrink-0">
       {src ? (
         <img
-          src={src}
+          src={apiAssetUrl(src)}
           alt={name}
           className="h-10 w-10 rounded-xl object-cover ring-1 ring-outline-variant/30"
         />

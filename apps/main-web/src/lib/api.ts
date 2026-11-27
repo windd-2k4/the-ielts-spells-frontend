@@ -1,6 +1,11 @@
 "use client";
 
-import { ApiClientError, createApiClient } from "@ielts/api-client";
+import {
+  ApiClientError,
+  createApiClient,
+  normalizeApiAssetReference,
+  resolveApiAssetUrl,
+} from "@ielts/api-client";
 import { supabase } from "@/lib/supabase";
 
 const apiUrl = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8081/api/v1").replace(/\/$/, "");
@@ -80,9 +85,10 @@ export async function apiBlob(path: string): Promise<Blob> {
 }
 
 export async function apiMediaUrl(path: string): Promise<string> {
-  if (/^https?:\/\//i.test(path)) return path;
-  const signedPath = path.replace(/\/content(?:\?.*)?$/, "/signed-url");
-  if (signedPath !== path) {
+  const reference = normalizeApiAssetReference(path, apiUrl);
+  if (/^https?:\/\//i.test(reference)) return reference;
+  const signedPath = reference.replace(/\/content(?:\?.*)?$/, "/signed-url");
+  if (signedPath !== reference) {
     try {
       const result = await apiFetch<{ url: string }>(signedPath);
       if (result.url) return result.url;
@@ -90,7 +96,11 @@ export async function apiMediaUrl(path: string): Promise<string> {
       // Local storage and older backends still use the authenticated content endpoint.
     }
   }
-  return URL.createObjectURL(await apiBlob(path));
+  return URL.createObjectURL(await apiBlob(reference));
+}
+
+export function apiAssetUrl(path: string) {
+  return resolveApiAssetUrl(path, apiUrl);
 }
 
 export function revokeMediaUrl(url: string) {

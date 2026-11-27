@@ -11,6 +11,7 @@
     "typecheck": "tsc -b --pretty false"
   },
   "dependencies": {
+    "@ielts/api-client": "workspace:*",
     "@ielts/contracts": "workspace:*",
     "@ielts/design-tokens": "workspace:*",
     "@ielts/ui": "workspace:*",

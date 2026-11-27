@@ -26,6 +26,49 @@ function joinUrl(baseUrl: string, path: string) {
   return `${baseUrl.replace(/\/$/, "")}/${path.replace(/^\//, "")}`;
 }
 
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
+
+function apiBasePath(baseUrl: string) {
+  try {
+    return new URL(baseUrl).pathname.replace(/\/$/, "");
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Converts API asset references saved with an internal localhost origin back to
+ * a path on the configured API. This keeps old uploads usable after deployment
+ * without rewriting legitimate third-party image URLs.
+ */
+export function normalizeApiAssetReference(value: string, baseUrl: string) {
+  const reference = value.trim();
+  if (!reference || reference.startsWith("data:") || reference.startsWith("blob:")) {
+    return reference;
+  }
+
+  const basePath = apiBasePath(baseUrl);
+  const stripBasePath = (path: string) => {
+    if (!basePath || path === basePath) return path === basePath ? "/" : path;
+    return path.startsWith(`${basePath}/`) ? path.slice(basePath.length) : path;
+  };
+
+  try {
+    const parsed = new URL(reference);
+    if (!LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase())) return reference;
+    const normalizedPath = stripBasePath(parsed.pathname);
+    return `${normalizedPath}${parsed.search}${parsed.hash}`;
+  } catch {
+    return stripBasePath(reference);
+  }
+}
+
+export function resolveApiAssetUrl(value: string, baseUrl: string) {
+  const reference = normalizeApiAssetReference(value, baseUrl);
+  if (!reference || /^(?:https?:|data:|blob:)/i.test(reference)) return reference;
+  return joinUrl(baseUrl, reference);
+}
+
 function isFormData(body: BodyInit | null | undefined) {
   return typeof FormData !== "undefined" && body instanceof FormData;
 }
