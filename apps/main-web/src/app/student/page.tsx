@@ -8,19 +8,14 @@ import {
   CalendarBlank,
   CaretLeft,
   CaretRight,
-  CaretRight as ArrowCaret,
   CheckCircle,
-  FileText,
   Headphones,
   Microphone,
   PencilLine,
-  Sparkle,
   Target,
-  Video,
   WarningCircle,
 } from "@phosphor-icons/react";
-import { useEffect, useState } from "react";
-import { StudentTargetBandControl } from "@/features/student-hub/StudentTargetBandControl";
+import { useEffect, useState, type CSSProperties } from "react";
 import { useStudentPortal } from "@/features/student-hub/StudentPortalProvider";
 import { useStudentSession } from "@/features/student-auth/StudentSessionProvider";
 import {
@@ -29,11 +24,11 @@ import {
 } from "@/features/student-hub/studentPortalApi";
 import { formatBand, formatDateTime } from "@/features/student-hub/studentPortalViewModel";
 import { PlacementTestBanner } from "@/features/placement-test/PlacementTestBanner";
-import { fetchCurrentPlacementTest } from "@/features/placement-test/placementTestApi";
-import { HeroBookArtwork } from "@/features/student-hub/HeroBookArtwork";
+import { StudentSpellieHero } from "@/features/student-hub/StudentSpellieHero";
 import styles from "@/features/student-hub/StudentLearningOverview.module.css";
 
 const weekdays = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
+const AI_EXAMINER_ENABLED = process.env.NEXT_PUBLIC_AI_SPEAKING_EXAMINER_ENABLED === "true";
 
 function dateKey(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -52,11 +47,6 @@ function addDays(date: Date, amount: number) {
 function startOfWeek(date: Date) {
   const day = (date.getDay() + 6) % 7;
   return addDays(new Date(date.getFullYear(), date.getMonth(), date.getDate()), -day);
-}
-
-function parseLocalDate(value: string) {
-  const [year, month, day] = value.split("-").map(Number);
-  return new Date(year, month - 1, day || 1);
 }
 
 function formatDuration(seconds: number) {
@@ -91,24 +81,6 @@ export default function StudentDashboardPage() {
   const [selectedMonthDate, setSelectedMonthDate] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1));
   const [selectedDate, setSelectedDate] = useState(() => new Date(today.getFullYear(), today.getMonth(), today.getDate()));
   const [activity, setActivity] = useState<StudentPortalDailyActivity[]>([]);
-  const [showGoalModal, setShowGoalModal] = useState(false);
-  const [placementTargetBand, setPlacementTargetBand] = useState<number | null>(null);
-
-  useEffect(() => {
-    const studentId = session?.user?.id;
-    if (!studentId) return;
-    let isMounted = true;
-    void fetchCurrentPlacementTest(studentId)
-      .then((rec) => {
-        if (isMounted && rec?.targetBand) {
-          setPlacementTargetBand(rec.targetBand);
-        }
-      })
-      .catch(() => {});
-    return () => {
-      isMounted = false;
-    };
-  }, [session?.user?.id]);
 
   // Sync initial activity data from portal overview
   useEffect(() => {
@@ -161,12 +133,20 @@ export default function StudentDashboardPage() {
   const listeningTarget = data.profile.listeningTarget;
   const writingTarget = data.profile.writingTarget;
   const speakingTarget = data.profile.speakingTarget;
-  const effectiveTargetBand =
-    targetBand ??
-    placementTargetBand ??
-    activeEnrollment?.courseTargetBand ??
-    (readingTarget && listeningTarget ? (readingTarget + listeningTarget) / 2 : null);
-
+  const skillBands = [
+    { label: "Reading", value: readingTarget, Icon: BookOpenText },
+    { label: "Listening", value: listeningTarget, Icon: Headphones },
+    { label: "Writing", value: writingTarget, Icon: PencilLine },
+    { label: "Speaking", value: speakingTarget, Icon: Microphone },
+  ];
+  const displayedBand = currentBand ?? targetBand;
+  const radarValues = skillBands.map(({ value }) => Math.max(0, Math.min(9, value ?? displayedBand ?? 0)) / 9);
+  const radarPoints = [
+    [50, 50 - 34 * radarValues[0]],
+    [50 + 34 * radarValues[1], 50],
+    [50, 50 + 34 * radarValues[2]],
+    [50 - 34 * radarValues[3], 50],
+  ].map((point) => point.join(",")).join(" ");
   // Calendar dates
   const activityByDate = new Map(activity.map((item) => [item.activityDate, item]));
   const monthStart = new Date(selectedMonthDate.getFullYear(), selectedMonthDate.getMonth(), 1);
@@ -190,19 +170,10 @@ export default function StudentDashboardPage() {
     durationSeconds: total.durationSeconds + (item.activity?.durationSeconds ?? 0),
   }), { reading: 0, listening: 0, writing: 0, speaking: 0, durationSeconds: 0 });
 
-  // Real course progress percentage
-  const courseProgress = activeEnrollment && activeEnrollment.totalSessions > 0
-    ? Math.min(100, Math.round((activeEnrollment.completedSessions / activeEnrollment.totalSessions) * 100))
-    : 0;
-
-  // Real Exam info - NO FAKE DATES
-  const examEnrollment = data.enrollments.find((item) => item.actualExamDate)
-    ?? data.enrollments.find((item) => item.plannedExamMonth);
-  const rawExamDate = examEnrollment?.actualExamDate ?? (data.profile.examPlanStatus === "PLANNED" ? data.profile.plannedExamDate : null);
-  const examDateObject = rawExamDate ? parseLocalDate(rawExamDate) : null;
-  const daysRemaining = examDateObject
-    ? Math.max(0, Math.ceil((examDateObject.getTime() - new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime()) / 86_400_000))
-    : null;
+  const hasCompletedGoal = data.enrollments.some((item) => (
+    item.status === "COMPLETED"
+    || (item.totalSessions > 0 && item.completedSessions >= item.totalSessions)
+  ));
 
   function moveMonth(offset: number) {
     const nextMonth = new Date(selectedMonthDate.getFullYear(), selectedMonthDate.getMonth() + offset, 1);
@@ -235,127 +206,78 @@ export default function StudentDashboardPage() {
       <div className={styles.dashboardGrid}>
         {/* LEFT / MAIN COLUMN */}
         <div className={styles.mainColumn}>
-          {/* Top Hero Banner: "Xin chào, Đức Võ!" - Matching Image 5 */}
-          <section className={styles.heroBanner} aria-label="Lời chào học viên">
-            <div className={styles.heroLeft}>
-              <div className={styles.heroGreetingRow}>
-                <div className={styles.heroGreetingIcon}>
-                  <Target size={20} weight="bold" />
-                </div>
-                <h1 className={styles.heroTitle}>Xin chào, {studentName}!</h1>
-              </div>
-              <p className={styles.heroSubtitle}>
-                Hãy tiếp tục hành trình chinh phục IELTS của bạn nhé!
-              </p>
-              <Link href={nextCourseAssignment ? `/student/courses/${nextCourseAssignment.courseId}?tab=assignments` : pendingAssignments.length > 0 ? "/student/reading" : "/student/practice"} className={styles.heroActionBtn}>
-                {nextCourseAssignment ? "Mở bài được giao →" : "Tiếp tục học tập →"}
-              </Link>
-            </div>
+          <div className={styles.overviewSummaryGrid}>
+            <StudentSpellieHero
+              studentName={studentName}
+              assignmentHref={nextCourseAssignment
+                ? `/student/courses/${nextCourseAssignment.courseId}?tab=assignments`
+                : pendingAssignments.length > 0
+                  ? "/student/reading"
+                  : "/student/practice"}
+              hasAssignment={pendingAssignmentCount > 0}
+              showSpeakingAction={AI_EXAMINER_ENABLED}
+              celebrating={hasCompletedGoal}
+            />
 
-            {/* Design Book Artwork - High-res Vector SVG (The IELTS Spells Magic Book) */}
-            <div className={styles.heroIllustration} aria-hidden="true">
-              <HeroBookArtwork className={styles.heroBookSvg} />
-            </div>
-          </section>
-
-          {/* 5 Score Cards Row - NO FAKE DATA */}
-          <div className={styles.scoreCardsRow}>
-            {/* Card 1: Tổng quan */}
-            <div className={styles.scoreCardOverview}>
-              <div className={styles.scoreCardHeader}>
-                <div className={styles.scoreCardHeaderLeft}>
-                  <span className={`${styles.scoreCardIcon} ${styles.scoreCardIconOverview}`}>
-                    <Target size={14} weight="bold" />
+            {/* Unified IELTS band summary - NO FAKE DATA */}
+            <section className={styles.scoreCardsRow} aria-label="Tổng quan band IELTS">
+              <div className={styles.scoreCardOverview}>
+                <div className={styles.scoreOverviewTop}>
+                  <span className={`${styles.scoreCardIcon} ${styles.scoreCardIconOverview}`} aria-hidden="true">
+                    <Target size={16} weight="bold" />
                   </span>
-                  <span className={styles.scoreCardTitleOverview}>Tổng quan</span>
-                </div>
-                <div className={styles.scoreCardStars}>
-                  <Sparkle size={12} weight="fill" />
-                  <Sparkle size={10} weight="fill" />
-                </div>
-              </div>
-              <div className={styles.scoreCardBottom}>
-                <span className={styles.scoreCardValueOverview}>
-                  {currentBand != null ? formatBand(currentBand) : (targetBand != null ? formatBand(targetBand) : "—")}
-                </span>
-                {/* No fake difference comparison */}
-                {targetBand != null && currentBand != null && (
-                  <span className={styles.scoreCardGoalMeta}>Mục tiêu: {formatBand(targetBand)}</span>
-                )}
-              </div>
-            </div>
-
-            {/* Card 2: Reading */}
-            <div className={styles.scoreCardSkill}>
-              <div className={styles.scoreCardHeader}>
-                <div className={styles.scoreCardHeaderLeft}>
-                  <span className={`${styles.scoreCardIcon} ${styles.scoreCardIconSkill}`}>
-                    <BookOpenText size={14} weight="bold" />
+                  <div className={styles.scoreOverviewNumber}>
+                  <span className={styles.scoreCardValueOverview}>
+                      {displayedBand != null ? formatBand(displayedBand) : "—"}
                   </span>
-                  <span className={styles.scoreCardTitleSkill}>Reading</span>
+                    <span className={styles.scoreCardScale}>/ 9.0</span>
+                  </div>
                 </div>
+                <div className={styles.scoreRadar} aria-hidden="true">
+                  <BookOpenText className={styles.scoreRadarTop} size={13} weight="bold" />
+                  <Headphones className={styles.scoreRadarRight} size={13} weight="bold" />
+                  <PencilLine className={styles.scoreRadarBottom} size={13} weight="bold" />
+                  <Microphone className={styles.scoreRadarLeft} size={13} weight="bold" />
+                  <svg className={styles.scoreRadarChart} viewBox="0 0 100 100">
+                    <polygon className={styles.scoreRadarGrid} points="50,10 90,50 50,90 10,50" />
+                    <polygon className={styles.scoreRadarGrid} points="50,25 75,50 50,75 25,50" />
+                    <polygon className={styles.scoreRadarGrid} points="50,39 61,50 50,61 39,50" />
+                    <path className={styles.scoreRadarAxes} d="M50 10V90M10 50H90" />
+                    <polygon className={styles.scoreRadarValue} points={radarPoints} />
+                  </svg>
+                </div>
+                <span className={styles.scoreCardMicroLabel}>IELTS band</span>
               </div>
-              <div className={styles.scoreCardBottom}>
-                <span className={styles.scoreCardValueSkill}>
-                  {readingTarget != null ? formatBand(readingTarget) : "—"}
-                </span>
-                {/* Clean, no fake delta */}
-              </div>
-            </div>
 
-            {/* Card 3: Listening */}
-            <div className={styles.scoreCardSkill}>
-              <div className={styles.scoreCardHeader}>
-                <div className={styles.scoreCardHeaderLeft}>
-                  <span className={`${styles.scoreCardIcon} ${styles.scoreCardIconSkill}`}>
-                    <Headphones size={14} weight="bold" />
-                  </span>
-                  <span className={styles.scoreCardTitleSkill}>Listening</span>
-                </div>
+              <div className={styles.scoreSkillsList}>
+                {skillBands.map(({ label, value, Icon }) => {
+                  const progress = Math.max(0, Math.min(9, value ?? 0)) / 9 * 100;
+                  return (
+                    <div className={styles.scoreCardSkill} key={label}>
+                      <span className={`${styles.scoreCardIcon} ${styles.scoreCardIconSkill}`} aria-hidden="true">
+                        <Icon size={17} weight="bold" />
+                      </span>
+                      <div className={styles.scoreSkillMain}>
+                        <span className={styles.scoreCardTitleSkill}>{label}</span>
+                        <div
+                          className={styles.scoreBandTrack}
+                          role="meter"
+                          aria-label={`${label} band`}
+                          aria-valuemin={0}
+                          aria-valuemax={9}
+                          aria-valuenow={value ?? undefined}
+                          aria-valuetext={value != null ? `Band ${formatBand(value)}` : "Chưa có dữ liệu"}
+                          style={{ "--band-progress": `${progress}%` } as CSSProperties}
+                        />
+                      </div>
+                      <span className={styles.scoreCardValueSkill}>
+                        {value != null ? formatBand(value) : "—"}
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
-              <div className={styles.scoreCardBottom}>
-                <span className={styles.scoreCardValueSkill}>
-                  {listeningTarget != null ? formatBand(listeningTarget) : "—"}
-                </span>
-                {/* Clean, no fake delta */}
-              </div>
-            </div>
-
-            {/* Card 4: Writing */}
-            <div className={styles.scoreCardSkill}>
-              <div className={styles.scoreCardHeader}>
-                <div className={styles.scoreCardHeaderLeft}>
-                  <span className={`${styles.scoreCardIcon} ${styles.scoreCardIconSkill}`}>
-                    <PencilLine size={14} weight="bold" />
-                  </span>
-                  <span className={styles.scoreCardTitleSkill}>Writing</span>
-                </div>
-              </div>
-              <div className={styles.scoreCardBottom}>
-                <span className={styles.scoreCardValueSkill}>
-                  {writingTarget != null ? formatBand(writingTarget) : "—"}
-                </span>
-                {/* Clean, no fake delta */}
-              </div>
-            </div>
-
-            {/* Card 5: Speaking */}
-            <div className={styles.scoreCardSkill}>
-              <div className={styles.scoreCardHeader}>
-                <div className={styles.scoreCardHeaderLeft}>
-                  <span className={`${styles.scoreCardIcon} ${styles.scoreCardIconSkill}`}>
-                    <Microphone size={14} weight="bold" />
-                  </span>
-                  <span className={styles.scoreCardTitleSkill}>Speaking</span>
-                </div>
-              </div>
-              <div className={styles.scoreCardBottom}>
-                <span className={styles.scoreCardValueSkill}>
-                  {speakingTarget != null ? formatBand(speakingTarget) : "—"}
-                </span>
-                {/* Clean, no fake delta */}
-              </div>
-            </div>
+            </section>
           </div>
 
           {/* YouPass-style diligence calendar and selected-week activity */}
@@ -604,237 +526,6 @@ export default function StudentDashboardPage() {
           </section>
         </div>
 
-        {/* RIGHT / SIDEBAR COLUMN */}
-        <aside className={styles.sidebarColumn} aria-label="Thông tin mục tiêu và học liệu">
-          {/* Widget 1: Mục tiêu của bạn - REAL PROGRESS */}
-          <div className={styles.goalWidget}>
-            <div className={styles.goalHeader}>
-              <div className={styles.goalHeaderTitle}>
-                <Target size={16} weight="bold" />
-                <span>Mục tiêu của bạn</span>
-              </div>
-              <button
-                type="button"
-                className={styles.goalPillBtn}
-                onClick={() => setShowGoalModal((prev) => !prev)}
-              >
-                {showGoalModal ? "Đóng" : "Xem chi tiết"}
-              </button>
-            </div>
-
-            {showGoalModal && (
-              <div className={styles.goalModalBox}>
-                <StudentTargetBandControl compact id="sidebar-target-control" />
-              </div>
-            )}
-
-            <div className={styles.goalContent}>
-              <div className={styles.gaugeWrapper}>
-                <svg className={styles.gaugeSvg} viewBox="0 0 70 70">
-                  <circle
-                    cx="35"
-                    cy="35"
-                    r="28"
-                    stroke="#F8EFF2"
-                    strokeWidth="6"
-                    fill="transparent"
-                  />
-                  <circle
-                    cx="35"
-                    cy="35"
-                    r="28"
-                    stroke="#BD4F70"
-                    strokeWidth="6"
-                    strokeDasharray={2 * Math.PI * 28}
-                    strokeDashoffset={(2 * Math.PI * 28) * (1 - courseProgress / 100)}
-                    strokeLinecap="round"
-                    fill="transparent"
-                  />
-                </svg>
-                <div className={styles.gaugeCenter}>
-                  <span className={styles.gaugePercent}>{courseProgress}%</span>
-                  <span className={styles.gaugeLabel}>Hoàn thành</span>
-                </div>
-              </div>
-
-              <div className={styles.goalTextGroup}>
-                <p className={styles.goalTextTitle}>
-                  {effectiveTargetBand != null ? `Đạt band ${formatBand(effectiveTargetBand)} IELTS` : "Chưa đặt band mục tiêu"}
-                </p>
-                <p className={styles.goalTextDesc}>
-                  {courseProgress > 0 ? `Còn ${100 - courseProgress}% để chạm đích` : "Bắt đầu học để ghi nhận tiến độ"}
-                </p>
-              </div>
-            </div>
-
-            <div className={styles.goalProgressBar}>
-              <div className={styles.goalProgressFill} style={{ width: `${courseProgress}%` }} />
-            </div>
-          </div>
-
-          {/* Widget 2: Kỳ thi IELTS gần nhất - REAL EXAM DATE */}
-          <div className={styles.examWidget}>
-            <div className={styles.examHeader}>
-              <div className={styles.examHeaderLeft}>
-                <div className={styles.examIconBox}>
-                  <CalendarBlank size={17} weight="bold" />
-                </div>
-                <div className={styles.examInfoTexts}>
-                  <span className={styles.examHeaderTitle}>Kỳ thi IELTS gần nhất</span>
-                  <span className={styles.examDateText}>
-                    {examDateObject
-                      ? `Tháng ${examDateObject.getMonth() + 1}, ${examDateObject.getFullYear()}`
-                      : "Chưa có dự định"}
-                  </span>
-                  <span className={styles.examDaysText}>
-                    {daysRemaining != null ? `Còn ${daysRemaining} ngày` : "Cập nhật ngày thi"}
-                  </span>
-                </div>
-              </div>
-              <Link href="/student/roadmap" className={styles.examPlanBtn}>
-                Xem kế hoạch →
-              </Link>
-            </div>
-            <div className={styles.examSparkles}>
-              <Sparkle size={16} weight="fill" />
-            </div>
-          </div>
-
-          {/* Widget 3: Roadmap Banner Promo - Vector Crisp & 100% Matching Design */}
-          <Link
-            href="/student/roadmap"
-            className={styles.roadmapPromoWidget}
-            aria-label={effectiveTargetBand != null ? `Cùng nhau chinh phục Band ${formatBand(effectiveTargetBand)}! - Xem lộ trình học tập` : "Cùng nhau chinh phục mục tiêu IELTS! - Xem lộ trình học tập"}
-          >
-            {/* Left Content */}
-            <div className={styles.roadmapPromoContent}>
-              <div className={styles.promoStarsRow}>
-                {/* 3D Puffy Star SVG */}
-                <svg className={styles.promoStarPuffy} viewBox="0 0 24 24" fill="none">
-                  <defs>
-                    <linearGradient id="puffyStarGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                      <stop offset="0%" stopColor="#E594AB" />
-                      <stop offset="50%" stopColor="#C95B7E" />
-                      <stop offset="100%" stopColor="#9C304F" />
-                    </linearGradient>
-                    <filter id="puffyStarShadow" x="-20%" y="-20%" width="140%" height="140%">
-                      <feDropShadow dx="0" dy="2.5" stdDeviation="2.5" floodColor="#BD4F70" floodOpacity="0.32" />
-                    </filter>
-                  </defs>
-                  {/* Rounded puffy 5-point star */}
-                  <path
-                    d="M 12 2 C 12.8 2, 13.5 6, 14.8 7.8 C 16.5 7.8, 20.5 8.2, 21.2 9 C 21.8 9.8, 18.5 12.8, 17.5 14.2 C 18 16, 19.5 20, 18.8 20.8 C 18 21.5, 14.5 19, 12 18 C 9.5 19, 6 21.5, 5.2 20.8 C 4.5 20, 6 16, 6.5 14.2 C 5.5 12.8, 2.2 9.8, 2.8 9 C 3.5 8.2, 7.5 7.8, 9.2 7.8 C 10.5 6, 11.2 2, 12 2 Z"
-                    fill="url(#puffyStarGrad)"
-                    filter="url(#puffyStarShadow)"
-                  />
-                  <ellipse cx="12" cy="7" rx="3.5" ry="2" fill="#FFFFFF" opacity="0.35" />
-                </svg>
-
-                {/* Outlined Star */}
-                <svg className={styles.promoStarOutline} viewBox="0 0 24 24" fill="none">
-                  <path
-                    d="M 12 2.5 L 14.7 8.5 L 21.5 9.1 L 16.4 13.7 L 17.9 20.4 L 12 16.8 L 6.1 20.4 L 7.6 13.7 L 2.5 9.1 L 9.3 8.5 Z"
-                    stroke="#BD4F70"
-                    strokeWidth="1.8"
-                    strokeLinejoin="round"
-                    strokeLinecap="round"
-                  />
-                </svg>
-              </div>
-
-              <div className={styles.promoTextGroup}>
-                <span className={styles.promoTitleLine1}>Cùng nhau chinh phục</span>
-                <span className={styles.promoTitleLine2}>{effectiveTargetBand != null ? `Band ${formatBand(effectiveTargetBand)}!` : "Mục tiêu IELTS!"}</span>
-                <p className={styles.promoSubtitle}>
-                  Mỗi ngày học một chút,<br />bạn sẽ thấy sự thay đổi lớn!
-                </p>
-              </div>
-
-              <div className={styles.promoActionBtn}>
-                <span>Xem lộ trình học tập</span>
-                <ArrowRight size={12} weight="bold" />
-              </div>
-            </div>
-
-            {/* Design Mountain Artwork - Matching Image 4 Directly */}
-            <div className={styles.promoMountainWrap} aria-hidden="true">
-              <img
-                src="/images/achievement-mountain-design.png"
-                alt=""
-                className={styles.promoMountainImg}
-              />
-            </div>
-          </Link>
-
-          {/* Widget 4: Featured Materials */}
-          <div className={styles.materialsWidget}>
-            <div className={styles.materialsHeader}>
-              <div className={styles.materialsHeaderTitle}>
-                <div className={styles.materialHeaderIcon}>
-                  <BookOpenText size={15} weight="bold" />
-                </div>
-                <span>Học liệu nổi bật</span>
-              </div>
-              <Link href="/student/practice" className={styles.materialsHeaderLink}>
-                Xem tất cả →
-              </Link>
-            </div>
-
-            <div className={styles.materialsList}>
-              <Link href="/student/practice" className={styles.materialItem}>
-                <div className={styles.materialItemLeft}>
-                  <div className={styles.materialIconBox}>
-                    <FileText size={16} weight="bold" />
-                  </div>
-                  <div className={styles.materialInfo}>
-                    <span className={styles.materialTitle}>Bộ từ vựng chủ đề Education</span>
-                    <span className={styles.materialMeta}>PDF · 25 trang</span>
-                  </div>
-                </div>
-                <ArrowCaret size={13} className={styles.materialArrow} />
-              </Link>
-
-              <Link href="/student/reading" className={styles.materialItem}>
-                <div className={styles.materialItemLeft}>
-                  <div className={styles.materialIconBox}>
-                    <Video size={16} weight="bold" />
-                  </div>
-                  <div className={styles.materialInfo}>
-                    <span className={styles.materialTitle}>Chiến lược làm bài Reading</span>
-                    <span className={styles.materialMeta}>Video · 12 phút</span>
-                  </div>
-                </div>
-                <ArrowCaret size={13} className={styles.materialArrow} />
-              </Link>
-
-              <Link href="/student/practice" className={styles.materialItem}>
-                <div className={styles.materialItemLeft}>
-                  <div className={styles.materialIconBox}>
-                    <FileText size={16} weight="bold" />
-                  </div>
-                  <div className={styles.materialInfo}>
-                    <span className={styles.materialTitle}>Mẫu bài Writing Task 2</span>
-                    <span className={styles.materialMeta}>PDF · 18 trang</span>
-                  </div>
-                </div>
-                <ArrowCaret size={13} className={styles.materialArrow} />
-              </Link>
-            </div>
-          </div>
-
-          {/* Widget 5: Continue Lesson - REAL ASSIGNMENT TITLE */}
-          <Link href={pendingAssignments.length > 0 ? "/student/reading" : "/student/practice"} className={styles.continueLessonWidget}>
-            <div className={styles.continueLessonLeft}>
-              <div className={styles.continueBadge}>
-                {pendingAssignments.length > 0 ? "Bài 1" : "IELTS"}
-              </div>
-              <span className={styles.continueTitle}>
-                {pendingAssignments.length > 0 ? `Tiếp tục: ${pendingAssignments[0].title}` : "Luyện tập kỹ năng mới"}
-              </span>
-            </div>
-            <ArrowCaret size={14} className={styles.materialArrow} />
-          </Link>
-        </aside>
       </div>
     </div>
   );

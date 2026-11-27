@@ -187,13 +187,6 @@ export function StudentCourseWorkspace({ data }: StudentCourseWorkspaceProps) {
   const { data: portalData } = useStudentPortal();
   const enrollments = portalData?.enrollments ?? [];
   const currentIndex = enrollments.findIndex((e) => e.courseId === course.id);
-  const hasMultiple = enrollments.length > 1;
-  const prevCourse = hasMultiple && currentIndex !== -1
-    ? enrollments[(currentIndex - 1 + enrollments.length) % enrollments.length]
-    : null;
-  const nextCourse = hasMultiple && currentIndex !== -1
-    ? enrollments[(currentIndex + 1) % enrollments.length]
-    : null;
 
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const switcherRef = useRef<HTMLDivElement>(null);
@@ -289,62 +282,15 @@ export function StudentCourseWorkspace({ data }: StudentCourseWorkspaceProps) {
     <div className={styles.workspace}>
       <header className={styles.courseToolbar} aria-labelledby="course-title">
         <div className={styles.courseIdentity} ref={switcherRef}>
-          {hasMultiple && (
-            <div className={styles.courseNavGroup} aria-label="Chuyển đổi khóa học của tôi">
-              <Link
-                href={prevCourse ? `/student/courses/${prevCourse.courseId}` : "#"}
-                className={`${styles.courseNavBtn} ${!prevCourse ? styles.courseNavBtnDisabled : ""}`}
-                aria-label={prevCourse ? `Khóa học trước: ${prevCourse.courseName}` : "Không có khóa học trước"}
-                title={prevCourse ? `Khóa trước: ${prevCourse.courseCode} · ${prevCourse.courseName}` : undefined}
-                onClick={() => {
-                  if (prevCourse) setActiveCourseId(prevCourse.courseId);
-                }}
-              >
-                <CaretLeft size={18} weight="bold" />
-              </Link>
-              <Link
-                href={nextCourse ? `/student/courses/${nextCourse.courseId}` : "#"}
-                className={`${styles.courseNavBtn} ${!nextCourse ? styles.courseNavBtnDisabled : ""}`}
-                aria-label={nextCourse ? `Khóa học tiếp theo: ${nextCourse.courseName}` : "Không có khóa học tiếp theo"}
-                title={nextCourse ? `Khóa tiếp: ${nextCourse.courseCode} · ${nextCourse.courseName}` : undefined}
-                onClick={() => {
-                  if (nextCourse) setActiveCourseId(nextCourse.courseId);
-                }}
-              >
-                <CaretRight size={18} weight="bold" />
-              </Link>
-            </div>
-          )}
-
           <div className={styles.courseHeaderMain}>
             <div className={styles.courseMetaLine}>
               <span className={styles.courseMetaCode}>
                 {course.code} · {course.skillPair === "SPEAKING_WRITING" ? "Speaking & Writing" : "Listening & Reading"}
               </span>
-              {enrollments.length > 1 && (
-                <span className={styles.courseIndexBadge}>
-                  {currentIndex !== -1 ? `Khóa ${currentIndex + 1}/${enrollments.length}` : `${enrollments.length} khóa học`}
-                </span>
-              )}
             </div>
 
             <div className={styles.courseTitleWrapper}>
-              <button
-                type="button"
-                className={styles.courseTitleInteractive}
-                onClick={() => enrollments.length > 1 && setDropdownOpen((prev) => !prev)}
-                aria-expanded={dropdownOpen}
-                aria-haspopup="listbox"
-                title={enrollments.length > 1 ? "Bấm để chọn khóa học khác" : undefined}
-                disabled={enrollments.length <= 1}
-              >
-                <strong id="course-title" className={styles.courseTitleText}>{course.name}</strong>
-                {enrollments.length > 1 && (
-                  <span className={`${styles.courseCaret} ${dropdownOpen ? styles.courseCaretOpen : ""}`}>
-                    <CaretDown size={17} weight="bold" />
-                  </span>
-                )}
-              </button>
+              <strong id="course-title" className={styles.courseTitleText}>{course.name}</strong>
 
               {enrollments.length > 1 && (
                 <button
@@ -355,7 +301,7 @@ export function StudentCourseWorkspace({ data }: StudentCourseWorkspaceProps) {
                   aria-label="Danh sách các khóa học của tôi"
                 >
                   <GraduationCap size={15} weight="duotone" />
-                  <span>Khóa của tôi ({enrollments.length})</span>
+                  <span>{currentIndex !== -1 ? `Khóa ${currentIndex + 1}/${enrollments.length}` : `${enrollments.length} khóa học`}</span>
                   <CaretDown size={13} weight="bold" className={dropdownOpen ? styles.courseCaretOpen : ""} />
                 </button>
               )}

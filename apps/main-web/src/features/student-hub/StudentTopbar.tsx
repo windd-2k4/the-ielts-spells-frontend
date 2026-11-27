@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -12,11 +12,11 @@ import {
   ClipboardText,
   Moon,
   Sun,
-  Gear,
   GraduationCap,
   List,
   Microphone,
   PencilSimpleLine,
+  Robot,
   SignOut,
   Sparkle,
   SquaresFour,
@@ -28,20 +28,22 @@ import { useStudentPortal } from "@/features/student-hub/StudentPortalProvider";
 import { useStudentNotifications } from "@/features/student-hub/StudentNotificationProvider";
 import { NotificationDropdown } from "@/features/student-hub/NotificationDropdown";
 import { useTheme } from "@/features/theme/ThemeContext";
+import { apiAssetUrl } from "@/lib/api";
 import { getStudentCoursesHref } from "./studentCourseNav";
+import { useSpelliePreview, type SpellieNavId } from "./SpelliePreviewProvider";
 import styles from "./StudentTopbar.module.css";
 
 interface StudentTopbarProps { onToggleMobileMenu?: () => void; }
 
 const NAV_ITEMS = [
-  { href: "/student", label: "Tổng quan", icon: SquaresFour },
-  { href: "/student/placement-test", label: "Test đầu vào", icon: ClipboardText },
-  { href: "/student/assignments", label: "Bài tập", icon: BookOpenText },
-  { href: "/student/practice", label: "Luyện đề", icon: PencilSimpleLine },
-  { href: "/student/flashcards", label: "Sổ từ", icon: Cards },
-  { href: "/student/courses", label: "Khóa học", icon: GraduationCap },
-  { href: "/student/history", label: "Tiến độ", icon: ChartLineUp },
-];
+  { id: "overview", href: "/student", label: "Tổng quan", icon: SquaresFour },
+  { id: "placement", href: "/student/placement-test", label: "Test đầu vào", icon: ClipboardText },
+  { id: "assignments", href: "/student/assignments", label: "Bài tập", icon: BookOpenText },
+  { id: "practice", href: "/student/practice", label: "Luyện đề", icon: PencilSimpleLine },
+  { id: "vocabulary", href: "/student/flashcards", label: "Sổ từ", icon: Cards },
+  { id: "courses", href: "/student/courses", label: "Khóa học", icon: GraduationCap },
+  { id: "progress", href: "/student/history", label: "Tiến độ", icon: ChartLineUp },
+] as const;
 
 const AI_EXAMINER_ENABLED = process.env.NEXT_PUBLIC_AI_SPEAKING_EXAMINER_ENABLED === "true";
 
@@ -51,6 +53,7 @@ export function StudentTopbar({ onToggleMobileMenu }: StudentTopbarProps) {
   const { data } = useStudentPortal();
   const { unreadCount } = useStudentNotifications();
   const { theme, toggleTheme } = useTheme();
+  const { previewNavPose, clearNavPreview } = useSpelliePreview();
   const [brandMenuOpen, setBrandMenuOpen] = useState(false);
   const [practiceMenuOpen, setPracticeMenuOpen] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -74,6 +77,14 @@ export function StudentTopbar({ onToggleMobileMenu }: StudentTopbarProps) {
     .join("") || "DV";
 
   const coursesHref = getStudentCoursesHref(data?.enrollments);
+
+  function previewOnMouse(event: ReactPointerEvent<HTMLElement>, id: SpellieNavId) {
+    if (event.pointerType === "mouse") previewNavPose(id);
+  }
+
+  function clearPreviewOnMouse(event: ReactPointerEvent<HTMLElement>) {
+    if (event.pointerType === "mouse") clearNavPreview();
+  }
 
   useEffect(() => {
     const closeOutside = (event: MouseEvent) => {
@@ -155,8 +166,11 @@ export function StudentTopbar({ onToggleMobileMenu }: StudentTopbarProps) {
                     key={item.href}
                     ref={practiceMenuRef}
                     className={`${styles.navMenu} ${practiceMenuOpen ? styles.navMenuOpen : ""}`}
+                    onPointerEnter={(event) => previewOnMouse(event, item.id)}
+                    onPointerLeave={clearPreviewOnMouse}
                     onMouseEnter={() => setPracticeMenuOpen(true)}
                     onMouseLeave={() => setPracticeMenuOpen(false)}
+                    onFocus={() => previewNavPose(item.id)}
                     onKeyDown={(event) => {
                       if (event.key === "Escape") { setPracticeMenuOpen(false); practiceLinkRef.current?.focus(); }
                       if (event.key === "ArrowDown" && !practiceMenuOpen) {
@@ -165,7 +179,10 @@ export function StudentTopbar({ onToggleMobileMenu }: StudentTopbarProps) {
                       }
                     }}
                     onBlur={(event) => {
-                      if (!event.currentTarget.contains(event.relatedTarget as Node)) setPracticeMenuOpen(false);
+                      if (!event.currentTarget.contains(event.relatedTarget as Node)) {
+                        setPracticeMenuOpen(false);
+                        clearNavPreview();
+                      }
                     }}
                   >
                     <Link
@@ -188,9 +205,9 @@ export function StudentTopbar({ onToggleMobileMenu }: StudentTopbarProps) {
                           <PencilSimpleLine size={18} weight="duotone" />
                           <span><strong>Thư viện luyện đề</strong><small>Reading, Listening, Writing và Speaking</small></span>
                         </Link>
-                        <Link href="/student/practice?skill=SPEAKING&type=FULL_TEST&experience=AI_EXAMINER" className={styles.practiceDropdownItem} role="menuitem" onClick={() => setPracticeMenuOpen(false)}>
-                          <Microphone size={18} weight="duotone" />
-                          <span><strong>AI Speaking Examiner</strong><small>Phỏng vấn IELTS bằng giọng nói</small></span>
+                        <Link href="/student/practice?skill=SPEAKING&type=FULL_TEST&experience=AI_EXAMINER" className={`${styles.practiceDropdownItem} ${styles.practiceDropdownItemAi}`} role="menuitem" onClick={() => setPracticeMenuOpen(false)}>
+                          <Robot size={18} weight="duotone" />
+                          <span><strong>AI Speaking Examiner</strong><small>Phỏng vấn 1-on-1 với giám khảo AI</small></span>
                         </Link>
                       </div>
                     ) : null}
@@ -198,7 +215,16 @@ export function StudentTopbar({ onToggleMobileMenu }: StudentTopbarProps) {
                 );
               }
               return (
-                <Link key={item.href} href={targetHref} className={styles.navLink} aria-current={active ? "page" : undefined}>
+                <Link
+                  key={item.href}
+                  href={targetHref}
+                  className={styles.navLink}
+                  aria-current={active ? "page" : undefined}
+                  onPointerEnter={(event) => previewOnMouse(event, item.id)}
+                  onPointerLeave={clearPreviewOnMouse}
+                  onFocus={() => previewNavPose(item.id)}
+                  onBlur={clearNavPreview}
+                >
                   <Icon size={15} weight={active ? "fill" : "bold"} />
                   <span>{item.label}</span>
                   {!!count && <span className={styles.count} aria-label={`${count} bài đang chờ`}>{count}</span>}
@@ -252,7 +278,7 @@ export function StudentTopbar({ onToggleMobileMenu }: StudentTopbarProps) {
                 <span className={styles.avatar}>
                   {data?.profile.avatarPath ? (
                     <img
-                      src={data.profile.avatarPath}
+                      src={apiAssetUrl(data.profile.avatarPath)}
                       alt={`Ảnh đại diện của ${studentName}`}
                       className={styles.avatarImage}
                     />
@@ -270,9 +296,8 @@ export function StudentTopbar({ onToggleMobileMenu }: StudentTopbarProps) {
                     <span>{data?.profile.email ?? session?.user?.email}</span>
                   </div>
                   <div className={styles.menuList}>
-                    <Link href="/student/learning-profile" onClick={() => setDropdownOpen(false)} className={styles.menuItem}><User size={17} />Hồ sơ học tập</Link>
+                    <Link href="/student/settings" onClick={() => setDropdownOpen(false)} className={styles.menuItem}><User size={17} />Hồ sơ của tôi</Link>
                     <Link href="/student/roadmap" onClick={() => setDropdownOpen(false)} className={styles.menuItem}><Target size={17} />Mục tiêu &amp; lộ trình</Link>
-                    <Link href="/student/settings" onClick={() => setDropdownOpen(false)} className={styles.menuItem}><Gear size={17} />Cài đặt tài khoản</Link>
                     <button
                       type="button"
                       onClick={() => toggleTheme()}

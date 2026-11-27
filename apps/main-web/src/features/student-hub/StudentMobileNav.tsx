@@ -18,7 +18,6 @@ import {
   Sparkle,
   SquaresFour,
   UserGear,
-  Gear,
   X,
 } from "@phosphor-icons/react";
 import { useStudentPortal } from "./StudentPortalProvider";
@@ -54,8 +53,7 @@ const groups = [
   ] },
   { title: "Cá nhân", items: [
     { href: "/student/ai-tutor", label: "AI Tutor · đang phát triển", icon: Robot },
-    { href: "/student/learning-profile", label: "Hồ sơ học tập", icon: UserGear },
-    { href: "/student/settings", label: "Cài đặt tài khoản", icon: Gear },
+    { href: "/student/settings", label: "Hồ sơ của tôi", icon: UserGear },
   ] },
 ];
 

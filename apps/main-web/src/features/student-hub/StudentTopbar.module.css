@@ -250,6 +250,16 @@ button.navLink {
   outline: none;
 }
 
+.practiceDropdownItemAi > svg {
+  color: #5B3DF5;
+}
+
+.practiceDropdownItemAi:hover,
+.practiceDropdownItemAi:focus-visible {
+  background: #F1EEFF;
+  color: #4F46E5;
+}
+
 .navLink svg {
   width: 16px;
   height: 16px;
@@ -578,6 +588,36 @@ button.navLink {
   }
   .menuButton {
     display: grid;
+  }
+}
+
+@media (max-width: 520px) {
+  .bar {
+    min-height: 60px;
+    gap: 6px;
+    padding-inline: 10px;
+  }
+
+  .brand,
+  .brandMenu {
+    width: 40px;
+  }
+
+  .brandCopy,
+  .brandCaret,
+  .name,
+  .accountButton .caret {
+    display: none;
+  }
+
+  .actions {
+    gap: 2px;
+  }
+
+  .accountButton {
+    min-height: 38px;
+    gap: 0;
+    padding: 2px;
   }
 }
 

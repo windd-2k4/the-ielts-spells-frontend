@@ -1,0 +1,22 @@
+{
+  "name": "Spellie Navbar Interaction Kit",
+  "version": "1.0.0",
+  "default_pose": "brand",
+  "navigation": [
+    { "id": "overview", "label": "Tổng quan", "pose": "welcome" },
+    { "id": "placement", "label": "Test đầu vào", "pose": "examiner" },
+    { "id": "assignments", "label": "Bài tập", "pose": "feedback" },
+    { "id": "practice", "label": "Luyện đề", "pose": "teacher" },
+    { "id": "vocabulary", "label": "Sổ từ", "pose": "brand" },
+    { "id": "courses", "label": "Khóa học", "pose": "teacher" },
+    { "id": "progress", "label": "Tiến độ", "pose": "celebration" }
+  ],
+  "animation": {
+    "hover_crossfade_ms": 320,
+    "hover_translate_y_px": -4,
+    "hover_scale": 1.012,
+    "idle_float_px": 4,
+    "idle_float_seconds": 5.5,
+    "leave_delay_ms": 80
+  }
+}

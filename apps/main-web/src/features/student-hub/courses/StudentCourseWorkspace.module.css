@@ -1024,45 +1024,6 @@
   gap: 12px;
 }
 
-.courseNavGroup {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-}
-
-.courseNavBtn {
-  display: grid;
-  width: 34px;
-  height: 34px;
-  place-items: center;
-  border: 1.5px solid #e8dde0;
-  border-radius: 50%;
-  background: #ffffff;
-  color: var(--ink-secondary, #5b4c53);
-  text-decoration: none;
-  cursor: pointer;
-  transition: all 180ms ease;
-}
-
-.courseNavBtn:hover {
-  border-color: #9d3f5c;
-  color: #9d3f5c;
-  background: #fdf7f9;
-  transform: translateY(-1px);
-  box-shadow: 0 2px 8px rgba(157, 63, 92, 0.12);
-}
-
-.courseNavBtn:active {
-  transform: translateY(0);
-}
-
-.courseNavBtnDisabled {
-  opacity: 0.35;
-  pointer-events: none;
-  border-color: #efe8ea;
-}
-
 .courseHeaderMain {
   display: flex;
   flex-direction: column;
@@ -1084,42 +1045,11 @@
   letter-spacing: 0.02em;
 }
 
-.courseIndexBadge {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 7px;
-  border-radius: 10px;
-  background: #f6ebf0;
-  color: #9d3f5c;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-}
-
 .courseTitleWrapper {
   display: flex;
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
-}
-
-.courseTitleInteractive {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  background: transparent;
-  border: 0;
-  padding: 0;
-  margin: 0;
-  text-align: left;
-  cursor: pointer;
-  font: inherit;
-  color: inherit;
-  border-radius: 6px;
-}
-
-.courseTitleInteractive:hover .courseTitleText {
-  color: #9d3f5c;
 }
 
 .courseTitleText {
@@ -1129,13 +1059,6 @@
   line-height: 1.25;
   letter-spacing: -0.02em;
   transition: color 160ms ease;
-}
-
-.courseCaret {
-  display: inline-flex;
-  align-items: center;
-  color: #9d3f5c;
-  transition: transform 200ms ease;
 }
 
 .courseCaretOpen {
@@ -3201,23 +3124,6 @@
   color: #BEB2BC;
 }
 
-:global(.dark) .courseIndexBadge {
-  background: #392630;
-  color: #E17A9B;
-}
-
-:global(.dark) .courseTitleInteractive {
-  color: #F5F0F3;
-}
-
-:global(.dark) .courseTitleInteractive:hover {
-  color: #E17A9B;
-}
-
-:global(.dark) .courseCaret {
-  color: #91858F;
-}
-
 :global(.dark) .courseSwitchPill {
   background: #2C2630;
   border-color: #403640;
@@ -3233,21 +3139,6 @@
   background: #392630;
   border-color: #E17A9B;
   color: #E17A9B;
-}
-
-:global(.dark) .courseNavBtn {
-  background: #2C2630;
-  border-color: #403640;
-  color: #BEB2BC;
-}
-
-:global(.dark) .courseNavBtn:hover:not(:disabled) {
-  background: #342B35;
-  color: #F5F0F3;
-}
-
-:global(.dark) .courseNavBtnDisabled {
-  opacity: 0.35;
 }
 
 :global(.dark) .courseDropdownMenu {

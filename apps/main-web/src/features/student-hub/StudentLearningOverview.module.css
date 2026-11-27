@@ -24,13 +24,10 @@
 }
 
 /* ==========================================================================
-   2-Column Dashboard Grid
+   Full-width dashboard flow
    ========================================================================== */
 .dashboardGrid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 336px;
-  gap: 16px;
-  align-items: start;
+  display: block;
 }
 
 .mainColumn {
@@ -40,35 +37,35 @@
   min-width: 0;
 }
 
-.sidebarColumn {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  min-width: 0;
+.overviewSummaryGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
+  align-items: stretch;
+  gap: 16px;
 }
 
 /* ==========================================================================
-   Hero Banner: "Xin chào, Đức Võ!" (Image 5 Design Reference)
+   Spellie welcome hero
    ========================================================================== */
 .heroBanner {
   position: relative;
   overflow: hidden;
-  border-radius: 18px;
-  padding: 18px 24px;
-  background: linear-gradient(90deg, #FFFFFF 0%, #FDF7F9 45%, #F9EEEF 85%, #F6E5EB 100%);
-  border: 1px solid #F5E3EB;
-  box-shadow: 0 2px 10px rgba(189, 79, 112, 0.035);
-  display: flex;
+  border-radius: 16px;
+  padding: 14px 22px 14px 24px;
+  background: linear-gradient(110deg, var(--student-hero-start) 0%, var(--student-hero-start) 54%, var(--student-hero-end) 100%);
+  border: 1px solid var(--student-border-subtle);
+  box-shadow: var(--lp-shadow-sm);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(145px, 165px);
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  min-height: 124px;
+  gap: 12px;
+  min-height: 196px;
 }
 
 .heroLeft {
   position: relative;
   z-index: 2;
-  max-width: 540px;
+  min-width: 0;
 }
 
 .heroGreetingRow {
@@ -81,82 +78,164 @@
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: #FDF0F4;
-  border: 1px solid #F8DCE5;
-  color: #BD4F70;
+  background: var(--student-accent-soft);
+  border: 1px solid var(--student-border);
+  color: var(--student-accent);
   display: grid;
   place-items: center;
   flex-shrink: 0;
 }
 
 .heroTitle {
-  font-size: 20px;
+  font-size: clamp(20px, 1.5vw, 23px);
   font-weight: 650;
-  color: #1E293B;
-  letter-spacing: -0.015em;
+  color: var(--student-text);
+  letter-spacing: -0.03em;
   margin: 0;
-  line-height: 1.25;
+  line-height: 1.2;
+  text-wrap: balance;
 }
 
 .heroSubtitle {
-  margin: 4px 0 0 42px;
-  color: #64748B;
+  margin: 6px 0 0 42px;
+  max-width: 53ch;
+  color: var(--student-text-muted);
   font-size: 13px;
   font-weight: 400;
-  line-height: 1.5;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.heroActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 0 42px;
+}
+
+.heroActionBtn,
+.heroSpeakingBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 7px 13px;
+  border-radius: 10px;
+  color: var(--student-on-primary);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, transform 180ms ease;
 }
 
 .heroActionBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin: 12px 0 0 42px;
-  padding: 7px 16px;
-  border-radius: 11px;
-  background: linear-gradient(135deg, #BD4F70 0%, #A83C5C 100%);
-  color: #FFFFFF;
-  font-size: 12.5px;
-  font-weight: 550;
-  text-decoration: none;
-  box-shadow: 0 3px 10px rgba(189, 79, 112, 0.22);
-  transition: all 160ms ease;
-  border: none;
-  cursor: pointer;
+  background: var(--student-primary-action);
+  border: 1px solid var(--student-primary-action);
+  box-shadow: var(--lp-shadow-sm);
+}
+
+.heroSpeakingBtn {
+  background: color-mix(in srgb, var(--student-surface) 80%, transparent);
+  border: 1px solid var(--student-border);
+  color: var(--student-accent);
 }
 
 .heroActionBtn:hover {
+  background: var(--student-primary-action-hover);
+  border-color: var(--student-primary-action-hover);
   transform: translateY(-1px);
-  box-shadow: 0 5px 16px rgba(189, 79, 112, 0.32);
+}
+
+.heroSpeakingBtn:hover {
+  background: var(--student-accent-soft);
+  border-color: var(--student-accent);
+  transform: translateY(-1px);
+}
+
+.heroActionBtn:active,
+.heroSpeakingBtn:active {
+  transform: translateY(0);
+}
+
+.heroActionBtn:focus-visible,
+.heroSpeakingBtn:focus-visible {
+  outline: 1px solid var(--student-accent);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 3px var(--student-accent-soft);
+}
+
+.heroActionBtn[aria-disabled="true"],
+.heroSpeakingBtn[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: .52;
+  pointer-events: none;
+  transform: none;
 }
 
 .heroIllustration {
-  position: absolute;
-  right: 20px;
-  top: 0;
-  bottom: 0;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  position: relative;
+  z-index: 1;
+  align-self: stretch;
+  min-height: 116px;
   pointer-events: none;
 }
 
-.heroBookImg {
-  height: 108px;
-  width: auto;
-  max-width: 240px;
-  object-fit: contain;
-  image-rendering: -webkit-optimize-contrast;
-  image-rendering: high-quality;
-  filter: drop-shadow(0 2px 8px rgba(189, 79, 112, 0.06));
+.spellieFloat {
+  position: absolute;
+  inset: 50% 0 auto 50%;
+  width: min(100%, 165px);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  animation: spellieFloat 5.5s ease-in-out infinite;
 }
 
-.heroBookSvg {
-  width: auto;
-  height: 114px;
-  max-width: 250px;
-  filter: drop-shadow(0 4px 12px rgba(189, 79, 112, 0.1));
+.spellieStage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  isolation: isolate;
+}
+
+.spellieImage {
+  object-fit: contain;
+  opacity: 0;
+  transform: scale(.988);
+  transition: opacity 320ms ease, transform 320ms ease;
+}
+
+.spellieImageActive {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.heroSparkle {
+  position: absolute;
+  z-index: 2;
+  color: var(--student-accent);
+  opacity: .55;
+}
+
+.heroSparkle svg {
   display: block;
+}
+
+.heroSparkleTop {
+  top: 20px;
+  right: 12%;
+  width: 13px;
+}
+
+.heroSparkleBottom {
+  right: 4%;
+  bottom: 28px;
+  width: 9px;
+}
+
+@keyframes spellieFloat {
+  0%, 100% { transform: translate(-50%, calc(-50% - 2px)); }
+  50% { transform: translate(-50%, calc(-50% + 3px)); }
 }
 
 /* ==========================================================================
@@ -164,47 +243,95 @@
    ========================================================================== */
 .scoreCardsRow {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: minmax(174px, .95fr) minmax(0, 1.55fr);
   gap: 10px;
+  min-height: 196px;
+  padding: 10px;
+  border: 1px solid var(--student-border);
+  border-radius: 16px;
+  background: linear-gradient(145deg, var(--student-surface) 0%, color-mix(in srgb, var(--student-accent-soft) 32%, var(--student-surface)) 100%);
+  box-shadow: var(--lp-shadow-sm);
 }
 
 .scoreCardOverview {
-  background: linear-gradient(135deg, #BD4F70 0%, #A53C58 100%);
-  border-radius: 16px;
-  padding: 12px 14px;
+  background:
+    radial-gradient(circle at 84% 12%, rgba(255, 255, 255, .22), transparent 30%),
+    linear-gradient(150deg, var(--student-primary-action-hover) 0%, var(--student-accent-strong) 100%);
+  border: 1px solid color-mix(in srgb, var(--student-on-primary) 16%, transparent);
+  border-radius: 14px;
+  padding: 11px 12px 8px;
   color: #FFFFFF;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  min-height: 100px;
-  box-shadow: 0 4px 14px rgba(189, 79, 112, 0.16);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-height: 0;
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--student-primary-action) 24%, transparent);
   transition: transform 160ms ease, box-shadow 160ms ease;
   position: relative;
   overflow: hidden;
 }
 
 .scoreCardOverview:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 20px rgba(189, 79, 112, 0.24);
+  transform: translateY(-1px);
+  box-shadow: 0 10px 24px color-mix(in srgb, var(--student-primary-action) 32%, transparent);
 }
 
 .scoreCardSkill {
-  background: #FFFFFF;
-  border: 1px solid #F0E8ED;
-  border-radius: 16px;
-  padding: 12px 14px;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  min-height: 100px;
-  box-shadow: 0 1px 4px rgba(30, 27, 24, 0.02);
-  transition: transform 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  background: color-mix(in srgb, var(--student-surface-raised) 88%, var(--student-accent-soft));
+  border: 1px solid var(--student-border);
+  border-radius: 11px;
+  padding: 5px 8px;
+  min-height: 0;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--student-surface) 75%, transparent);
+  transition: transform 160ms ease, border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
+}
+
+.scoreSkillsList {
+  display: grid;
+  grid-template-rows: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+  min-width: 0;
 }
 
 .scoreCardSkill:hover {
-  transform: translateY(-2px);
-  border-color: #BD4F70;
-  box-shadow: 0 4px 14px rgba(189, 79, 112, 0.08);
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--student-accent) 52%, var(--student-border));
+  background: color-mix(in srgb, var(--student-surface-raised) 78%, var(--student-accent-soft));
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--student-accent) 10%, transparent);
+}
+
+.scoreSkillMain {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+}
+
+.scoreBandTrack {
+  --band-progress: 0%;
+  position: relative;
+  height: 9px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: repeating-linear-gradient(
+    to right,
+    color-mix(in srgb, var(--student-accent-soft) 78%, var(--student-border)) 0 calc(11.111% - 3px),
+    transparent calc(11.111% - 3px) 11.111%
+  );
+}
+
+.scoreBandTrack::before {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    to right,
+    var(--student-primary-action) 0 calc(11.111% - 3px),
+    transparent calc(11.111% - 3px) 11.111%
+  );
+  clip-path: inset(0 calc(100% - var(--band-progress)) 0 0);
+  content: "";
 }
 
 .scoreCardHeader {
@@ -214,16 +341,85 @@
   gap: 6px;
 }
 
+.scoreOverviewTop {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.scoreOverviewNumber {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+}
+
+.scoreCardScale {
+  color: color-mix(in srgb, var(--student-on-primary) 70%, transparent);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.scoreRadar {
+  position: relative;
+  align-self: center;
+  justify-self: center;
+  width: 102px;
+  height: 96px;
+  color: color-mix(in srgb, var(--student-on-primary) 86%, transparent);
+}
+
+.scoreRadarChart {
+  position: absolute;
+  inset: 9px;
+  width: calc(100% - 18px);
+  height: calc(100% - 18px);
+  overflow: visible;
+}
+
+.scoreRadarGrid,
+.scoreRadarAxes {
+  fill: color-mix(in srgb, var(--student-on-primary) 5%, transparent);
+  stroke: color-mix(in srgb, var(--student-on-primary) 22%, transparent);
+  stroke-width: 1.5;
+}
+
+.scoreRadarAxes {
+  fill: none;
+}
+
+.scoreRadarValue {
+  fill: color-mix(in srgb, var(--student-on-primary) 18%, transparent);
+  stroke: var(--student-on-primary);
+  stroke-linejoin: round;
+  stroke-width: 2.6;
+}
+
+.scoreRadarTop,
+.scoreRadarRight,
+.scoreRadarBottom,
+.scoreRadarLeft {
+  position: absolute;
+  z-index: 1;
+}
+
+.scoreRadarTop { top: -2px; left: 50%; transform: translateX(-50%); }
+.scoreRadarRight { top: 50%; right: -2px; transform: translateY(-50%); }
+.scoreRadarBottom { bottom: -2px; left: 50%; transform: translateX(-50%); }
+.scoreRadarLeft { top: 50%; left: -2px; transform: translateY(-50%); }
+
 .scoreCardHeaderLeft {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
 }
 
 .scoreCardIcon {
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
   display: grid;
   place-items: center;
   font-size: 13px;
@@ -231,32 +427,30 @@
 }
 
 .scoreCardIconOverview {
-  background: rgba(255, 255, 255, 0.22);
-  color: #FFFFFF;
+  background: color-mix(in srgb, var(--student-on-primary) 18%, transparent);
+  border: 1px solid color-mix(in srgb, var(--student-on-primary) 18%, transparent);
+  color: var(--student-on-primary);
 }
 
 .scoreCardIconSkill {
-  background: #FDF0F4;
-  color: #BD4F70;
+  background: var(--student-accent-soft);
+  color: var(--student-accent);
 }
 
 .scoreCardTitleOverview {
-  font-size: 13px;
-  font-weight: 550;
-  color: #FFFFFF;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--student-on-primary);
+  letter-spacing: .01em;
 }
 
 .scoreCardTitleSkill {
-  font-size: 13px;
-  font-weight: 550;
-  color: #1F2937;
-}
-
-.scoreCardStars {
-  display: flex;
-  gap: 2px;
-  color: rgba(255, 255, 255, 0.85);
-  font-size: 11px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--student-text-muted);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .scoreCardBottom {
@@ -266,20 +460,41 @@
   margin-top: 8px;
 }
 
+.scoreCardValueGroup {
+  display: grid;
+  gap: 5px;
+}
+
 .scoreCardValueOverview {
-  font-size: 30px;
-  font-weight: 650;
+  font-size: 34px;
+  font-weight: 700;
   letter-spacing: -0.03em;
   line-height: 1;
-  color: #FFFFFF;
+  color: var(--student-on-primary);
+  font-variant-numeric: tabular-nums;
 }
 
 .scoreCardValueSkill {
-  font-size: 30px;
-  font-weight: 650;
+  min-width: 44px;
+  padding: 5px 7px;
+  border-radius: 9px;
+  background: var(--student-accent-soft);
+  font-size: 18px;
+  font-weight: 700;
   letter-spacing: -0.03em;
   line-height: 1;
-  color: #1F2937;
+  color: var(--student-text);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.scoreCardMicroLabel {
+  color: color-mix(in srgb, var(--student-on-primary) 76%, transparent);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  line-height: 1;
+  text-transform: uppercase;
 }
 
 .scoreCardTrendGroup {
@@ -968,512 +1183,6 @@
   gap: 3px;
 }
 
-/* ==========================================================================
-   Sidebar Widgets (Right Column)
-   ========================================================================== */
-
-/* Widget 1: Target Goal Widget */
-.goalWidget {
-  background: #FFFFFF;
-  border: 1px solid #F0E8ED;
-  border-radius: 18px;
-  padding: 14px 16px;
-  box-shadow: 0 1px 4px rgba(30, 27, 24, 0.02);
-}
-
-.goalHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 10px;
-}
-
-.goalHeaderTitle {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 14px;
-  font-weight: 600;
-  color: #1F2937;
-}
-
-.goalHeaderTitle svg {
-  color: #BD4F70;
-}
-
-.goalPillBtn {
-  background: #BD4F70;
-  color: #FFFFFF;
-  border: none;
-  padding: 5px 14px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 550;
-  cursor: pointer;
-  transition: all 140ms ease;
-  box-shadow: 0 2px 6px rgba(189, 79, 112, 0.18);
-}
-
-.goalPillBtn:hover {
-  background: #A83E5E;
-  transform: translateY(-1px);
-  box-shadow: 0 3px 8px rgba(189, 79, 112, 0.28);
-}
-
-.goalContent {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 10px;
-}
-
-.gaugeWrapper {
-  position: relative;
-  width: 70px;
-  height: 70px;
-  flex-shrink: 0;
-}
-
-.gaugeSvg {
-  width: 100%;
-  height: 100%;
-  transform: rotate(-90deg);
-}
-
-.gaugeCenter {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  line-height: 1;
-}
-
-.gaugePercent {
-  font-size: 16px;
-  font-weight: 650;
-  color: #1F2937;
-}
-
-.gaugeLabel {
-  font-size: 8.5px;
-  font-weight: 400;
-  color: #64748B;
-  margin-top: 2px;
-}
-
-.goalTextGroup {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.goalTextTitle {
-  font-size: 13.5px;
-  font-weight: 600;
-  color: #1F2937;
-  margin: 0;
-}
-
-.goalTextDesc {
-  font-size: 10.5px;
-  font-weight: 400;
-  color: #64748B;
-  margin: 0;
-}
-
-.goalProgressBar {
-  height: 7px;
-  background: #F8EFF2;
-  border-radius: 999px;
-  overflow: hidden;
-}
-
-.goalProgressFill {
-  height: 100%;
-  background: linear-gradient(90deg, #BD4F70 0%, #D46985 100%);
-  border-radius: 999px;
-}
-
-/* Widget 2: Nearest Exam Widget */
-.examWidget {
-  background: #FFFFFF;
-  border: 1px solid #F0E8ED;
-  border-radius: 18px;
-  padding: 13px 15px;
-  box-shadow: 0 1px 4px rgba(30, 27, 24, 0.02);
-  position: relative;
-  overflow: hidden;
-}
-
-.examHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.examHeaderLeft {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.examIconBox {
-  width: 34px;
-  height: 34px;
-  border-radius: 8px;
-  background: #FDF0F4;
-  color: #BD4F70;
-  display: grid;
-  place-items: center;
-  font-size: 17px;
-  flex-shrink: 0;
-}
-
-.examInfoTexts {
-  display: flex;
-  flex-direction: column;
-}
-
-.examHeaderTitle {
-  font-size: 10.5px;
-  font-weight: 500;
-  color: #64748B;
-}
-
-.examDateText {
-  font-size: 16.5px;
-  font-weight: 650;
-  color: #1F2937;
-  letter-spacing: -0.015em;
-  margin-top: 1px;
-}
-
-.examDaysText {
-  font-size: 10.5px;
-  color: #64748B;
-  font-weight: 450;
-  margin-top: 1px;
-}
-
-.examPlanBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 5px 12px;
-  border-radius: 999px;
-  border: 1px solid #F5D3DE;
-  background: #FFF8FA;
-  color: #BD4F70;
-  font-size: 10.5px;
-  font-weight: 550;
-  text-decoration: none;
-  transition: all 140ms ease;
-}
-
-.examPlanBtn:hover {
-  background: #BD4F70;
-  color: #FFFFFF;
-}
-
-.examSparkles {
-  position: absolute;
-  right: 16px;
-  bottom: 10px;
-  color: #E2809B;
-  opacity: 0.7;
-  pointer-events: none;
-}
-
-/* ==========================================================================
-   Widget 3: Roadmap Banner Promo (Image from Design)
-   ========================================================================== */
-.roadmapPromoWidget {
-  position: relative;
-  overflow: hidden;
-  border-radius: 18px;
-  background: linear-gradient(135deg, #FFFFFF 0%, #FAF5F6 45%, #F8EEF1 100%);
-  border: 1px solid #F5E3EC;
-  box-shadow: 0 2px 8px rgba(189, 79, 112, 0.04);
-  text-decoration: none;
-  min-height: 126px;
-  padding: 14px 16px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
-}
-
-.roadmapPromoWidget:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 24px rgba(189, 79, 112, 0.12);
-  border-color: #EBBAC8;
-}
-
-.roadmapPromoContent {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  flex-direction: column;
-  max-width: 60%;
-}
-
-.promoStarsRow {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-bottom: 5px;
-}
-
-.promoStarPuffy {
-  width: 22px;
-  height: 22px;
-  flex-shrink: 0;
-}
-
-.promoStarOutline {
-  width: 17px;
-  height: 17px;
-  flex-shrink: 0;
-  transform: rotate(-10deg);
-}
-
-.promoTextGroup {
-  display: flex;
-  flex-direction: column;
-}
-
-.promoTitleLine1 {
-  font-size: 13px;
-  font-weight: 550;
-  color: #334155;
-  line-height: 1.25;
-}
-
-.promoTitleLine2 {
-  font-size: 18px;
-  font-weight: 750;
-  color: #1E293B;
-  line-height: 1.2;
-  margin-top: 1px;
-}
-
-.promoSubtitle {
-  margin: 5px 0 0 0;
-  font-size: 11px;
-  font-weight: 450;
-  color: #64748B;
-  line-height: 1.35;
-}
-
-.promoActionBtn {
-  margin-top: 10px;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 6px 14px;
-  background: linear-gradient(135deg, #BD4F70 0%, #A5365A 100%);
-  color: #FFFFFF;
-  font-size: 11px;
-  font-weight: 600;
-  border-radius: 10px;
-  box-shadow: 0 3px 10px rgba(189, 79, 112, 0.28);
-  width: fit-content;
-  transition: transform 140ms ease, box-shadow 140ms ease;
-}
-
-.roadmapPromoWidget:hover .promoActionBtn {
-  transform: translateX(2px);
-  box-shadow: 0 4px 12px rgba(189, 79, 112, 0.35);
-}
-
-.promoMountainWrap {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  top: 0;
-  height: 100%;
-  pointer-events: none;
-  display: flex;
-  align-items: flex-end;
-  justify-content: flex-end;
-  border-top-right-radius: 18px;
-  border-bottom-right-radius: 18px;
-  overflow: hidden;
-  -webkit-mask-image: linear-gradient(to right, transparent 0%, rgba(0, 0, 0, 1) 18%);
-  mask-image: linear-gradient(to right, transparent 0%, rgba(0, 0, 0, 1) 18%);
-}
-
-.promoMountainImg {
-  height: 136px;
-  width: auto;
-  object-fit: contain;
-  object-position: right bottom;
-  image-rendering: -webkit-optimize-contrast;
-  image-rendering: high-quality;
-  display: block;
-}
-
-.promoMountainSvg {
-  width: 100%;
-  height: 100%;
-}
-
-/* Widget 4: Featured Materials */
-.materialsWidget {
-  background: #FFFFFF;
-  border: 1px solid #F0E8ED;
-  border-radius: 18px;
-  padding: 14px 16px;
-  box-shadow: 0 1px 4px rgba(30, 27, 24, 0.02);
-}
-
-.materialsHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 12px;
-}
-
-.materialsHeaderTitle {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 14px;
-  font-weight: 600;
-  color: #1F2937;
-}
-
-.materialHeaderIcon {
-  width: 26px;
-  height: 26px;
-  border-radius: 6px;
-  background: #FDF0F4;
-  color: #BD4F70;
-  display: grid;
-  place-items: center;
-}
-
-.materialsHeaderLink {
-  font-size: 11px;
-  font-weight: 550;
-  color: #BD4F70;
-  text-decoration: none;
-}
-
-.materialsHeaderLink:hover {
-  color: #A83E5E;
-}
-
-.materialsList {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-
-.materialItem {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 10px;
-  border-radius: 10px;
-  background: #FAF7F9;
-  border: 1px solid #F4ECF0;
-  text-decoration: none;
-  transition: all 140ms ease;
-}
-
-.materialItem:hover {
-  border-color: #BD4F70;
-  background: #FDF2F5;
-  transform: translateX(1px);
-}
-
-.materialItemLeft {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-}
-
-.materialIconBox {
-  width: 30px;
-  height: 30px;
-  border-radius: 7px;
-  background: #FDF0F4;
-  color: #BD4F70;
-  display: grid;
-  place-items: center;
-  font-size: 15px;
-  flex-shrink: 0;
-}
-
-.materialInfo {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-
-.materialTitle {
-  font-size: 11.5px;
-  font-weight: 550;
-  color: #1F2937;
-}
-
-.materialMeta {
-  font-size: 9.5px;
-  font-weight: 400;
-  color: #64748B;
-}
-
-.materialArrow {
-  color: #CBD5E1;
-  font-size: 13px;
-}
-
-/* Widget 5: Continue Lesson */
-.continueLessonWidget {
-  background: #FFFFFF;
-  border: 1px solid #F0E8ED;
-  border-radius: 14px;
-  padding: 12px 16px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  box-shadow: 0 1px 4px rgba(30, 27, 24, 0.02);
-  text-decoration: none;
-  transition: all 140ms ease;
-}
-
-.continueLessonWidget:hover {
-  border-color: #BD4F70;
-  background: #FDF2F5;
-  transform: translateX(1px);
-}
-
-.continueLessonLeft {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.continueBadge {
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  background: #BD4F70;
-  color: #FFFFFF;
-  display: grid;
-  place-items: center;
-  font-size: 9.5px;
-  font-weight: 650;
-}
-
-.continueTitle {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: #1F2937;
-}
 
 .notice {
   display: flex;
@@ -1528,26 +1237,26 @@
   cursor: pointer;
 }
 
-.goalModalBox {
-  margin-bottom: 14px;
-  padding: 10px;
-  background: #FAF7F9;
-  border-radius: 10px;
-  border: 1px solid #F0E8ED;
-}
-
-@media (max-width: 1120px) {
-  .dashboardGrid {
+@media (max-width: 1199px) {
+  .overviewSummaryGrid {
     grid-template-columns: 1fr;
   }
+
+  .heroBanner {
+    min-height: 180px;
+  }
+
   .scoreCardsRow {
-    grid-template-columns: repeat(3, 1fr);
+    min-height: 196px;
   }
 }
 
 @media (max-width: 768px) {
   .scoreCardsRow {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: minmax(124px, .9fr) minmax(0, 1.65fr);
+    min-height: 206px;
+    gap: 8px;
+    padding: 8px;
   }
   .middleActivityGrid {
     grid-template-columns: 1fr;
@@ -1560,24 +1269,113 @@
     justify-content: space-between;
   }
   .heroBanner {
-    flex-direction: column;
-    align-items: flex-start;
-    padding: 18px;
+    display: block;
+    min-height: 222px;
+    padding: 16px;
   }
-  .heroSubtitle, .heroActionBtn {
+
+  .scoreCardOverview {
+    padding: 10px 9px 8px;
+  }
+
+  .scoreCardSkill {
+    grid-template-columns: 22px minmax(0, 1fr) auto;
+    gap: 6px;
+    padding: 6px 7px;
+  }
+
+  .scoreCardHeaderLeft {
+    gap: 5px;
+  }
+
+  .scoreCardIcon {
+    width: 22px;
+    height: 22px;
+  }
+
+  .scoreCardTitleOverview,
+  .scoreCardTitleSkill {
+    font-size: 10.5px;
+  }
+
+  .scoreCardValueOverview {
+    font-size: 26px;
+  }
+
+  .scoreCardScale {
+    font-size: 10px;
+  }
+
+  .scoreRadar {
+    width: 78px;
+    height: 78px;
+  }
+
+  .scoreCardValueSkill {
+    min-width: 36px;
+    padding: 4px 5px;
+    font-size: 16px;
+  }
+
+  .scoreBandTrack {
+    height: 6px;
+  }
+  .heroLeft {
+    padding-right: 96px;
+  }
+  .heroSubtitle,
+  .heroActions {
     margin-left: 0;
   }
+  .heroActions {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .heroActionBtn,
+  .heroSpeakingBtn {
+    max-width: 220px;
+    padding-inline: 12px;
+    font-size: 12px;
+  }
   .heroIllustration {
-    display: none;
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    width: 96px;
+    height: 96px;
+    min-height: 0;
+  }
+  .spellieFloat {
+    width: 104px;
+  }
+  .heroSparkleTop {
+    top: 8px;
+    right: 14px;
+  }
+  .heroSparkleBottom {
+    right: 2px;
+    bottom: 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spellieFloat {
+    animation: none;
+    transform: translate(-50%, -50%);
+  }
+  .spellieImage,
+  .heroActionBtn,
+  .heroSpeakingBtn {
+    transition-duration: .01ms;
   }
 }
 
 /* =========================================================================
    DARK MODE SYSTEM (Soft Charcoal + Rose SaaS Dashboard)
-   App Background: #171418 | Surface: #221E24 | Elevated: #2C2630
-   Hover: #342B35 | Border: #403640 | Text: #F5F0F3 | Muted: #BEB2BC
-   Accent: #E17A9B | Primary Button: #BE4F74 | Soft Accent BG: #392630
    ========================================================================= */
+
 :global(.dark) .overview {
   --ink: #F5F0F3;
   --muted: #BEB2BC;
@@ -1590,78 +1388,6 @@
   --rose-soft: #2E222B;
   --rose-dark: #BE4F74;
   --white: #221E24;
-}
-
-/* A. Hero Banner & Welcome Section */
-:global(.dark) .heroBanner {
-  background: linear-gradient(90deg, #221E24 0%, #291F28 45%, #30212E 85%, #382434 100%);
-  border-color: #403640;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
-}
-
-:global(.dark) .heroGreetingIcon {
-  background: #392630;
-  border-color: #523440;
-  color: #E17A9B;
-}
-
-:global(.dark) .heroTitle {
-  color: #F5F0F3;
-}
-
-:global(.dark) .heroSubtitle {
-  color: #BEB2BC;
-}
-
-:global(.dark) .heroActionBtn {
-  background: linear-gradient(135deg, #BE4F74 0%, #9C395B 100%);
-  color: #FFFFFF;
-  box-shadow: 0 3px 12px rgba(190, 79, 116, 0.35);
-}
-
-:global(.dark) .heroActionBtn:hover {
-  background: linear-gradient(135deg, #D46287 0%, #BE4F74 100%);
-  box-shadow: 0 5px 18px rgba(190, 79, 116, 0.45);
-}
-
-:global(.dark) .heroBookImg,
-:global(.dark) .heroBookSvg {
-  filter: drop-shadow(0 4px 20px rgba(225, 122, 155, 0.35));
-}
-
-/* B. 5 Score Cards Row */
-:global(.dark) .scoreCardOverview {
-  background: linear-gradient(135deg, #BE4F74 0%, #852F4B 100%);
-  box-shadow: 0 4px 16px rgba(190, 79, 116, 0.25);
-}
-
-:global(.dark) .scoreCardSkill {
-  background: #221E24;
-  border-color: #403640;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
-}
-
-:global(.dark) .scoreCardSkill:hover {
-  border-color: #E17A9B;
-  background: #262028;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
-}
-
-:global(.dark) .scoreCardTitleSkill {
-  color: #BEB2BC;
-}
-
-:global(.dark) .scoreCardValueSkill {
-  color: #F5F0F3;
-}
-
-:global(.dark) .scoreCardIconSkill {
-  background: #392630;
-  color: #E17A9B;
-}
-
-:global(.dark) .scoreCardTrendSub {
-  color: #91858F;
 }
 
 /* C. Calendar & Diligence Chart */
@@ -1940,211 +1666,6 @@
 
 :global(.dark) .sessionCard > a {
   color: #E17A9B;
-}
-
-/* F. Right Sidebar Widgets */
-/* Widget 1: Target Goal */
-:global(.dark) .goalWidget {
-  background: #221E24;
-  border-color: #403640;
-}
-
-:global(.dark) .goalHeaderTitle {
-  color: #F5F0F3;
-}
-
-:global(.dark) .goalHeaderTitle svg {
-  color: #E17A9B;
-}
-
-:global(.dark) .goalPillBtn {
-  background: #BE4F74;
-  color: #FFFFFF;
-  box-shadow: 0 2px 6px rgba(190, 79, 116, 0.25);
-}
-
-:global(.dark) .goalPillBtn:hover {
-  background: #A83E5E;
-}
-
-:global(.dark) .goalModalBox {
-  background: #2C2630;
-  border-color: #403640;
-}
-
-:global(.dark) .gaugeSvg circle:first-child {
-  stroke: #2C2630;
-}
-
-:global(.dark) .gaugeSvg circle:last-child {
-  stroke: #BE4F74;
-}
-
-:global(.dark) .gaugePercent {
-  color: #F5F0F3;
-}
-
-:global(.dark) .gaugeLabel {
-  color: #91858F;
-}
-
-:global(.dark) .goalTextTitle {
-  color: #F5F0F3;
-}
-
-:global(.dark) .goalTextDesc {
-  color: #BEB2BC;
-}
-
-:global(.dark) .goalProgressBar {
-  background: #2C2630;
-}
-
-:global(.dark) .goalProgressFill {
-  background: linear-gradient(90deg, #BE4F74 0%, #E17A9B 100%);
-}
-
-/* Widget 2: Nearest Exam */
-:global(.dark) .examWidget {
-  background: #221E24;
-  border-color: #403640;
-}
-
-:global(.dark) .examIconBox {
-  background: #392630;
-  color: #E17A9B;
-}
-
-:global(.dark) .examHeaderTitle {
-  color: #91858F;
-}
-
-:global(.dark) .examDateText {
-  color: #F5F0F3;
-}
-
-:global(.dark) .examDaysText {
-  color: #BEB2BC;
-}
-
-:global(.dark) .examPlanBtn {
-  background: #392630;
-  border-color: #523440;
-  color: #E17A9B;
-}
-
-:global(.dark) .examPlanBtn:hover {
-  background: #BE4F74;
-  color: #FFFFFF;
-  border-color: #BE4F74;
-}
-
-:global(.dark) .examSparkles {
-  color: #E17A9B;
-}
-
-/* Widget 3: Roadmap Banner Promo */
-:global(.dark) .roadmapPromoWidget {
-  background: linear-gradient(135deg, #221E24 0%, #2A1F29 50%, #352330 100%);
-  border-color: #403640;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
-}
-
-:global(.dark) .roadmapPromoWidget:hover {
-  border-color: #E17A9B;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-}
-
-:global(.dark) .promoTitleLine1 {
-  color: #BEB2BC;
-}
-
-:global(.dark) .promoTitleLine2 {
-  color: #F5F0F3;
-}
-
-:global(.dark) .promoSubtitle {
-  color: #91858F;
-}
-
-:global(.dark) .promoActionBtn {
-  background: linear-gradient(135deg, #BE4F74 0%, #9C395B 100%);
-  color: #FFFFFF;
-  box-shadow: 0 3px 10px rgba(190, 79, 116, 0.35);
-}
-
-:global(.dark) .promoMountainImg {
-  filter: drop-shadow(0 4px 16px rgba(0, 0, 0, 0.45)) brightness(0.9) contrast(1.05);
-}
-
-/* Widget 4: Featured Materials */
-:global(.dark) .materialsWidget {
-  background: #221E24;
-  border-color: #403640;
-}
-
-:global(.dark) .materialsHeaderTitle {
-  color: #F5F0F3;
-}
-
-:global(.dark) .materialHeaderIcon {
-  background: #392630;
-  color: #E17A9B;
-}
-
-:global(.dark) .materialsHeaderLink {
-  color: #E17A9B;
-}
-
-:global(.dark) .materialsHeaderLink:hover {
-  color: #BE4F74;
-}
-
-:global(.dark) .materialItem {
-  background: #28212A;
-  border-color: #342B35;
-}
-
-:global(.dark) .materialItem:hover {
-  background: #342B35;
-  border-color: #E17A9B;
-}
-
-:global(.dark) .materialIconBox {
-  background: #392630;
-  color: #E17A9B;
-}
-
-:global(.dark) .materialTitle {
-  color: #F5F0F3;
-}
-
-:global(.dark) .materialMeta {
-  color: #91858F;
-}
-
-:global(.dark) .materialArrow {
-  color: #605560;
-}
-
-/* Widget 5: Continue Lesson */
-:global(.dark) .continueLessonWidget {
-  background: #221E24;
-  border-color: #403640;
-}
-
-:global(.dark) .continueLessonWidget:hover {
-  background: #2C2630;
-  border-color: #E17A9B;
-}
-
-:global(.dark) .continueBadge {
-  background: #BE4F74;
-  color: #FFFFFF;
-}
-
-:global(.dark) .continueTitle {
-  color: #F5F0F3;
 }
 
 /* Notice & Skeleton & Error */

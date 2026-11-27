@@ -54,6 +54,11 @@
   --student-accent: #894C5B;
   --student-accent-strong: #723C4A;
   --student-accent-soft: #F7E5EA;
+  --student-primary-action: #BD4F70;
+  --student-primary-action-hover: #A83E5E;
+  --student-on-primary: #FFFFFF;
+  --student-hero-start: #FFFFFF;
+  --student-hero-end: #F7E5EA;
   --student-gold-soft: #FEF9C3;
 }
 
@@ -87,6 +92,11 @@ html.dark {
   --student-accent: #E17A9B;
   --student-accent-strong: #BE4F74;
   --student-accent-soft: #392630;
+  --student-primary-action: #BE4F74;
+  --student-primary-action-hover: #D46287;
+  --student-on-primary: #FFFFFF;
+  --student-hero-start: #221E24;
+  --student-hero-end: #2E222B;
   --student-gold-soft: #3A3222;
 }
 
