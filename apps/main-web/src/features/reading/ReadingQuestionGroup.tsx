@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReadingAnswer, ReadingQuestion, ReadingQuestionGroup as ReadingQuestionGroupModel } from "@ielts/contracts";
+import type { ReactNode } from "react";
 import { ArrowDown, BookmarkSimple, CheckSquare, Flag, Lightbulb, ListBullets, TextT, TreeStructure, X } from "@phosphor-icons/react";
 import { Fragment, useMemo, useState } from "react";
 import { answerValues, cleanDisplayText, groupQuestionLabel, optionLabel, questionOptions } from "./readingFormat";
@@ -19,6 +20,7 @@ export type ReadingQuestionGroupProps = {
   skill?: "READING" | "LISTENING";
   onSeekAudio?: (timestampSeconds: number) => void;
   isExamMode?: boolean;
+  renderQuestionPrompt?: (question: ReadingQuestion, displayedText?: string) => ReactNode;
 };
 
 function gapFillContentTitle(group: ReadingQuestionGroupModel) {
@@ -38,6 +40,7 @@ export function ReadingQuestionGroup({
   skill,
   onSeekAudio,
   isExamMode,
+  renderQuestionPrompt,
 }: ReadingQuestionGroupProps) {
   const isMatching =
     group.typeFormat === "MATCHING_HEADINGS" ||
@@ -78,6 +81,7 @@ export function ReadingQuestionGroup({
         skill={skill}
         onSeekAudio={onSeekAudio}
         isExamMode={isExamMode}
+        renderQuestionPrompt={renderQuestionPrompt}
       />
     );
   }
@@ -93,6 +97,7 @@ export function ReadingQuestionGroup({
         onQuestionFocus={onQuestionFocus}
         onToggleFlag={onToggleFlag}
         isExamMode={isExamMode}
+        renderQuestionPrompt={renderQuestionPrompt}
       />
     );
   }
@@ -108,6 +113,7 @@ export function ReadingQuestionGroup({
         onQuestionFocus={onQuestionFocus}
         onToggleFlag={onToggleFlag}
         isExamMode={isExamMode}
+        renderQuestionPrompt={renderQuestionPrompt}
       />
     );
   }
@@ -123,6 +129,7 @@ export function ReadingQuestionGroup({
         onQuestionFocus={onQuestionFocus}
         onToggleFlag={onToggleFlag}
         isExamMode={isExamMode}
+        renderQuestionPrompt={renderQuestionPrompt}
       />
     );
   }
@@ -138,6 +145,7 @@ export function ReadingQuestionGroup({
         onQuestionFocus={onQuestionFocus}
         onToggleFlag={onToggleFlag}
         isExamMode={isExamMode}
+        renderQuestionPrompt={renderQuestionPrompt}
       />
     );
   }
@@ -153,6 +161,7 @@ export function ReadingQuestionGroup({
         onQuestionFocus={onQuestionFocus}
         onToggleFlag={onToggleFlag}
         isExamMode={isExamMode}
+        renderQuestionPrompt={renderQuestionPrompt}
       />
     );
   }
@@ -168,6 +177,7 @@ export function ReadingQuestionGroup({
         onQuestionFocus={onQuestionFocus}
         onToggleFlag={onToggleFlag}
         isExamMode={isExamMode}
+        renderQuestionPrompt={renderQuestionPrompt}
       />
     );
   }
@@ -183,6 +193,7 @@ export function ReadingQuestionGroup({
         onQuestionFocus={onQuestionFocus}
         onToggleFlag={onToggleFlag}
         isExamMode={isExamMode}
+        renderQuestionPrompt={renderQuestionPrompt}
       />
     );
   }
@@ -222,6 +233,7 @@ export function ReadingQuestionGroup({
             flagged={flaggedKeys.has(question.key)}
             onFocus={onQuestionFocus}
             onToggleFlag={onToggleFlag}
+            renderQuestionPrompt={renderQuestionPrompt}
           />
         ))}
       </div>
@@ -241,6 +253,7 @@ function TFNGQuestionGroup({
   onQuestionFocus,
   onToggleFlag,
   isExamMode,
+  renderQuestionPrompt,
 }: ReadingQuestionGroupProps) {
   const options =
     group.typeFormat === "TRUE_FALSE_NOT_GIVEN"
@@ -281,7 +294,7 @@ function TFNGQuestionGroup({
                   ) : (
                     <span className={styles.circleQuestionBadge}>{question.number}</span>
                   )}
-                  <p className={isExamMode ? styles.mcPromptText : styles.tfngPrompt}>{question.prompt || "Nội dung câu hỏi"}</p>
+                  <p className={isExamMode ? styles.mcPromptText : styles.tfngPrompt}>{(renderQuestionPrompt?.(question) ?? question.prompt) || "Nội dung câu hỏi"}</p>
                 </div>
 
                 {isExamMode ? (
@@ -356,6 +369,7 @@ function MCQuestionGroup({
   onQuestionFocus,
   onToggleFlag,
   isExamMode,
+  renderQuestionPrompt,
 }: ReadingQuestionGroupProps) {
   const isMultipleAnswers = group.typeFormat === "MULTIPLE_ANSWERS";
   const requiredCount =
@@ -572,7 +586,7 @@ function MCQuestionGroup({
                   ) : (
                     <strong className={styles.mcNumber}>{question.number}</strong>
                   )}
-                  <span className={styles.mcPromptText}>{question.prompt || "Nội dung câu hỏi"}</span>
+                  <span className={styles.mcPromptText}>{(renderQuestionPrompt?.(question) ?? question.prompt) || "Nội dung câu hỏi"}</span>
                 </div>
 
                 {isExamMode ? (
@@ -651,6 +665,7 @@ function MatchingQuestionGroup({
   skill,
   onSeekAudio,
   isExamMode,
+  renderQuestionPrompt,
 }: ReadingQuestionGroupProps) {
   const [selectedOptionKey, setSelectedOptionKey] = useState("");
   const [dragOverKey, setDragOverKey] = useState("");
@@ -780,7 +795,7 @@ function MatchingQuestionGroup({
             <div className={styles.matchingQuestionLeft}>
               <strong className={styles.matchingQuestionNum}>{question.number}.</strong>
               <span className={styles.matchingQuestionPrompt}>
-                {question.prompt || `Câu ${question.number}`}
+                {(renderQuestionPrompt?.(question) ?? question.prompt) || `Câu ${question.number}`}
               </span>
             </div>
 
@@ -899,7 +914,7 @@ function MatchingQuestionGroup({
                   onClick={() => onQuestionFocus(question.key)}
                 >
                   <span className={styles.matchingListeningPrompt}>
-                    {question.prompt || `Câu hỏi ${question.number}`}
+                    {(renderQuestionPrompt?.(question) ?? question.prompt) || `Câu hỏi ${question.number}`}
                   </span>
 
                   <div className="flex items-center gap-2 flex-shrink-0">
@@ -1066,6 +1081,7 @@ function DefaultQuestionCard({
   flagged,
   onFocus,
   onToggleFlag,
+  renderQuestionPrompt,
 }: {
   question: ReadingQuestion;
   group: ReadingQuestionGroupModel;
@@ -1075,6 +1091,7 @@ function DefaultQuestionCard({
   flagged: boolean;
   onFocus: (questionKey: string) => void;
   onToggleFlag: (questionKey: string) => void;
+  renderQuestionPrompt?: (question: ReadingQuestion, displayedText?: string) => ReactNode;
 }) {
   const values = answerValues(answer);
   const wordLimit = typeof group.answerConfig.wordLimitRule === "string" ? group.answerConfig.wordLimitRule : undefined;
@@ -1103,7 +1120,7 @@ function DefaultQuestionCard({
         </button>
       </div>
       <div className={styles.questionBody}>
-        <p className={styles.questionPrompt}>{question.prompt || "Nội dung câu hỏi không khả dụng."}</p>
+        <p className={styles.questionPrompt}>{(renderQuestionPrompt?.(question) ?? question.prompt) || "Nội dung câu hỏi không khả dụng."}</p>
         <label className={styles.textAnswer}>
           <span><TextT size={18} aria-hidden="true" />Câu trả lời</span>
           <input
@@ -1292,6 +1309,7 @@ function GapFillQuestionGroup({
   onQuestionFocus,
   onToggleFlag,
   isExamMode,
+  renderQuestionPrompt,
 }: ReadingQuestionGroupProps) {
   const [selectedOptionKey, setSelectedOptionKey] = useState("");
   const [dragOverKey, setDragOverKey] = useState("");
@@ -1474,7 +1492,7 @@ function GapFillQuestionGroup({
               return (
                 <div key={question.key} className={styles.gapFillLine}>
                   <strong style={{ marginRight: 6 }}>{question.number}.</strong>
-                  <span>{prompt} </span>
+                  <span>{renderQuestionPrompt?.(question, prompt) ?? prompt} </span>
                   {renderGapSlot(question)}
                 </div>
               );
@@ -1538,6 +1556,7 @@ function TableCompletionGroup({
   onQuestionFocus,
   onToggleFlag,
   isExamMode,
+  renderQuestionPrompt,
 }: ReadingQuestionGroupProps) {
   const wordLimit =
     typeof group.answerConfig?.wordLimitRule === "string" && group.answerConfig.wordLimitRule.trim()
@@ -1662,7 +1681,7 @@ function TableCompletionGroup({
                     <td>
                       <strong>{question.number}</strong>
                     </td>
-                    <td>{prompt.replace(/_{2,}/g, "...")}</td>
+                    <td>{renderQuestionPrompt?.(question, prompt.replace(/_{2,}/g, "...")) ?? prompt.replace(/_{2,}/g, "...")}</td>
                     <td>
                       <GapInlineSlot
                         question={question}
@@ -1698,6 +1717,7 @@ function FlowChartCompletionGroup({
   onQuestionFocus,
   onToggleFlag,
   isExamMode,
+  renderQuestionPrompt,
 }: ReadingQuestionGroupProps) {
   const wordLimit =
     typeof group.answerConfig?.wordLimitRule === "string" && group.answerConfig.wordLimitRule.trim()
@@ -1836,6 +1856,7 @@ function DiagramLabelingGroup({
   onQuestionFocus,
   onToggleFlag,
   isExamMode,
+  renderQuestionPrompt,
 }: ReadingQuestionGroupProps) {
   const wordLimit =
     typeof group.answerConfig?.wordLimitRule === "string" && group.answerConfig.wordLimitRule.trim()
@@ -1911,7 +1932,7 @@ function DiagramLabelingGroup({
                   <td className={styles.diagramGridPromptCell}>
                     <div className={styles.diagramGridPromptContent}>
                       <span className={isExamMode ? styles.examMcNumber : styles.diagramLabelIndex}>{question.number}</span>
-                      <span className={styles.diagramLabelPrompt}>{prompt.replace(/_{2,}/g, "")}</span>
+                      <span className={styles.diagramLabelPrompt}>{renderQuestionPrompt?.(question, prompt.replace(/_{2,}/g, "")) ?? prompt.replace(/_{2,}/g, "")}</span>
                       {isExamMode ? (
                         <button
                           type="button"
@@ -2040,7 +2061,7 @@ function DiagramLabelingGroup({
                     onClick={() => onQuestionFocus(question.key)}
                   >
                     <span className={isExamMode ? styles.examMcNumber : styles.diagramLabelIndex}>{question.number}</span>
-                    <span className={styles.diagramLabelPrompt}>{prompt.replace(/_{2,}/g, "")}</span>
+                    <span className={styles.diagramLabelPrompt}>{renderQuestionPrompt?.(question, prompt.replace(/_{2,}/g, "")) ?? prompt.replace(/_{2,}/g, "")}</span>
                     <GapInlineSlot
                       question={question}
                       answer={answers[question.key]}
@@ -2073,6 +2094,7 @@ function ShortAnswerQuestionGroup({
   flaggedKeys,
   onQuestionFocus,
   onToggleFlag,
+  renderQuestionPrompt,
 }: ReadingQuestionGroupProps) {
   const wordLimit =
     typeof group.answerConfig?.wordLimitRule === "string" && group.answerConfig.wordLimitRule.trim()
@@ -2112,7 +2134,7 @@ function ShortAnswerQuestionGroup({
               <div className={styles.shortAnswerTopline}>
                 <div className={styles.shortAnswerPromptRow}>
                   <strong className={styles.shortAnswerNum}>{question.number}.</strong>
-                  <p className={styles.shortAnswerPrompt}>{question.prompt || "Nội dung câu hỏi"}</p>
+                  <p className={styles.shortAnswerPrompt}>{(renderQuestionPrompt?.(question) ?? question.prompt) || "Nội dung câu hỏi"}</p>
                 </div>
                 <button
                   type="button"

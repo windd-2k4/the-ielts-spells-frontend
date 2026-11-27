@@ -11,7 +11,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { StudentSessionGate } from "@/features/student-auth/StudentSessionGate";
 import { ReadingQuestionGroup } from "./ReadingQuestionGroup";
-import { ReadingAnnotations } from "./ReadingAnnotations";
+import { ReadingAnnotations, ReadingQuestionText } from "./ReadingAnnotations";
 import { ReadingStatePanel } from "./ReadingStatePanel";
 import { allReadingQuestions, formatDuration, isAnswered, requestMessage } from "./readingFormat";
 import {
@@ -663,6 +663,17 @@ function ReadingAttemptContent({ attemptId }: { attemptId: string }) {
                 onToggleFlag={toggleFlag}
                 skill="READING"
                 isExamMode={isExamMode}
+                renderQuestionPrompt={(question, displayedText) => {
+                  const text = displayedText ?? question.prompt;
+                  return text ? <ReadingQuestionText
+                    attemptId={attemptId}
+                    sectionKey={activeSection.key}
+                    questionNumber={question.number}
+                    text={text}
+                    annotations={annotations}
+                    onAnnotationsChange={setAnnotations}
+                  /> : null;
+                }}
               />
             ))}
 

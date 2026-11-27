@@ -1,6 +1,6 @@
 "use client";
 
-import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode } from "react";
 import type { ReadingAnnotation, ReadingAnnotationColor, ReadingAnnotationType, SaveReadingAnnotationRequest } from "@ielts/contracts";
 import { Cards, Check, Highlighter, NotePencil, PencilSimpleLine, SpinnerGap, Trash, WarningCircle, X } from "@phosphor-icons/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -35,6 +35,230 @@ interface ReadingAnnotationsProps {
 
 const CONTEXT_LENGTH = 80;
 const TOOLBAR_HALF_WIDTH = 210;
+const QUESTION_ANNOTATION_OFFSET = 1_000_000;
+const QUESTION_ANNOTATION_STRIDE = 100_000;
+
+interface ReadingQuestionTextProps {
+  attemptId: string;
+  sectionKey: string;
+  questionNumber: number;
+  text: string;
+  annotations: ReadingAnnotation[];
+  onAnnotationsChange: (annotations: ReadingAnnotation[]) => void;
+}
+
+export function ReadingQuestionText({
+  attemptId,
+  sectionKey,
+  questionNumber,
+  text,
+  annotations,
+  onAnnotationsChange,
+}: ReadingQuestionTextProps) {
+  const contentRef = useRef<HTMLSpanElement | null>(null);
+  const toolbarRef = useRef<HTMLDivElement | null>(null);
+  const [anchor, setAnchor] = useState<TextAnchor | null>(null);
+  const [toolbarPosition, setToolbarPosition] = useState<ToolbarPosition | null>(null);
+  const [selectedAnnotationId, setSelectedAnnotationId] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const offsetBase = QUESTION_ANNOTATION_OFFSET + questionNumber * QUESTION_ANNOTATION_STRIDE;
+  const offsetLimit = offsetBase + QUESTION_ANNOTATION_STRIDE;
+  const questionAnnotations = useMemo(
+    () => annotations
+      .filter((annotation) => annotation.sectionKey === sectionKey
+        && annotation.startOffset >= offsetBase
+        && annotation.endOffset < offsetLimit)
+      .sort((left, right) => left.startOffset - right.startOffset),
+    [annotations, offsetBase, offsetLimit, sectionKey],
+  );
+
+  useEffect(() => {
+    setAnchor(null);
+    setToolbarPosition(null);
+    setSelectedAnnotationId(null);
+    setError("");
+  }, [sectionKey, questionNumber]);
+
+  useEffect(() => {
+    if (!toolbarPosition) return;
+
+    const dismissOnOutsidePointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (target instanceof Node && toolbarRef.current?.contains(target)) return;
+      window.getSelection()?.removeAllRanges();
+      setAnchor(null);
+      setToolbarPosition(null);
+      setSelectedAnnotationId(null);
+    };
+
+    document.addEventListener("pointerdown", dismissOnOutsidePointerDown);
+    return () => document.removeEventListener("pointerdown", dismissOnOutsidePointerDown);
+  }, [toolbarPosition]);
+
+  const detectSelection = useCallback(() => {
+    window.setTimeout(() => {
+      const root = contentRef.current;
+      const selection = window.getSelection();
+      if (!root || !selection || selection.rangeCount === 0 || selection.isCollapsed) return;
+      const range = selection.getRangeAt(0);
+      if (!root.contains(range.commonAncestorContainer)) return;
+
+      const startRange = document.createRange();
+      startRange.selectNodeContents(root);
+      startRange.setEnd(range.startContainer, range.startOffset);
+      const endRange = document.createRange();
+      endRange.selectNodeContents(root);
+      endRange.setEnd(range.endContainer, range.endOffset);
+      const localStart = startRange.toString().length;
+      const localEnd = endRange.toString().length;
+      const selectedText = text.slice(localStart, localEnd);
+      if (!selectedText.trim() || localEnd <= localStart || selectedText.length > 5000) return;
+
+      const rect = range.getBoundingClientRect();
+      setAnchor({
+        startOffset: offsetBase + localStart,
+        endOffset: offsetBase + localEnd,
+        selectedText,
+        prefix: text.slice(Math.max(0, localStart - CONTEXT_LENGTH), localStart),
+        suffix: text.slice(localEnd, localEnd + CONTEXT_LENGTH),
+      });
+      setSelectedAnnotationId(null);
+      setToolbarPosition(toolbarAt(rect));
+      setError("");
+    }, 0);
+  }, [offsetBase, text]);
+
+  function clearSelection() {
+    window.getSelection()?.removeAllRanges();
+    setAnchor(null);
+    setToolbarPosition(null);
+    setSelectedAnnotationId(null);
+  }
+
+  async function persistHighlight(color: ReadingAnnotationColor) {
+    if (!anchor || saving) return;
+    if (questionAnnotations.some((annotation) =>
+      anchor.startOffset < annotation.endOffset && anchor.endOffset > annotation.startOffset)) {
+      setError("Đoạn này đã được tô sáng.");
+      clearSelection();
+      return;
+    }
+    setSaving(true);
+    setError("");
+    const annotationId = crypto.randomUUID();
+    const request: SaveReadingAnnotationRequest = {
+      sectionKey,
+      type: "HIGHLIGHT",
+      color,
+      ...anchor,
+      note: null,
+    };
+    const timestamp = new Date().toISOString();
+    const optimistic: ReadingAnnotation = { id: annotationId, ...request, createdAt: timestamp, updatedAt: timestamp };
+    const previous = annotations;
+    onAnnotationsChange([...previous, optimistic]);
+    clearSelection();
+    try {
+      const saved = await saveReadingAnnotation(attemptId, annotationId, request);
+      onAnnotationsChange([...previous, saved]);
+    } catch (failure) {
+      onAnnotationsChange(previous);
+      setError(requestMessage(failure));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function removeHighlight() {
+    if (!selectedAnnotationId || saving) return;
+    setSaving(true);
+    setError("");
+    try {
+      await deleteReadingAnnotation(attemptId, selectedAnnotationId);
+      onAnnotationsChange(annotations.filter((annotation) => annotation.id !== selectedAnnotationId));
+      clearSelection();
+    } catch (failure) {
+      setError(requestMessage(failure));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function selectExisting(annotation: ReadingAnnotation, target: HTMLElement) {
+    const rect = target.getBoundingClientRect();
+    setAnchor(null);
+    setSelectedAnnotationId(annotation.id);
+    setToolbarPosition(toolbarAt(rect));
+    window.getSelection()?.removeAllRanges();
+  }
+
+  const content: ReactNode[] = [];
+  let cursor = 0;
+  for (const annotation of questionAnnotations) {
+    const start = Math.max(0, annotation.startOffset - offsetBase);
+    const end = Math.min(text.length, annotation.endOffset - offsetBase);
+    if (start > cursor) content.push(text.slice(cursor, start));
+    if (end > start) {
+      content.push(
+        <mark
+          key={annotation.id}
+          data-reading-annotation={annotation.id}
+          data-annotation-type={annotation.type}
+          className={`${styles.annotationMark} ${colorClass(annotation.color)}`}
+          role="button"
+          tabIndex={0}
+          aria-label={`Đã tô sáng: ${annotation.selectedText.trim().slice(0, 120)}`}
+          onClick={(event) => { event.stopPropagation(); selectExisting(annotation, event.currentTarget); }}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" && event.key !== " ") return;
+            event.preventDefault();
+            selectExisting(annotation, event.currentTarget);
+          }}
+        >
+          {text.slice(start, end)}
+        </mark>,
+      );
+      cursor = end;
+    }
+  }
+  if (cursor < text.length) content.push(text.slice(cursor));
+
+  return <>
+    <span ref={contentRef} onMouseUp={detectSelection} onTouchEnd={detectSelection}>{content}</span>
+    {toolbarPosition && (anchor || selectedAnnotationId) ? <div
+      ref={toolbarRef}
+      className={styles.selectionToolbar}
+      style={{ left: toolbarPosition.left, top: toolbarPosition.top }}
+      role="toolbar"
+      aria-label={selectedAnnotationId ? "Công cụ cho đoạn đã tô sáng" : "Chọn màu tô sáng câu hỏi"}
+      onMouseDown={(event) => event.preventDefault()}
+    >
+      <button type="button" className={styles.toolButton} onClick={() => void (selectedAnnotationId ? removeHighlight() : clearSelection())} disabled={saving} aria-label={selectedAnnotationId ? "Xóa tô sáng" : "Bỏ chọn đoạn văn"} title={selectedAnnotationId ? "Xóa tô sáng" : "Bỏ chọn"}>
+        <Trash size={18} weight="fill" aria-hidden="true" />
+      </button>
+      {!selectedAnnotationId ? <>
+        <span className={styles.toolDivider} aria-hidden="true" />
+        <ColorTool color="CYAN" label="Tô xanh dương" disabled={saving} onSelect={(color) => void persistHighlight(color)} />
+        <ColorTool color="PINK" label="Tô hồng" disabled={saving} onSelect={(color) => void persistHighlight(color)} />
+        <ColorTool color="GREEN" label="Tô xanh lá" disabled={saving} onSelect={(color) => void persistHighlight(color)} />
+        <ColorTool color="YELLOW" label="Tô vàng" disabled={saving} onSelect={(color) => void persistHighlight(color)} />
+      </> : null}
+    </div> : null}
+    {error ? <div className={styles.annotationToast} role="alert">
+      <WarningCircle size={19} weight="fill" aria-hidden="true" />
+      <span>{error}</span>
+      <button type="button" onClick={() => setError("")} aria-label="Đóng thông báo"><X size={17} /></button>
+    </div> : null}
+  </>;
+}
+
+function toolbarAt(rect: DOMRect): ToolbarPosition {
+  return {
+    left: Math.min(window.innerWidth - TOOLBAR_HALF_WIDTH, Math.max(TOOLBAR_HALF_WIDTH, rect.left + rect.width / 2)),
+    top: Math.max(64, rect.top - 12),
+  };
+}
 
 export function ReadingAnnotations({
   attemptId,
@@ -47,6 +271,7 @@ export function ReadingAnnotations({
   onAnnotationsChange,
 }: ReadingAnnotationsProps) {
   const contentRef = useRef<HTMLDivElement | null>(null);
+  const toolbarRef = useRef<HTMLDivElement | null>(null);
   const noteInputRef = useRef<HTMLTextAreaElement | null>(null);
   const [anchor, setAnchor] = useState<TextAnchor | null>(null);
   const [toolbarPosition, setToolbarPosition] = useState<ToolbarPosition | null>(null);
@@ -78,6 +303,28 @@ export function ReadingAnnotations({
   }, [anchor, notesOpen]);
 
   useEffect(() => {
+    if (!toolbarPosition) return;
+
+    const dismissOnOutsidePointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (target instanceof Node && toolbarRef.current?.contains(target)) return;
+      window.getSelection()?.removeAllRanges();
+      setAnchor(null);
+      setToolbarPosition(null);
+      setSelectedAnnotationId(null);
+    };
+
+    document.addEventListener("pointerdown", dismissOnOutsidePointerDown);
+    return () => document.removeEventListener("pointerdown", dismissOnOutsidePointerDown);
+  }, [toolbarPosition]);
+
+  useEffect(() => {
+    if (!vocabularyMessage) return;
+    const timeoutId = window.setTimeout(() => setVocabularyMessage(""), 4000);
+    return () => window.clearTimeout(timeoutId);
+  }, [vocabularyMessage]);
+
+  useEffect(() => {
     const onEscape = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       if (toolbarPosition) {
@@ -97,6 +344,7 @@ export function ReadingAnnotations({
     root.innerHTML = html;
 
     [...sectionAnnotations]
+      .filter((annotation) => annotation.startOffset < QUESTION_ANNOTATION_OFFSET)
       .sort((left, right) => right.startOffset - left.startOffset)
       .forEach((annotation) => applyAnnotationMark(root, annotation));
   }, [html, sectionAnnotations]);
@@ -258,7 +506,7 @@ export function ReadingAnnotations({
   }
 
   function focusAnnotation(annotationId: string) {
-    const mark = contentRef.current?.querySelector<HTMLElement>(`mark[data-reading-annotation="${annotationId}"]`);
+    const mark = document.querySelector<HTMLElement>(`mark[data-reading-annotation="${annotationId}"]`);
     mark?.scrollIntoView({ behavior: "smooth", block: "center" });
     mark?.focus({ preventScroll: true });
     setSelectedAnnotationId(annotationId);
@@ -275,6 +523,7 @@ export function ReadingAnnotations({
     />
 
     {toolbarPosition && anchor ? <div
+      ref={toolbarRef}
       className={styles.selectionToolbar}
       style={{ left: toolbarPosition.left, top: toolbarPosition.top }}
       role="toolbar"
