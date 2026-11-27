@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useEffect, useState } from "react";
-import { ArrowRight, Sparkle } from "@phosphor-icons/react";
+import { ArrowRight } from "@phosphor-icons/react";
 import { useStudentSession } from "@/features/student-auth/StudentSessionProvider";
 import { fetchCurrentPlacementTest } from "./placementTestApi";
 import type { StudentPlacementTestRecord } from "./placementTestTypes";
@@ -46,7 +47,13 @@ export function PlacementTestBanner() {
     <aside className={styles.bannerCard} aria-label="Gợi ý làm bài test đầu vào">
       <div className={styles.leftGroup}>
         <div className={styles.mascotCircle} aria-hidden="true">
-          <Sparkle size={24} weight="fill" />
+          <Image
+            src="/images/spellie/spellie_07_avatar.webp"
+            alt=""
+            width={44}
+            height={44}
+            className={styles.mascotAvatar}
+          />
         </div>
         <div className={styles.textContent}>
           <div className={styles.badgeTitleRow}>

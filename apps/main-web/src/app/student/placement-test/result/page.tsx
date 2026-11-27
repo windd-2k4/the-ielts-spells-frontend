@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   CaretRight,
@@ -20,7 +19,7 @@ export default function PlacementResultPage() {
   const router = useRouter();
   const { session } = useStudentSession();
   const studentId = session?.user?.id;
-  const studentName = session?.user?.user_metadata?.full_name || "Đức Võ";
+  const studentName = session?.user?.user_metadata?.full_name || "Học viên";
 
   const [placement, setPlacement] = useState<StudentPlacementTestRecord | null>(null);
   const [loading, setLoading] = useState(true);
@@ -33,15 +32,25 @@ export default function PlacementResultPage() {
     }
 
     let isMounted = true;
-    void fetchCurrentPlacementTest(studentId).then((data) => {
-      if (!isMounted) return;
-      if (!data) {
-        router.replace("/student/placement-test");
-        return;
-      }
-      setPlacement(data);
-      setLoading(false);
-    });
+    void fetchCurrentPlacementTest(studentId)
+      .then((data) => {
+        if (!isMounted) return;
+        if (!data) {
+          router.replace("/student/placement-test");
+          return;
+        }
+        if (data.status !== "COMPLETED") {
+          router.replace("/student/placement-test/mocktest");
+          return;
+        }
+        setPlacement(data);
+      })
+      .catch(() => {
+        if (isMounted) router.replace("/student/placement-test");
+      })
+      .finally(() => {
+        if (isMounted) setLoading(false);
+      });
 
     return () => {
       isMounted = false;
@@ -58,15 +67,16 @@ export default function PlacementResultPage() {
 
   if (!placement) return null;
 
-  const estimatedOverall = placement.estimatedOverallBand ?? 5.0;
-  const targetBand = placement.targetBand ?? 6.5;
-  const isChallenging = estimatedOverall < targetBand - 0.5;
+  const estimatedOverall = placement.estimatedOverallBand;
+  const targetBand = placement.targetBand;
+  const isChallenging = estimatedOverall != null && estimatedOverall < targetBand - 0.5;
 
   const daysRemaining = placement.examDate
     ? Math.max(0, Math.ceil((new Date(placement.examDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24)))
-    : 174;
+    : null;
 
-  const studyHours = placement.studyHoursPerWeek || 17;
+  const studyHours = placement.studyHoursPerWeek;
+  const bandText = (band?: number | null) => band == null ? "—" : band.toFixed(1);
 
   function handleShare() {
     if (typeof window !== "undefined") {
@@ -107,30 +117,30 @@ export default function PlacementResultPage() {
         {/* Estimated Overall */}
         <div className={styles.scoreSide}>
           <div className={styles.scoreLabel}>Estimated overall band score</div>
-          <div className={styles.estimatedOverallNumber}>{estimatedOverall.toFixed(1)}</div>
+          <div className={styles.estimatedOverallNumber}>{bandText(estimatedOverall)}</div>
           <div className={styles.skillsBreakdownGrid}>
             <div className={styles.skillPill}>
               <span>Reading</span>
               <span className={styles.skillPillVal}>
-                {(placement.estimatedReadingBand ?? 3.5).toFixed(1)}
+                {bandText(placement.estimatedReadingBand)}
               </span>
             </div>
             <div className={styles.skillPill}>
               <span>Listening</span>
               <span className={styles.skillPillVal}>
-                {(placement.estimatedListeningBand ?? 2.5).toFixed(1)}
+                {bandText(placement.estimatedListeningBand)}
               </span>
             </div>
             <div className={styles.skillPill}>
               <span>Writing</span>
               <span className={styles.skillPillVal}>
-                {(placement.estimatedWritingBand ?? 8.0).toFixed(1)}
+                {bandText(placement.estimatedWritingBand)}
               </span>
             </div>
             <div className={styles.skillPill}>
               <span>Speaking</span>
               <span className={styles.skillPillVal}>
-                {(placement.estimatedSpeakingBand ?? 5.5).toFixed(1)}
+                {bandText(placement.estimatedSpeakingBand)}
               </span>
             </div>
           </div>
@@ -141,10 +151,10 @@ export default function PlacementResultPage() {
         {/* Target Band */}
         <div className={styles.scoreSide}>
           <div className={styles.scoreLabel}>Target band</div>
-          <div className={styles.targetBandNumber}>{targetBand.toFixed(1)}</div>
+          <div className={styles.targetBandNumber}>{bandText(targetBand)}</div>
           <div className={styles.targetMetaInfo}>
             <span>
-              Số ngày còn lại: <strong>{daysRemaining} ngày</strong>
+              Số ngày còn lại: <strong>{daysRemaining == null ? "Chưa đặt lịch" : `${daysRemaining} ngày`}</strong>
             </span>
             <span>
               Thời gian học: <strong>{studyHours} giờ/tuần</strong>
@@ -177,15 +187,17 @@ export default function PlacementResultPage() {
               className={styles.calloutHeading}
               style={{ color: isChallenging ? "#991B1B" : "#065F46" }}
             >
-              {isChallenging ? "Mục tiêu thách thức" : "Mục tiêu khả thi nên có chiến lược"}
+              {estimatedOverall == null ? "Đang chờ dữ liệu chấm" : isChallenging ? "Mục tiêu thách thức" : "Mục tiêu khả thi nên có chiến lược"}
             </h4>
             <p
               className={styles.calloutText}
               style={{ color: isChallenging ? "#7F1D1D" : "#047857" }}
             >
-              {isChallenging
-                ? `Với khoảng cách giữa Band hiện tại (${estimatedOverall.toFixed(1)}) và Band mục tiêu (${targetBand.toFixed(1)}), bạn cần bứt phá mạnh mẽ ở 2 kỹ năng Reading và Listening. Hãy dành ít nhất ${studyHours} giờ/tuần để luyện tập có chiến lược theo danh sách kiến thức trọng tâm bên dưới.`
-                : `Điểm số hiện tại của bạn (${estimatedOverall.toFixed(1)}) rất gần với mục tiêu (${targetBand.toFixed(1)}). Bạn hoàn toàn có thể đạt target trong vòng ${daysRemaining} ngày nếu duy trì nhịp độ học tập ổn định.`}
+              {estimatedOverall == null
+                ? "Hệ thống chưa nhận đủ điểm của các phần thi. Không có band ước lượng nào được tự điền thay cho dữ liệu chấm thật."
+                : isChallenging
+                  ? `Band hiện tại (${estimatedOverall.toFixed(1)}) còn cách Band mục tiêu (${targetBand.toFixed(1)}). Hãy duy trì tối thiểu ${studyHours} giờ học mỗi tuần và ưu tiên các kỹ năng có band thấp nhất trong báo cáo.`
+                  : `Band hiện tại (${estimatedOverall.toFixed(1)}) đã gần mục tiêu (${targetBand.toFixed(1)}). ${daysRemaining == null ? "Hãy đặt ngày thi để hệ thống tính nhịp học phù hợp." : `Bạn còn ${daysRemaining} ngày để duy trì nhịp học ổn định.`}`}
             </p>
           </div>
         </div>
@@ -202,6 +214,7 @@ export default function PlacementResultPage() {
         {report?.writingTask1 && <PlacementReportSection data={report.writingTask1} />}
         {report?.writingTask2 && <PlacementReportSection data={report.writingTask2} />}
         {report?.speaking && <PlacementReportSection data={report.speaking} />}
+        {!report && <p className={styles.reportDesc}>Chưa có phân tích chi tiết từ hệ thống chấm.</p>}
       </section>
     </div>
   );

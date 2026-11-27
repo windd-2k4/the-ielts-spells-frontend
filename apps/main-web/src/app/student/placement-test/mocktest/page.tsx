@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -8,6 +8,7 @@ import {
   ArrowRight,
   Check,
   CircleNotch,
+  ClockCountdown,
   Sparkle,
 } from "@phosphor-icons/react";
 import { useStudentSession } from "@/features/student-auth/StudentSessionProvider";
@@ -34,6 +35,14 @@ interface AttemptStatusInfo {
   timeTakenStr?: string;
 }
 
+const TEST_DURATION_MINUTES = {
+  reading: 60,
+  listening: 27,
+  writingT1: 20,
+  writingT2: 40,
+  speaking: 13,
+} as const;
+
 export default function PlacementMocktestPage() {
   const router = useRouter();
   const { session } = useStudentSession();
@@ -43,9 +52,10 @@ export default function PlacementMocktestPage() {
   const [loading, setLoading] = useState(true);
   const [showSurveyModal, setShowSurveyModal] = useState(false);
   const [attemptStatuses, setAttemptStatuses] = useState<Record<string, AttemptStatusInfo>>({});
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [isGrading, setIsGrading] = useState(false);
   const [gradingProgress, setGradingProgress] = useState(15);
+  const [gradingError, setGradingError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [launchingSkill, setLaunchingSkill] = useState<string | null>(null);
 
   // Load placement test and linked attempt statuses
@@ -114,27 +124,16 @@ export default function PlacementMocktestPage() {
       }
     }
 
-    void loadData();
+    void loadData().catch((error) => {
+      if (!isMounted) return;
+      setLoadError(error instanceof Error ? error.message : "Không thể tải tiến trình test đầu vào.");
+      setLoading(false);
+    });
 
     return () => {
       isMounted = false;
     };
   }, [studentId, router]);
-
-  // Elapsed timer tick
-  useEffect(() => {
-    if (!placement?.startedAt) return;
-    const startTime = new Date(placement.startedAt).getTime();
-
-    const updateTimer = () => {
-      const diff = Math.max(0, Math.floor((Date.now() - startTime) / 1000));
-      setElapsedSeconds(diff);
-    };
-
-    updateTimer();
-    const interval = setInterval(updateTimer, 1000);
-    return () => clearInterval(interval);
-  }, [placement?.startedAt]);
 
   // Calculate completed count
   const completedCount = useMemo(() => {
@@ -144,27 +143,33 @@ export default function PlacementMocktestPage() {
 
   // If 5/5 completed and not yet graded, trigger evaluation (Ảnh 4)
   useEffect(() => {
-    if (completedCount === 5 && placement && placement.status !== "COMPLETED" && !isGrading) {
+    if (completedCount === 5 && placement && placement.status !== "COMPLETED" && !isGrading && !gradingError) {
       setIsGrading(true);
+      setGradingProgress(15);
       const progressTimer = setInterval(() => {
         setGradingProgress((prev) => (prev < 90 ? prev + 15 : prev));
       }, 500);
 
-      void evaluatePlacementTest(placement).then((updated) => {
-        clearInterval(progressTimer);
-        setGradingProgress(100);
-        setTimeout(() => {
-          router.replace("/student/placement-test/result");
-        }, 1200);
-      });
+      void evaluatePlacementTest(placement)
+        .then((updated) => {
+          setPlacement(updated);
+          setGradingProgress(100);
+          setTimeout(() => router.replace("/student/placement-test/result"), 1200);
+        })
+        .catch((error) => {
+          setGradingError(error instanceof Error ? error.message : "Chưa thể tổng hợp kết quả. Vui lòng thử lại.");
+          setIsGrading(false);
+        })
+        .finally(() => clearInterval(progressTimer));
     }
-  }, [completedCount, placement, isGrading, router]);
+  }, [completedCount, placement, isGrading, gradingError, router]);
 
-  // Timer format
-  const hours = Math.floor(elapsedSeconds / 3600);
-  const minutes = Math.floor((elapsedSeconds % 3600) / 60);
-  const seconds = elapsedSeconds % 60;
-  const isOvertime = elapsedSeconds > 165 * 60; // 2h45m
+  const remainingMinutes = Object.entries(TEST_DURATION_MINUTES).reduce(
+    (total, [skill, duration]) => total + (attemptStatuses[skill]?.submitted ? 0 : duration),
+    0
+  );
+  const hours = Math.floor(remainingMinutes / 60);
+  const minutes = remainingMinutes % 60;
 
   // Action handlers to start/resume tests
   async function handleLaunchTest(skillKey: "reading" | "listening" | "writingT1" | "writingT2" | "speaking") {
@@ -212,13 +217,27 @@ export default function PlacementMocktestPage() {
     setShowSurveyModal(false);
   }
 
-  if (loading || !placement) {
+  if (loading || (!placement && !loadError)) {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
         <CircleNotch size={32} className="animate-spin text-[#894C5B]" />
       </div>
     );
   }
+
+  if (loadError) {
+    return (
+      <div className={styles.container}>
+        <div className={styles.testsCard} role="alert">
+          <h2 className={styles.testsTitle}>Không thể tải bài test đầu vào</h2>
+          <p>{loadError}</p>
+          <Link href="/student/placement-test" className={styles.redoSurveyBtn}>Quay lại trang giới thiệu</Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (!placement) return null;
 
   return (
     <div className={styles.container}>
@@ -256,24 +275,22 @@ export default function PlacementMocktestPage() {
           <h3 className={styles.cardTitle}>Test đầu vào Intensive</h3>
 
           <span className={styles.timerStateLabel}>
-            {completedCount === 5 ? "BẠN ĐÃ HOÀN THÀNH BÀI THI" : "BẠN ĐÃ BẮT ĐẦU ĐƯỢC"}
+            {completedCount === 5 ? "BẠN ĐÃ HOÀN THÀNH BÀI THI" : "THỜI LƯỢNG DỰ KIẾN CÒN LẠI"}
           </span>
 
           <div className={styles.clockDisplay}>
-            {hours.toString().padStart(2, "0")} : {minutes.toString().padStart(2, "0")} : {seconds.toString().padStart(2, "0")}
+            {hours.toString().padStart(2, "0")} : {minutes.toString().padStart(2, "0")}
           </div>
 
           <div className={styles.clockUnits}>
             <span>GIỜ</span>
             <span>PHÚT</span>
-            <span>GIÂY</span>
           </div>
 
-          {isOvertime && (
-            <div className={styles.overtimeWarning}>
-              ⓘ Bạn đã vượt quá thời gian thi tiêu chuẩn (2 giờ 45 phút)
-            </div>
-          )}
+          <div className={styles.timerNote}>
+            <ClockCountdown size={16} aria-hidden="true" />
+            <span>Thời gian được tính riêng trong từng phần thi.</span>
+          </div>
 
           <button
             type="button"
@@ -513,6 +530,16 @@ export default function PlacementMocktestPage() {
             </span>
             <span>Hệ thống AI & Hội Đồng Học Thuật The IELTS Spells đang tổng hợp và đánh giá kết quả... Bạn đừng tắt trình duyệt nhé!</span>
           </p>
+        </div>
+      )}
+
+      {gradingError && !isGrading && (
+        <div className={styles.gradingError} role="alert">
+          <div>
+            <strong>Chưa thể hoàn tất báo cáo</strong>
+            <p>{gradingError}</p>
+          </div>
+          <button type="button" onClick={() => setGradingError(null)}>Kiểm tra lại kết quả</button>
         </div>
       )}
 

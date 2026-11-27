@@ -176,6 +176,15 @@
   cursor: not-allowed;
 }
 
+.submitError {
+  margin: 0;
+  padding: 10px 24px;
+  color: #9f1239;
+  background: #fff1f2;
+  border-top: 1px solid #fecdd3;
+  font-size: 12.5px;
+}
+
 /* =========================================================================
    DARK MODE STYLES
    ========================================================================= */
@@ -266,4 +275,10 @@
 :global(.dark) .submitBtn:hover {
   background: #A83E5E;
   box-shadow: 0 6px 18px rgba(190, 79, 116, 0.45);
+}
+
+:global(.dark) .submitError {
+  color: #fda4af;
+  background: #3b2029;
+  border-top-color: #6f3546;
 }

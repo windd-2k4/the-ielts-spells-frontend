@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
@@ -24,6 +23,7 @@ export default function PlacementTestLandingPage() {
 
   const [placement, setPlacement] = useState<StudentPlacementTestRecord | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [showSurveyModal, setShowSurveyModal] = useState(false);
 
   useEffect(() => {
@@ -33,12 +33,16 @@ export default function PlacementTestLandingPage() {
     }
 
     let isMounted = true;
-    void fetchCurrentPlacementTest(studentId).then((data) => {
-      if (isMounted) {
-        setPlacement(data);
-        setLoading(false);
-      }
-    });
+    void fetchCurrentPlacementTest(studentId)
+      .then((data) => {
+        if (isMounted) setPlacement(data);
+      })
+      .catch(() => {
+        if (isMounted) setLoadError(true);
+      })
+      .finally(() => {
+        if (isMounted) setLoading(false);
+      });
 
     return () => {
       isMounted = false;
@@ -63,6 +67,14 @@ export default function PlacementTestLandingPage() {
     }
   }
 
+  const hasResult = placement?.status === "COMPLETED" && placement.estimatedOverallBand != null;
+  const daysRemaining = placement?.examDate
+    ? Math.max(0, Math.ceil((new Date(placement.examDate).getTime() - Date.now()) / 86_400_000))
+    : null;
+  const bandText = (band?: number | null) => band == null ? "—" : band.toFixed(1);
+  const readingSummary = placement?.detailedReport?.reading?.overallComment
+    || "Kết quả chi tiết theo từng kỹ năng sẽ xuất hiện sau khi bạn hoàn thành đủ các phần thi.";
+
   return (
     <div className={styles.container}>
       {/* Sub Navigation */}
@@ -74,7 +86,7 @@ export default function PlacementTestLandingPage() {
       </nav>
 
       <div className={styles.mainGrid}>
-        {/* Left: Preview Report Mockup */}
+        {/* Left: Current report preview */}
         <div className={styles.previewWrapper}>
           <div className={styles.previewCard}>
             <div className={styles.stampPosition}>
@@ -89,7 +101,9 @@ export default function PlacementTestLandingPage() {
                 <h2 className={styles.reportHeading}>Báo cáo kết quả bài test</h2>
                 <div className={styles.authorBadgeRow}>
                   <span className={styles.authorBadge}>Ban Học Thuật The IELTS Spells</span>
-                  <span className={styles.verifiedDot}>&bull; Đã chứng thực</span>
+                  <span className={styles.verifiedDot}>
+                    &bull; {loading ? "Đang tải dữ liệu" : loadError ? "Chưa thể tải dữ liệu" : hasResult ? `Kết quả của ${studentName}` : "Chưa có kết quả"}
+                  </span>
                 </div>
                 <p className={styles.cardDesc}>
                   Bản phân tích năng lực chuẩn hóa 4 kỹ năng IELTS Academic dựa trên kết quả thi thực tế - bao gồm điểm ước lượng, đánh giá khả năng đạt target, phân tích lỗi chi tiết, và chiến lược ôn thi được thiết kế riêng cho bạn.
@@ -97,27 +111,27 @@ export default function PlacementTestLandingPage() {
               </div>
             </div>
 
-            {/* Score row mockup */}
+            {/* Score row */}
             <div className={styles.scoreRow}>
               <div className={styles.scoreBox}>
                 <div className={styles.scoreLabel}>Overall estimate band</div>
-                <div className={styles.scoreBig}>6.5</div>
+                <div className={styles.scoreBig}>{bandText(placement?.estimatedOverallBand)}</div>
                 <div className={styles.miniGrid}>
                   <div className={styles.miniItem}>
                     <span>Reading</span>
-                    <span className={styles.miniVal}>7.5</span>
+                    <span className={styles.miniVal}>{bandText(placement?.estimatedReadingBand)}</span>
                   </div>
                   <div className={styles.miniItem}>
                     <span>Listening</span>
-                    <span className={styles.miniVal}>6.0</span>
+                    <span className={styles.miniVal}>{bandText(placement?.estimatedListeningBand)}</span>
                   </div>
                   <div className={styles.miniItem}>
                     <span>Writing</span>
-                    <span className={styles.miniVal}>6.0</span>
+                    <span className={styles.miniVal}>{bandText(placement?.estimatedWritingBand)}</span>
                   </div>
                   <div className={styles.miniItem}>
                     <span>Speaking</span>
-                    <span className={styles.miniVal}>5.5</span>
+                    <span className={styles.miniVal}>{bandText(placement?.estimatedSpeakingBand)}</span>
                   </div>
                 </div>
               </div>
@@ -126,10 +140,10 @@ export default function PlacementTestLandingPage() {
 
               <div className={styles.scoreBox}>
                 <div className={styles.scoreLabel}>Target band</div>
-                <div className={styles.scoreTargetBig}>7.5</div>
+                <div className={styles.scoreTargetBig}>{bandText(placement?.targetBand)}</div>
                 <div className={styles.targetMeta}>
-                  <span>Số ngày còn lại: <strong>180 ngày</strong></span>
-                  <span>Thời gian học: <strong>10 giờ/tuần</strong></span>
+                  <span>Số ngày còn lại: <strong>{daysRemaining == null ? "Chưa đặt lịch" : `${daysRemaining} ngày`}</strong></span>
+                  <span>Thời gian học: <strong>{placement ? `${placement.studyHoursPerWeek} giờ/tuần` : "Chưa thiết lập"}</strong></span>
                 </div>
               </div>
             </div>
@@ -141,10 +155,10 @@ export default function PlacementTestLandingPage() {
                   <BookOpenText size={16} weight="duotone" className="text-[#894C5B]" />
                   <span>Reading</span>
                 </div>
-                <span className={styles.snippetBadge}>Band 7.5</span>
+                <span className={styles.snippetBadge}>{hasResult ? `Band ${bandText(placement?.estimatedReadingBand)}` : "Chưa có điểm"}</span>
               </div>
               <p className={styles.snippetText}>
-                Bạn đã làm rất tốt phần Scanning và Skimming, tuy nhiên vẫn cần lưu ý nhận diện paraphrase ở các dạng bài khó như Matching Headings và Distractor Identification...
+                {readingSummary}
               </p>
             </div>
           </div>

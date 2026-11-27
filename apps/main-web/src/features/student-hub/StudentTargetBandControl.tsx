@@ -75,42 +75,45 @@ export function StudentTargetBandControl({ compact = false, id }: StudentTargetB
   }
 
   return (
-    <div className={compact ? "space-y-2" : "rounded-xl border border-slate-200 dark:border-[#403640] bg-white dark:bg-[#221E24] p-5 shadow-2xs space-y-4"}>
+    <div className={compact ? "space-y-2" : "rounded-lg border border-slate-200 dark:border-[#403640] bg-slate-50/50 dark:bg-[#1E1821] p-5 space-y-4 [font-family:var(--font-body)]"}>
       {!compact && (
-        <div className="flex items-start gap-2.5">
-          <span className="p-1.5 rounded-lg bg-[#F7E5EA] dark:bg-[#392630] text-[#894C5B] dark:text-[#E17A9B]">
+        <div className="flex items-start gap-3">
+          <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-rose-200/80 dark:border-[#523440] bg-rose-50 dark:bg-[#34242E] text-[#BE4F74] dark:text-[#E17A9B]">
             <Target size={18} weight="bold" />
           </span>
           <div>
-            <h3 className="text-sm font-bold text-slate-900 dark:text-[#F5F0F3] font-sans">Band mục tiêu mong muốn</h3>
-            <p className="text-xs text-slate-500 dark:text-[#BEB2BC] leading-snug">
+            <h3 className="text-sm font-bold text-slate-900 dark:text-[#F5F0F3]">Band mục tiêu mong muốn</h3>
+            <p className="text-xs text-slate-500 dark:text-[#BEB2BC] mt-0.5 leading-snug">
               Thiết lập Band mục tiêu để hệ thống cập nhật danh sách khóa học và lộ trình phù hợp.
             </p>
           </div>
         </div>
       )}
 
-      <div className="grid gap-2 pt-3">
-        <label className="text-xs font-medium text-[#5C5752] dark:text-[#BEB2BC]" htmlFor={controlId}>
-          Band IELTS mong muốn
-        </label>
-        <select
-          id={controlId}
-          value={selected}
-          disabled={saving}
-          onChange={(event) => {
-            setSelected(event.target.value);
-            setNotice(null);
-          }}
-          className="h-10 min-w-0 rounded-lg border border-slate-300 dark:border-[#403640] bg-white dark:bg-[#221E24] px-3 text-xs font-semibold text-slate-900 dark:text-[#F5F0F3] transition focus:border-[#E17A9B] focus:outline-none"
-        >
-          <option value="">Chọn band mục tiêu</option>
-          {options.map((value) => <option key={value} value={value.toFixed(1)}>IELTS Band {value.toFixed(1)}</option>)}
-        </select>
-        <div className="grid grid-cols-2 gap-2">
+      <div className={compact ? "grid gap-2 pt-3" : "grid gap-3 pt-2 border-t border-slate-200/80 dark:border-[#403640]"}>
+        <div>
+          <label className="block text-xs font-semibold text-slate-700 dark:text-[#BEB2BC] mb-1.5" htmlFor={controlId}>
+            Band IELTS mong muốn
+          </label>
+          <select
+            id={controlId}
+            value={selected}
+            disabled={saving}
+            onChange={(event) => {
+              setSelected(event.target.value);
+              setNotice(null);
+            }}
+            className="h-10 w-full min-w-0 rounded-lg border border-slate-200 dark:border-[#403640] bg-white dark:bg-[#221E24] px-3 text-[13px] font-semibold text-slate-900 dark:text-[#F5F0F3] transition focus:border-[#BE4F74] focus:ring-2 focus:ring-[#BE4F74]/15 focus:outline-none"
+          >
+            <option value="">Chọn band mục tiêu</option>
+            {options.map((value) => <option key={value} value={value.toFixed(1)}>IELTS Band {value.toFixed(1)}</option>)}
+          </select>
+        </div>
+
+        <div className={compact ? "grid grid-cols-2 gap-2" : "grid grid-cols-2 sm:grid-cols-4 gap-3"}>
           {SKILLS.map((skill) => (
-            <label key={skill.key} className="grid gap-1 text-[11px] font-semibold text-[#6F676C] dark:text-[#BEB2BC]">
-              {skill.label}
+            <label key={skill.key} className="grid gap-1.5 text-xs font-semibold text-slate-700 dark:text-[#BEB2BC]">
+              <span>{skill.label}</span>
               <select
                 value={skillTargets[skill.key]}
                 disabled={saving}
@@ -118,7 +121,7 @@ export function StudentTargetBandControl({ compact = false, id }: StudentTargetB
                   setSkillTargets((current) => ({ ...current, [skill.key]: event.target.value }));
                   setNotice(null);
                 }}
-                className="h-9 min-w-0 rounded-lg border border-slate-300 dark:border-[#403640] bg-white dark:bg-[#221E24] px-2 text-xs font-semibold text-slate-900 dark:text-[#F5F0F3] focus:border-[#E17A9B] focus:outline-none"
+                className="h-9 min-w-0 rounded-lg border border-slate-200 dark:border-[#403640] bg-white dark:bg-[#221E24] px-2.5 text-[13px] font-semibold text-slate-900 dark:text-[#F5F0F3] focus:border-[#BE4F74] focus:ring-2 focus:ring-[#BE4F74]/15 focus:outline-none"
               >
                 <option value="">Chọn band</option>
                 {BAND_OPTIONS.map((value) => <option key={value} value={value.toFixed(1)}>{value.toFixed(1)}</option>)}
@@ -126,15 +129,18 @@ export function StudentTargetBandControl({ compact = false, id }: StudentTargetB
             </label>
           ))}
         </div>
-        <button
-          type="button"
-          disabled={saving || !selected || !hasChanges}
-          onClick={() => void handleSave()}
-          className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#BD4F70] hover:bg-[#A83E5E] dark:bg-[#BE4F74] dark:hover:bg-[#A83E5E] text-white px-4 text-xs font-bold transition shadow-xs disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {saving ? <SpinnerGap size={15} className="animate-spin" /> : <FloppyDisk size={15} weight="bold" />}
-          <span>{saving ? "Lưu..." : "Lưu mục tiêu"}</span>
-        </button>
+
+        <div className={compact ? "" : "flex justify-end pt-1"}>
+          <button
+            type="button"
+            disabled={saving || !selected || !hasChanges}
+            onClick={() => void handleSave()}
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#BE4F74] hover:bg-[#A83E5E] text-white px-5 text-[13px] font-semibold transition shadow-xs disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {saving ? <SpinnerGap size={15} className="animate-spin" /> : <FloppyDisk size={15} weight="bold" />}
+            <span>{saving ? "Đang lưu..." : "Lưu mục tiêu"}</span>
+          </button>
+        </div>
       </div>
 
       {notice && (

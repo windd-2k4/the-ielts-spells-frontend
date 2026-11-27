@@ -1,25 +1,31 @@
-.stampWrapper {
+.logoWrapper {
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 150px;
-  height: 150px;
-  transform: rotate(-8deg);
+  width: 132px;
+  height: 132px;
+  overflow: hidden;
+  border: 3px solid #f1c4d1;
+  border-radius: 50%;
+  background: #fff7fa;
+  box-shadow: 0 12px 28px rgba(137, 76, 91, 0.16);
   user-select: none;
 }
 
-.stampSvg {
+.logoImage {
   width: 100%;
   height: 100%;
-  filter: drop-shadow(0 2px 6px rgba(239, 68, 68, 0.15));
+  object-fit: cover;
+  transform: scale(1.03);
 }
 
+.logoChallenging {
+  border-color: #d8a8b6;
+}
 
-
-/* Dark Mode System for PlacementStamp */
-:global(.dark) .stamp {
-  border-color: #E17A9B;
-  color: #E17A9B;
+:global(.dark) .logoWrapper {
+  border-color: #6f4353;
   background: #392630;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.34);
 }
