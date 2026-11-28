@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { CSSProperties } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -51,8 +52,16 @@ import {
   getVadTurnPolicy,
   isAutomaticExamTurn,
 } from "./spellieExaminerState";
-import { Spellie3DExaminer } from "./Spellie3DExaminer";
-import { SpellieExaminer3D } from "./SpellieExaminer3D";
+import {
+  DEFAULT_EXAMINER_MODEL_ID,
+  EXAMINER_MODELS,
+  getExaminerModelById,
+  readSelectedExaminerModel,
+  saveSelectedExaminerModel,
+  type ExaminerModelId,
+} from "./examinerModels";
+import { ExaminerModelSelectModal } from "./ExaminerModelSelectModal";
+import { SpeakingExaminerAvatar } from "./SpeakingExaminerAvatar";
 import { useTtsMouthSync } from "./useTtsMouthSync";
 import styles from "./SpeakingExaminerPlayer.module.css";
 
@@ -186,6 +195,19 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
   const [showCaptions, setShowCaptions] = useState(false);
   const [cameraEnabled, setCameraEnabled] = useState(false);
   const [cameraError, setCameraError] = useState("");
+  const [selectedModelId, setSelectedModelId] = useState<ExaminerModelId>(DEFAULT_EXAMINER_MODEL_ID);
+  const [modelModalOpen, setModelModalOpen] = useState(false);
+
+  const selectedModel = useMemo(() => getExaminerModelById(selectedModelId), [selectedModelId]);
+
+  useEffect(() => {
+    setSelectedModelId(readSelectedExaminerModel());
+  }, []);
+
+  const handleSelectExaminerModel = useCallback((nextModelId: ExaminerModelId) => {
+    setSelectedModelId(nextModelId);
+    saveSelectedExaminerModel(nextModelId);
+  }, []);
 
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -947,7 +969,14 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
   if (session.state === "EVALUATION_QUEUED" || session.state === "ABORTED") {
     const completed = session.state === "EVALUATION_QUEUED";
     return <main className={styles.completionPage}>
-      <SpellieExaminer3D pose={completed ? "feedback" : "brand"} enabled={false} className={styles.completionMascot} />
+      <SpeakingExaminerAvatar
+        modelId={selectedModelId}
+        pose={completed ? "feedback" : "brand"}
+        completed={completed}
+        examState={session.state}
+        force3DEnabled={false}
+        className={styles.completionMascot}
+      />
       <p className={styles.eyebrow}>{completed ? "Phiên đánh giá đã lưu" : "Phiên thi đã kết thúc"}</p>
       <h1>{completed ? "Bài thi IELTS Speaking đã được ghi nhận" : "Bạn đã dừng phiên đánh giá Speaking"}</h1>
       <p>{completed
@@ -1099,7 +1128,11 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
           <audio ref={promptAudioRef} src={promptUrl || undefined} onEnded={handlePromptEnded} onPause={() => setPromptPlaying(false)} />
         </section>
 
-        <aside className={styles.examinerShowcase} aria-label="Giám khảo AI Spellie">
+        <aside
+          className={styles.examinerShowcase}
+          style={{ "--model-accent": selectedModel.accentColor } as CSSProperties}
+          aria-label={`Giám khảo ${selectedModel.name}`}
+        >
           <div className={styles.examinerHalo} aria-hidden="true">
             <span className={styles.examinerRing} />
             <span className={styles.examinerRingDelayed} />
@@ -1112,13 +1145,49 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
           </span>
 
           <div className={styles.welcomeMascotWrap}>
-            <Spellie3DExaminer pose="examiner" state="idle" showQuill className={styles.welcomeMascot} />
+            <SpeakingExaminerAvatar
+              key={selectedModelId}
+              modelId={selectedModelId}
+              pose="examiner"
+              state="idle"
+              poseOverride2D="welcome"
+              showQuill
+              className={styles.welcomeMascot}
+            />
           </div>
 
           <div className={styles.examinerPill}>
             <span className={styles.liveDot} />
-            <strong>Spellie</strong>
-            <span>AI Speaking Examiner</span>
+            <strong>{selectedModel.name}</strong>
+            <span>{selectedModel.epithet}</span>
+          </div>
+
+          <div className={styles.quickRosterBar} role="group" aria-label="Chọn nhanh mô hình giám khảo">
+            <div className={styles.quickRosterThumbList}>
+              {EXAMINER_MODELS.map((model) => {
+                const active = model.id === selectedModelId;
+                return (
+                  <button
+                    key={model.id}
+                    type="button"
+                    className={`${styles.quickRosterChip} ${active ? styles.quickRosterChipActive : ""}`}
+                    onClick={() => handleSelectExaminerModel(model.id)}
+                    title={`${model.name} — ${model.epithet}`}
+                    aria-pressed={active}
+                  >
+                    <img src={model.avatarUrl} alt={model.name} />
+                    <span>{model.rendererType === "2d" ? (model.pack === "primary" ? "2D Mới" : "2D Cổ điển") : "3D"}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              className={styles.openArenaButton}
+              onClick={() => setModelModalOpen(true)}
+            >
+              <Sparkle size={14} weight="fill" /> Chọn giám khảo
+            </button>
           </div>
         </aside>
       </div>
@@ -1126,6 +1195,13 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
       <p className={styles.quietNote}>
         Không ngắt lời giữa bài · Kết quả AI chỉ mang tính tham khảo.
       </p>
+
+      <ExaminerModelSelectModal
+        open={modelModalOpen}
+        selectedModelId={selectedModelId}
+        onSelectModel={handleSelectExaminerModel}
+        onClose={() => setModelModalOpen(false)}
+      />
     </main>;
   }
 
@@ -1133,8 +1209,8 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
     <header className={styles.header}>
       <div className={styles.brandBlock}>
         <img
-          src="/images/spellie/spellie_07_avatar.webp"
-          alt="Spellie AI Speaking Examiner"
+          src={selectedModel.avatarUrl}
+          alt={selectedModel.name}
           className={styles.brandAvatar}
         />
         <div><strong>The IELTS Spells</strong><small>AI Speaking Examiner · Spellie</small></div>
@@ -1199,7 +1275,7 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
                             {captureStatus === "RECORDING"
                               ? "Đang ghi âm bài nói Part 2"
                               : captureStatus === "UPLOADING" || captureStatus === "PROCESSING"
-                                ? "Đang lưu bài nói"
+                                ? "Spellie đang suy nghĩ"
                                 : promptPlaying
                                   ? "Spellie đang mời bắt đầu"
                                   : "Sẵn sàng bài nói độc thoại"}
@@ -1222,13 +1298,10 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
                             </span>
                           </div>
                         ) : captureStatus === "UPLOADING" || captureStatus === "PROCESSING" ? (
-                          <div className={styles.processing}>
-                            <CircleNotch size={19} className={styles.spin} />
-                            <span>
-                              {captureStatus === "UPLOADING"
-                                ? "Đang tải bản ghi âm lên hệ thống…"
-                                : "Đang lưu và chuyển sang lượt tiếp theo…"}
-                            </span>
+                          <div className={styles.conversationBridge} aria-hidden="true">
+                            <i />
+                            <i />
+                            <i />
                           </div>
                         ) : captureStatus === "RECORDED" && recording ? (
                           <div className={styles.recoveryActionsRow}>
@@ -1289,9 +1362,12 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
 
                 <div className={styles.part2ExaminerStage}>
                   <div className={styles.callHalo} data-phase={presentationPhase}>
-                    <Spellie3DExaminer
+                    <SpeakingExaminerAvatar
+                      modelId={selectedModelId}
                       pose="examiner"
                       state={examinerState}
+                      examState={session.state}
+                      presentationPhase={presentationPhase}
                       mouthLevelRef={mouthLevelRef}
                       showQuill
                       className={styles.part2ExaminerModel}
@@ -1299,7 +1375,7 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
                   </div>
                   <div className={styles.examinerNameTag}>
                     <strong>Spellie</strong>
-                    <span>{session.state === "PART_2_PREPARATION" ? "Đợi chuẩn bị" : "Giám khảo"}</span>
+                    {session.state === "PART_2_PREPARATION" ? <span>Đợi chuẩn bị</span> : null}
                   </div>
                 </div>
 
@@ -1360,16 +1436,19 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
                           ? "Loa đang tắt"
                           : promptPlaying
                             ? "Đang phát câu hỏi"
-                            : "Đang kết nối"}
+                            : "Đã kết nối"}
                     </span>
                   </div>
                 </div>
 
                 <div className={styles.viewportCenter}>
                   <div className={styles.callHalo} data-phase={presentationPhase}>
-                    <Spellie3DExaminer
+                    <SpeakingExaminerAvatar
+                      modelId={selectedModelId}
                       pose="examiner"
                       state={examinerState}
+                      examState={session.state}
+                      presentationPhase={presentationPhase}
                       mouthLevelRef={mouthLevelRef}
                       showQuill
                       className={styles.callExaminerModel}
@@ -1377,7 +1456,6 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
                   </div>
                   <div className={styles.examinerNameTag}>
                     <strong>Spellie</strong>
-                    <span>AI Speaking Examiner</span>
                   </div>
                 </div>
 
@@ -1431,9 +1509,10 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
                     </span>
                   </div>
                 ) : captureStatus === "UPLOADING" || captureStatus === "PROCESSING" ? (
-                  <div className={styles.processing}>
-                    <CircleNotch size={19} className={styles.spin} />
-                    <span>{captureStatus === "UPLOADING" ? "Đang tải bản ghi âm lên hệ thống…" : "Đang lưu và phân tích lượt trả lời…"}</span>
+                  <div className={styles.conversationBridge} aria-hidden="true">
+                    <i />
+                    <i />
+                    <i />
                   </div>
                 ) : captureStatus === "RECORDED" && recording ? (
                   <div className={styles.recoveryActionsRow}>

@@ -7,6 +7,8 @@ import { useLandingSection } from "./LandingContentProvider";
 
 export default function ConsultationForm() {
   const content = useLandingSection("consultation");
+  const guarantees = content?.items.filter(item => item.enabled && item.badge === "guarantee") ?? [];
+  const cmsItem = (id: string) => content?.items.find(item => item.id === id && item.enabled);
   const [formData, setFormData] = useState({
     fullName: "",
     phone: "",
@@ -55,20 +57,20 @@ export default function ConsultationForm() {
             {/* Left Info Column */}
             <div className="lg:col-span-5 space-y-6">
               <ScrollReveal>
-                <div className="inline-flex items-center gap-2 px-4 py-1 bg-[#FEF9C3] text-[#894C5B] rounded-full text-xs font-bold uppercase tracking-wider border border-[#F3E8C4]">
+                <div data-cms-path="consultation.eyebrow" data-cms-label="Nhãn section" className="inline-flex items-center gap-2 px-4 py-1 bg-[#FEF9C3] text-[#894C5B] rounded-full text-xs font-bold uppercase tracking-wider border border-[#F3E8C4]">
                   <Sparkle size={16} weight="fill" className="text-[#F5C842]" />
                   <span>{content?.eyebrow ?? "Tư Vấn Miễn Phí"}</span>
                 </div>
               </ScrollReveal>
 
               <ScrollReveal delay={1}>
-                <h2 className="font-display text-3xl sm:text-4xl font-extrabold text-[#1E1B18] leading-tight">
+                <h2 data-cms-path="consultation.title" data-cms-label="Tiêu đề section" className="font-display text-3xl sm:text-4xl font-extrabold text-[#1E1B18] leading-tight">
                   {content?.title ?? "Nhận tư vấn lộ trình & Test đầu vào 0đ"}
                 </h2>
               </ScrollReveal>
 
               <ScrollReveal delay={2}>
-                <p className="text-sm sm:text-base text-[#5C5752] leading-relaxed">
+                <p data-cms-path="consultation.description" data-cms-label="Mô tả section" className="text-sm sm:text-base text-[#5C5752] leading-relaxed">
                   {content?.description ?? "Đội ngũ cố vấn chuyên môn tại The IELTS Spells sẽ liên hệ đánh giá hổng kiến thức và đề xuất lộ trình tinh gọn nhất cho mục tiêu của bạn."}
                 </p>
               </ScrollReveal>
@@ -76,18 +78,10 @@ export default function ConsultationForm() {
               {/* Guarantees List */}
               <ScrollReveal delay={2}>
                 <div className="space-y-3 pt-2">
-                  <div className="flex items-center gap-3 text-xs sm:text-sm font-semibold text-[#1E1B18]">
+                  {guarantees.map(item => <div key={item.id} data-cms-path={`consultation.items.${item.id}`} data-cms-label="Quyền lợi tư vấn" className="flex items-center gap-3 text-xs sm:text-sm font-semibold text-[#1E1B18]">
                     <CheckCircle size={20} weight="fill" className="text-[#F5C842] shrink-0" />
-                    <span>Bài kiểm tra xếp lớp 4 kỹ năng chuẩn IDP/BC</span>
-                  </div>
-                  <div className="flex items-center gap-3 text-xs sm:text-sm font-semibold text-[#1E1B18]">
-                    <CheckCircle size={20} weight="fill" className="text-[#F5C842] shrink-0" />
-                    <span>Phân tích chi tiết điểm mạnh &amp; hổng kiến thức</span>
-                  </div>
-                  <div className="flex items-center gap-3 text-xs sm:text-sm font-semibold text-[#1E1B18]">
-                    <CheckCircle size={20} weight="fill" className="text-[#F5C842] shrink-0" />
-                    <span>Tặng kèm bộ tài liệu từ vựng IELTS Spells độc quyền</span>
-                  </div>
+                    <span>{item.title}</span>
+                  </div>)}
                 </div>
               </ScrollReveal>
 
@@ -98,8 +92,8 @@ export default function ConsultationForm() {
                     <PhoneCall size={24} weight="bold" />
                   </div>
                   <div>
-                    <p className="text-xs text-[#5C5752]">Hotline Hỗ Trợ Direct:</p>
-                    <p className="font-display text-xs sm:text-sm font-bold text-[#894C5B]">0374.253.258 (Ms. Jane) - 0382.715.051 (Ms. Linh Thuỷ)</p>
+                    <p data-cms-path="consultation.items.contact-hotline" data-cms-label="Thông tin hotline" className="text-xs text-[#5C5752]">{cmsItem("contact-hotline")?.title || "Hotline Hỗ Trợ Direct:"}</p>
+                    <p className="font-display text-xs sm:text-sm font-bold text-[#894C5B]">{cmsItem("contact-hotline")?.value || "0374.253.258 (Ms. Jane) - 0382.715.051 (Ms. Linh Thuỷ)"}</p>
                   </div>
                 </div>
               </ScrollReveal>
@@ -143,9 +137,9 @@ export default function ConsultationForm() {
                   <form onSubmit={handleSubmit} className="p-6 sm:p-8 bg-[#FEFDF5] rounded-3xl border border-[#F3E8C4] space-y-4">
                     <div className="border-b border-[#F3E8C4] pb-3 mb-2">
                       <h3 className="font-display text-xl font-bold text-[#1E1B18]">
-                        Điền Thông Tin Tiếp Nhận Tư Vấn
+                        {cmsItem("form-heading")?.title || "Điền Thông Tin Tiếp Nhận Tư Vấn"}
                       </h3>
-                      <p className="text-xs text-[#5C5752]">Cam kết bảo mật thông tin cá nhân 100%</p>
+                      <p data-cms-path="consultation.items.form-heading" data-cms-label="Nội dung form" className="text-xs text-[#5C5752]">{cmsItem("form-heading")?.description || "Cam kết bảo mật thông tin cá nhân 100%"}</p>
                     </div>
 
                     {errorMessage && (
@@ -156,11 +150,11 @@ export default function ConsultationForm() {
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div className="space-y-1">
-                        <label className="text-xs font-bold text-[#1E1B18]">Họ và tên *</label>
+                        <label className="text-xs font-bold text-[#1E1B18]">{cmsItem("field-fullName")?.title || "Họ và tên *"}</label>
                         <input
                           type="text"
                           required
-                          placeholder="Ví dụ: Nguyễn Văn An"
+                          placeholder={cmsItem("field-fullName")?.subtitle || "Ví dụ: Nguyễn Văn An"}
                           value={formData.fullName}
                           onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
                           className="w-full px-4 py-3 rounded-xl border border-[#F3E8C4] bg-white text-sm text-[#1E1B18] focus:outline-none focus:border-[#F5C842] focus:ring-2 focus:ring-[#F5C842]/20 transition-all"
@@ -168,11 +162,11 @@ export default function ConsultationForm() {
                       </div>
 
                       <div className="space-y-1">
-                        <label className="text-xs font-bold text-[#1E1B18]">Số điện thoại (Zalo) *</label>
+                        <label className="text-xs font-bold text-[#1E1B18]">{cmsItem("field-phone")?.title || "Số điện thoại (Zalo) *"}</label>
                         <input
                           type="tel"
                           required
-                          placeholder="Ví dụ: 0988123456"
+                          placeholder={cmsItem("field-phone")?.subtitle || "Ví dụ: 0988123456"}
                           value={formData.phone}
                           onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
                           className="w-full px-4 py-3 rounded-xl border border-[#F3E8C4] bg-white text-sm text-[#1E1B18] focus:outline-none focus:border-[#F5C842] focus:ring-2 focus:ring-[#F5C842]/20 transition-all"
@@ -181,10 +175,10 @@ export default function ConsultationForm() {
                     </div>
 
                     <div className="space-y-1">
-                      <label className="text-xs font-bold text-[#1E1B18]">Địa chỉ Email</label>
+                      <label className="text-xs font-bold text-[#1E1B18]">{cmsItem("field-email")?.title || "Địa chỉ Email"}</label>
                       <input
                         type="email"
-                        placeholder="email@example.com"
+                        placeholder={cmsItem("field-email")?.subtitle || "email@example.com"}
                         value={formData.email}
                         onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                         className="w-full px-4 py-3 rounded-xl border border-[#F3E8C4] bg-white text-sm text-[#1E1B18] focus:outline-none focus:border-[#F5C842] focus:ring-2 focus:ring-[#F5C842]/20 transition-all"
@@ -193,7 +187,7 @@ export default function ConsultationForm() {
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div className="space-y-1">
-                        <label className="text-xs font-bold text-[#1E1B18]">Trình độ hiện tại</label>
+                        <label className="text-xs font-bold text-[#1E1B18]">{cmsItem("field-currentBand")?.title || "Trình độ hiện tại"}</label>
                         <select
                           value={formData.currentBand}
                           onChange={(e) => setFormData({ ...formData, currentBand: e.target.value })}
@@ -207,7 +201,7 @@ export default function ConsultationForm() {
                       </div>
 
                       <div className="space-y-1">
-                        <label className="text-xs font-bold text-[#1E1B18]">Mục tiêu Band điểm</label>
+                        <label className="text-xs font-bold text-[#1E1B18]">{cmsItem("field-targetBand")?.title || "Mục tiêu Band điểm"}</label>
                         <select
                           value={formData.targetBand}
                           onChange={(e) => setFormData({ ...formData, targetBand: e.target.value })}
@@ -222,7 +216,7 @@ export default function ConsultationForm() {
                     </div>
 
                     <div className="space-y-1">
-                      <label className="text-xs font-bold text-[#1E1B18]">Khóa học quan tâm</label>
+                      <label className="text-xs font-bold text-[#1E1B18]">{cmsItem("field-course")?.title || "Khóa học quan tâm"}</label>
                       <select
                         value={formData.course}
                         onChange={(e) => setFormData({ ...formData, course: e.target.value })}
@@ -236,10 +230,10 @@ export default function ConsultationForm() {
                     </div>
 
                     <div className="space-y-1">
-                      <label className="text-xs font-bold text-[#1E1B18]">Ghi chú thêm (Không bắt buộc)</label>
+                      <label className="text-xs font-bold text-[#1E1B18]">{cmsItem("field-notes")?.title || "Ghi chú thêm (Không bắt buộc)"}</label>
                       <textarea
                         rows={2}
-                        placeholder="Thời gian rảnh, mong muốn riêng..."
+                        placeholder={cmsItem("field-notes")?.subtitle || "Thời gian rảnh, mong muốn riêng..."}
                         value={formData.notes}
                         onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
                         className="w-full px-4 py-2.5 rounded-xl border border-[#F3E8C4] bg-white text-sm text-[#1E1B18] focus:outline-none focus:border-[#F5C842] focus:ring-2 focus:ring-[#F5C842]/20 transition-all"
@@ -259,7 +253,7 @@ export default function ConsultationForm() {
                       ) : (
                         <>
                           <PaperPlaneRight size={20} weight="bold" />
-                          <span>{content?.primaryCta ?? "Đăng Ký Tư Vấn & Test Đầu Vào"}</span>
+                          <span data-cms-path="consultation.primaryCta" data-cms-label="Nút gửi">{content?.primaryCta.label || "Đăng Ký Tư Vấn & Test Đầu Vào"}</span>
                         </>
                       )}
                     </button>

@@ -81,7 +81,7 @@ export function callPresentationLabel(
     case "PREPARING":
       return "Đang chuẩn bị Part 2";
     case "PROCESSING":
-      return options.captureStatus === "UPLOADING" ? "Đang tải bản ghi âm" : "Đang lưu câu trả lời";
+      return "Spellie đang suy nghĩ";
     case "CONCLUDING":
       return "Spellie đang kết thúc";
     case "RECOVERABLE_ERROR":

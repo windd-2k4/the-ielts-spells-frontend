@@ -15,6 +15,7 @@ import { useStudentSession } from "@/features/student-auth/StudentSessionProvide
 import { StudentLearningSetupGate } from "./StudentLearningSetupGate";
 import {
   getStudentPortalOverview,
+  getStudentPortalPreferences,
   updateStudentExamPlan,
   updateStudentTargetBand,
   type StudentSkillTargets,
@@ -46,7 +47,11 @@ export function StudentPortalProvider({ children }: { children: ReactNode }) {
     setLoading(true);
     setError(null);
     try {
-      setData(await getStudentPortalOverview());
+      const [overview] = await Promise.all([
+        getStudentPortalOverview(),
+        getStudentPortalPreferences().catch(() => undefined),
+      ]);
+      setData(overview);
     } catch (loadError) {
       setError(studentPortalErrorMessage(loadError));
     } finally {

@@ -48,7 +48,7 @@ export function PlacementTestBanner() {
       <div className={styles.leftGroup}>
         <div className={styles.mascotCircle} aria-hidden="true">
           <Image
-            src="/images/spellie/spellie_07_avatar.webp"
+            src="/images/spellie-v2/spellie_owl_greeting.webp"
             alt=""
             width={44}
             height={44}

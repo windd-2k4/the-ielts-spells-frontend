@@ -3,6 +3,7 @@
 import { useState } from "react";
 import ScrollReveal from "./ScrollReveal";
 import { useLandingSection } from "./LandingContentProvider";
+import { resolveLandingMedia } from "@/lib/landingContent";
 import {
   MagnifyingGlassPlus,
   X,
@@ -15,7 +16,7 @@ import {
 } from "@phosphor-icons/react";
 
 interface HonorStudent {
-  id: number;
+  id: number | string;
   name: string;
   band: string;
   subscores: string;
@@ -135,6 +136,8 @@ interface LightboxItem {
 
 export default function FeedbackSection() {
   const content = useLandingSection("feedback");
+  const enabledHonorItems = content?.items?.filter(item => item.enabled) ?? [];
+  const honorItems: HonorStudent[] = enabledHonorItems.length ? enabledHonorItems.map(item => ({ id: item.id, name: item.title, band: item.score || item.badge, subscores: item.subScore || item.description, image: resolveLandingMedia(item.mediaPath) })) : BANG_VANG_ITEMS;
   const [selectedItem, setSelectedItem] = useState<LightboxItem | null>(null);
   const [showAllFeedbacks, setShowAllFeedbacks] = useState(false);
 
@@ -144,16 +147,16 @@ export default function FeedbackSection() {
         {/* Main Header */}
         <ScrollReveal>
           <div className="text-center max-w-3xl mx-auto space-y-4 mb-16">
-            <div className="inline-flex items-center gap-2 px-4 py-1 bg-[#FEF9C3] text-[#894C5B] rounded-full text-xs font-bold uppercase tracking-wider border border-[#F3E8C4]">
+            <div data-cms-path="feedback.eyebrow" data-cms-label="Nhãn section" className="inline-flex items-center gap-2 px-4 py-1 bg-[#FEF9C3] text-[#894C5B] rounded-full text-xs font-bold uppercase tracking-wider border border-[#F3E8C4]">
               <Trophy size={16} weight="fill" className="text-[#F5C842]" />
               <span>{content?.eyebrow ?? "Bảng Vàng Vinh Danh"}</span>
             </div>
 
-            <h2 className="font-display text-3xl sm:text-4xl lg:text-5xl font-extrabold text-[#1E1B18] tracking-tight">
+            <h2 data-cms-path="feedback.title" data-cms-label="Tiêu đề section" className="font-display text-3xl sm:text-4xl lg:text-5xl font-extrabold text-[#1E1B18] tracking-tight">
               {content?.title ?? "Tiến bộ được thể hiện bằng kết quả"}
             </h2>
 
-            <p className="text-base sm:text-lg text-[#5C5752] font-medium">
+            <p data-cms-path="feedback.description" data-cms-label="Mô tả section" className="text-base sm:text-lg text-[#5C5752] font-medium">
               {content?.description ?? 'Câu chuyện thật từ các học viên đã "luyện phép" thành công.'}
             </p>
           </div>
@@ -161,9 +164,11 @@ export default function FeedbackSection() {
 
         {/* Bảng Vàng Grid Showcase */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 sm:gap-8">
-          {BANG_VANG_ITEMS.map((item, idx) => (
+          {honorItems.map((item, idx) => (
             <ScrollReveal key={item.id} delay={((idx % 4) + 1) as 1 | 2 | 3}>
               <div
+                data-cms-path={`feedback.items.${item.id}`}
+                data-cms-label="Thành tích học viên"
                 onClick={() =>
                   setSelectedItem({
                     image: item.image,
@@ -176,6 +181,8 @@ export default function FeedbackSection() {
                 {/* Poster Container */}
                 <div className="relative aspect-[3/4] overflow-hidden bg-gray-100 p-2">
                   <img
+                    data-cms-path={`feedback.items.${item.id}.mediaPath`}
+                    data-cms-label="Ảnh thành tích"
                     src={item.image}
                     alt={`Bảng vàng vinh danh ${item.name}`}
                     className="w-full h-full object-cover rounded-2xl group-hover:scale-105 transition-transform duration-500"

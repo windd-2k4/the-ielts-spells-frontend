@@ -6,8 +6,8 @@
     { "id": "overview", "label": "Tổng quan", "pose": "welcome" },
     { "id": "placement", "label": "Test đầu vào", "pose": "examiner" },
     { "id": "assignments", "label": "Bài tập", "pose": "feedback" },
-    { "id": "practice", "label": "Luyện đề", "pose": "teacher" },
-    { "id": "vocabulary", "label": "Sổ từ", "pose": "brand" },
+    { "id": "practice", "label": "Luyện đề", "pose": "writing" },
+    { "id": "vocabulary", "label": "Sổ từ", "pose": "reading" },
     { "id": "courses", "label": "Khóa học", "pose": "teacher" },
     { "id": "progress", "label": "Tiến độ", "pose": "celebration" }
   ],

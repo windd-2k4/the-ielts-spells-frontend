@@ -46,11 +46,10 @@ export function EnrollmentsPage() {
     setLoading(true);
     setError("");
     try {
-      const suffix = classId === "all" ? "" : `&courseId=${classId}`;
       const [enrollmentPage, classPage, studentPage] = await Promise.all([
-        apiFetch<Page<Enrollment>>(`/admin/enrollments?size=100${suffix}`),
+        apiFetch<Page<Enrollment>>("/admin/enrollments?size=200"),
         apiFetch<Page<Course>>("/admin/courses?size=100"),
-        apiFetch<Page<StudentSummary>>("/admin/students?size=100"),
+        apiFetch<Page<StudentSummary>>("/admin/students?size=200"),
       ]);
       setItems(enrollmentPage.content);
       setClasses(classPage.content);
@@ -60,7 +59,7 @@ export function EnrollmentsPage() {
     } finally {
       setLoading(false);
     }
-  }, [classId]);
+  }, []);
 
   useEffect(() => {
     void load();
@@ -107,14 +106,16 @@ export function EnrollmentsPage() {
   const visibleEnrollments = useMemo(
     () =>
       items.filter(item => {
+        if (classId !== "all" && item.courseId !== classId) return false;
         const student = students.find(value => value.id === item.studentId);
         return `${student?.studentCode ?? ""} ${student?.fullName ?? ""} ${student?.email ?? ""} ${student?.phone ?? ""} ${item.notes ?? ""}`
           .toLowerCase().includes(deferredQuery.toLowerCase());
       }),
-    [items, students, deferredQuery]
+    [items, students, deferredQuery, classId]
   );
 
-  function createPlacement() {
+  function createPlacement(presetCourseId?: string) {
+    if (presetCourseId) setClassId(presetCourseId);
     setEditing(null);
     setStudentId("");
     setStudentQuery("");
@@ -137,13 +138,18 @@ export function EnrollmentsPage() {
 
   // Handle incoming lead conversion
   const handleConvertLead = (lead: ConsultingLead) => {
-    // Open placement drawer, pre-fill student details
+    // Open placement drawer, pre-fill student details and interested course if available
     setEditing(null);
     setLeadForEnrollment(lead);
-    setStudentId("");
+    if (lead.interestedCourseId && classes.some(item => item.id === lead.interestedCourseId)) {
+      setClassId(lead.interestedCourseId);
+    }
+    setStudentId(lead.convertedStudentId ?? "");
     setStudentQuery(lead.fullName);
     setSelectedStudent(null);
-    setNotes(lead.notes ? `Yêu cầu tư vấn từ website: ${lead.notes}` : "Yêu cầu tư vấn từ website.");
+    const sourceLabel = lead.source ? `qua ${lead.source}` : "từ form tư vấn";
+    const bandNote = lead.targetBand ? ` Target Band ${lead.targetBand}.` : "";
+    setNotes(lead.notes ? `Yêu cầu tư vấn (${sourceLabel}): ${lead.notes}${bandNote}` : `Khách tư vấn ${sourceLabel}.${bandNote}`);
     setStatus("PENDING");
     setOpen(true);
   };
@@ -252,19 +258,24 @@ export function EnrollmentsPage() {
           <Student size={16} /> Ghi danh &amp; xếp lớp
         </button>
       </nav>
-          {activeTab === "enrollments" && <PrimaryAction onClick={createPlacement}>Xếp học viên vào lớp</PrimaryAction>}
+          {activeTab === "enrollments" && <PrimaryAction onClick={() => createPlacement()}>Xếp học viên vào lớp</PrimaryAction>}
         </div>
       </div>
 
       {activeTab === "students" && <StudentsPage embedded />}
 
       {activeTab === "leads" && (
-        <AdmissionsLeads onConvert={handleConvertLead} />
+        <AdmissionsLeads
+          courses={classes}
+          onConvert={handleConvertLead}
+          onOpenStudent={studentIdValue => navigate(`/students/${studentIdValue}`)}
+        />
       )}
 
       {activeTab === "enrollments" && (
         <ClassEnrollments
           items={visibleEnrollments}
+          allEnrollments={items}
           classes={classes}
           students={students}
           query={query}
@@ -273,6 +284,8 @@ export function EnrollmentsPage() {
           setClassId={setClassId}
           onEdit={editPlacement}
           onSelectStudent={sId => navigate(`/students/${sId}`)}
+          onQuickAddToClass={courseId => createPlacement(courseId)}
+          onRefresh={load}
         />
       )}
 

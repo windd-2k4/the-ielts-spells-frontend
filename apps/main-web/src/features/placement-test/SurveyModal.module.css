@@ -15,10 +15,40 @@
   border-radius: 20px;
   width: 100%;
   max-width: 520px;
+  max-height: calc(100dvh - 24px);
   box-shadow: 0 24px 48px rgba(30, 24, 26, 0.2);
-  overflow: hidden;
+  overflow-y: auto;
   animation: modalPop 0.25s cubic-bezier(0.16, 1, 0.3, 1);
   border: 1px solid #EAE3E6;
+}
+
+@media (max-width: 480px) {
+  .backdrop {
+    padding: 12px;
+  }
+
+  .header {
+    padding: 16px;
+  }
+
+  .body {
+    padding: 16px;
+    gap: 16px;
+  }
+
+  .bandGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .footer {
+    padding: 14px 16px 18px;
+  }
+
+  .cancelBtn,
+  .submitBtn {
+    flex: 1;
+    justify-content: center;
+  }
 }
 
 @keyframes modalPop {

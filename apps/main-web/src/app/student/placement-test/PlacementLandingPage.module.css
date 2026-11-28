@@ -384,7 +384,137 @@
 
 @media (max-width: 900px) {
   .mainGrid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+
+  .previewWrapper,
+  .introCol {
+    min-width: 0;
+    width: 100%;
+  }
+}
+
+@media (max-width: 640px) {
+  .container {
+    width: 100%;
+    max-width: 100%;
+    padding: 12px 4px 48px;
+    overflow-x: clip;
+  }
+
+  .subnav {
+    margin-bottom: 20px;
+  }
+
+  .subnavItem {
+    font-size: 13.5px;
+    padding-bottom: 10px;
+  }
+
+  .previewCard {
+    padding: 18px 14px;
+    border-radius: 18px;
+  }
+
+  .stampPosition {
+    top: 14px;
+    right: 14px;
+  }
+
+  .cardHeader {
+    padding-right: 76px;
+    margin-bottom: 16px;
+  }
+
+  .reportHeading {
+    font-size: 18px;
+    line-height: 1.25;
+  }
+
+  .authorBadgeRow {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .cardDesc {
+    max-width: 100%;
+    font-size: 12px;
+  }
+
+  .scoreRow {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 14px;
+    margin-bottom: 14px;
+    border-radius: 14px;
+  }
+
+  .scoreBox {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .scoreBig,
+  .scoreTargetBig {
+    font-size: 28px;
+  }
+
+  .miniGrid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+    width: 100%;
+  }
+
+  .miniItem {
+    padding: 5px 4px;
+    font-size: 10px;
+    min-width: 0;
+  }
+
+  .arrowIcon {
+    align-self: center;
+    transform: rotate(90deg);
+    font-size: 18px;
+  }
+
+  .previewSnippet {
+    padding: 12px;
+    border-radius: 12px;
+  }
+
+  .introCol {
+    gap: 18px;
+  }
+
+  .pillBadge {
+    font-size: 12px;
+    padding: 5px 12px;
+    max-width: 100%;
+    white-space: normal;
+  }
+
+  .stepCard {
+    padding: 14px;
+    gap: 12px;
+  }
+
+  .ctaBtn {
+    width: 100%;
+    justify-content: center;
+    padding: 13px 20px;
+  }
+}
+
+@media (max-width: 380px) {
+  .miniGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cardHeader {
+    padding-right: 70px;
   }
 }
 

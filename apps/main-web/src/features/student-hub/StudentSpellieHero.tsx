@@ -8,12 +8,15 @@ import { useSpelliePreview, type SpelliePose } from "./SpelliePreviewProvider";
 import styles from "./StudentLearningOverview.module.css";
 
 const poseSources: Record<SpelliePose, string> = {
-  brand: "/images/spellie/spellie_01_brand_alpha.png",
-  welcome: "/images/spellie/spellie_02_welcome_alpha.png",
-  teacher: "/images/spellie/spellie_03_teacher_alpha.png",
-  examiner: "/images/spellie/spellie_04_examiner_alpha.png",
-  feedback: "/images/spellie/spellie_05_feedback_alpha.png",
-  celebration: "/images/spellie/spellie_06_celebration_alpha.png",
+  brand: "/images/spellie-v2/spellie_owl_idle.webp",
+  welcome: "/images/spellie-v2/spellie_owl_greeting.webp",
+  teacher: "/images/spellie-v2/spellie_owl_teacher.webp",
+  examiner: "/images/spellie-v2/spellie_owl_thinking.webp",
+  feedback: "/images/spellie-v2/spellie_owl_encouraging_v3.webp",
+  celebration: "/images/spellie-v2/spellie_owl_celebration.webp",
+  reading: "/images/spellie-v2/spellie_owl_reading.webp",
+  writing: "/images/spellie-v2/spellie_owl_writing.webp",
+  listening: "/images/spellie-v2/spellie_owl_ielts_listening.webp",
 };
 
 const loadedPoses = Object.keys(poseSources) as SpelliePose[];

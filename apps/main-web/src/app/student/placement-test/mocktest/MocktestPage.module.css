@@ -364,7 +364,54 @@
 
 @media (max-width: 900px) {
   .grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+}
+
+@media (max-width: 640px) {
+  .container {
+    padding: 12px 4px 40px;
+    overflow-x: clip;
+  }
+
+  .stepperRow {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .stepConnector {
+    max-width: 44px;
+  }
+
+  .timerCard {
+    padding: 22px 16px;
+    border-radius: 16px;
+  }
+
+  .clockDisplay {
+    font-size: 42px;
+  }
+
+  .clockUnits {
+    gap: 38px;
+  }
+
+  .testsCard {
+    padding: 16px 14px;
+    border-radius: 16px;
+  }
+
+  .testRow {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .rowRight {
+    width: 100%;
+    justify-content: space-between;
   }
 }
 

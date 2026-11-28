@@ -28,7 +28,7 @@ import { useStudentPortal } from "@/features/student-hub/StudentPortalProvider";
 import { useStudentNotifications } from "@/features/student-hub/StudentNotificationProvider";
 import { NotificationDropdown } from "@/features/student-hub/NotificationDropdown";
 import { useTheme } from "@/features/theme/ThemeContext";
-import { apiAssetUrl } from "@/lib/api";
+import { ApiMediaImage } from "@/components/ApiMediaImage";
 import { getStudentCoursesHref } from "./studentCourseNav";
 import { useSpelliePreview, type SpellieNavId } from "./SpelliePreviewProvider";
 import styles from "./StudentTopbar.module.css";
@@ -277,10 +277,11 @@ export function StudentTopbar({ onToggleMobileMenu }: StudentTopbarProps) {
               >
                 <span className={styles.avatar}>
                   {data?.profile.avatarPath ? (
-                    <img
-                      src={apiAssetUrl(data.profile.avatarPath)}
+                    <ApiMediaImage
+                      src={data.profile.avatarPath}
                       alt={`Ảnh đại diện của ${studentName}`}
                       className={styles.avatarImage}
+                      fallback={avatarInitials}
                     />
                   ) : avatarInitials}
                 </span>

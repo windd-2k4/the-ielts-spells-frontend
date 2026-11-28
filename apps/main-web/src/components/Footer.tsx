@@ -2,8 +2,12 @@
 
 import { BrandMark } from "@ielts/ui";
 import { Phone, EnvelopeSimple, Clock, FacebookLogo, InstagramLogo, TiktokLogo, MonitorPlay } from "@phosphor-icons/react";
+import { useLandingSection } from "./LandingContentProvider";
+import { resolveLandingMedia } from "@/lib/landingContent";
 
 export default function Footer() {
+  const content = useLandingSection("footer");
+  const footerItem = (id: string) => content?.items.find(item => item.id === id && item.enabled);
   const scrollToSection = (id: string) => {
     const element = document.getElementById(id);
     if (element) {
@@ -21,21 +25,25 @@ export default function Footer() {
           <div className="lg:col-span-4 space-y-5">
             <div className="flex items-center gap-2.5 text-xl font-bold">
               <img
-                src="/logo.jpg"
-                alt="The IELTS Spells Logo"
+                src={resolveLandingMedia(content?.mediaPath || "/logo.jpg")}
+                alt={content?.mediaAlt || "The IELTS Spells Logo"}
+                data-cms-path="footer.mediaPath"
+                data-cms-label="Logo"
                 className="w-9 h-9 rounded-full object-cover shadow-sm shrink-0 border border-white/20"
               />
-              <BrandMark />
+              {content ? <span data-cms-path="footer.title" data-cms-label="Tên thương hiệu" className="font-display font-bold">{content.title}</span> : <BrandMark />}
             </div>
 
-            <p className="text-sm text-white/70 leading-relaxed max-w-sm">
-              Hệ thống đào tạo IELTS Online chất lượng cao với phương pháp học thuật tinh gọn Spells Academic. Học 100% Online qua Zoom linh hoạt và đồng hành 1:1.
+            <p data-cms-path="footer.description" data-cms-label="Mô tả thương hiệu" className="text-sm text-white/70 leading-relaxed max-w-sm">
+              {content?.description || "Hệ thống đào tạo IELTS Online chất lượng cao với phương pháp học thuật tinh gọn Spells Academic. Học 100% Online qua Zoom linh hoạt và đồng hành 1:1."}
             </p>
 
             {/* Social Channels - Icons Only */}
             <div className="flex items-center gap-3 pt-2">
               <a
-                href="https://facebook.com/the.ielts.spells1"
+                href={footerItem("facebook")?.href || "https://facebook.com/the.ielts.spells1"}
+                data-cms-path="footer.items.facebook"
+                data-cms-label="Liên kết Facebook"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-11 h-11 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center text-[#F5C842] hover:bg-[#F5C842] hover:text-[#1E1B18] transition-all hover:scale-105 shadow-sm"
@@ -134,12 +142,12 @@ export default function Footer() {
 
               <div className="flex items-center gap-3">
                 <EnvelopeSimple size={20} className="text-[#F5C842] shrink-0" />
-                <span>Email: theieltssspells101@gmail.com</span>
+                <span data-cms-path="footer.items.email" data-cms-label="Email">Email: {footerItem("email")?.value || "theieltssspells101@gmail.com"}</span>
               </div>
 
               <div className="flex items-center gap-3">
                 <Clock size={20} className="text-[#F5C842] shrink-0" />
-                <span>Giờ hỗ trợ: 08:00 - 22:00 (Thứ 2 - Chủ Nhật)</span>
+                <span data-cms-path="footer.items.hours" data-cms-label="Giờ hỗ trợ">Giờ hỗ trợ: {footerItem("hours")?.value || "08:00 - 22:00 (Thứ 2 - Chủ Nhật)"}</span>
               </div>
             </div>
           </div>

@@ -3,6 +3,7 @@
 import ScrollReveal from "./ScrollReveal";
 import { CheckCircle, Target, Brain, ChartLineUp } from "@phosphor-icons/react";
 import { useLandingSection } from "./LandingContentProvider";
+import { resolveLandingMedia } from "@/lib/landingContent";
 
 const PILLARS = [
   {
@@ -24,6 +25,11 @@ const PILLARS = [
 
 export default function AboutSection() {
   const content = useLandingSection("about");
+  const pillars = content?.items?.length ? content.items.filter((item) => item.enabled !== false).map((item, index) => ({
+    icon: PILLARS[index]?.icon ?? Target,
+    title: item.title ?? `Giá trị ${index + 1}`,
+    desc: item.description ?? "",
+  })) : PILLARS;
   return (
     <section id="about" className="section-padding bg-white relative overflow-hidden border-b border-[#F3E8C4]">
       <div className="lp-container">
@@ -33,9 +39,9 @@ export default function AboutSection() {
             <ScrollReveal>
               <div className="relative">
                 <div className="relative rounded-3xl overflow-hidden shadow-2xl border-4 border-[#FFFDF0] aspect-[4/3]">
-                  <img
-                    src={content?.mediaPath ?? "/gioithieu.png"}
-                    alt="Không gian lớp học The IELTS Spells"
+                  <img data-cms-path="about.mediaPath" data-cms-label="Ảnh giới thiệu"
+                    src={resolveLandingMedia(content?.mediaPath || "/gioithieu.png")}
+                    alt={content?.mediaAlt || "Không gian lớp học The IELTS Spells"}
                     className="w-full h-full object-cover"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-[#1E1B18]/40 via-transparent to-transparent" />
@@ -59,10 +65,10 @@ export default function AboutSection() {
           <div className="lg:col-span-6 order-1 lg:order-2 space-y-8">
             <ScrollReveal>
               <div className="space-y-4">
-                <div className="inline-block px-3 py-1 bg-[#FEF9C3] text-[#894C5B] rounded-full text-xs font-bold uppercase tracking-wider border border-[#F3E8C4]">
+                <div data-cms-path="about.eyebrow" data-cms-label="Nhãn section" className="inline-block px-3 py-1 bg-[#FEF9C3] text-[#894C5B] rounded-full text-xs font-bold uppercase tracking-wider border border-[#F3E8C4]">
                   {content?.eyebrow ?? "Về The IELTS Spells"}
                 </div>
-                <h2 className="font-display text-3xl sm:text-4xl font-extrabold text-[#1E1B18] leading-tight">
+                <h2 data-cms-path="about.title" data-cms-label="Tiêu đề section" className="font-display text-3xl sm:text-4xl font-extrabold text-[#1E1B18] leading-tight">
                   {content?.title ?? "Không chỉ học IELTS — bạn học cách tiến bộ"}
                 </h2>
                 <p className="text-base sm:text-lg text-[#5C5752] leading-relaxed">
@@ -73,17 +79,18 @@ export default function AboutSection() {
 
             {/* Core Pillars List */}
             <div className="space-y-6">
-              {PILLARS.map((pillar, idx) => {
+              {pillars.map((pillar, idx) => {
                 const IconComp = pillar.icon;
+                const itemId = content?.items[idx]?.id || String(idx);
                 return (
                   <ScrollReveal key={idx} delay={(idx + 1) as 1 | 2 | 3}>
-                    <div className="flex items-start gap-4 p-4 rounded-2xl bg-[#FEFDF5] border border-[#F3E8C4] hover:bg-[#FEF9C3]/50 transition-colors">
+                    <div data-cms-path={`about.items.${itemId}`} data-cms-label="Phương pháp học" className="flex items-start gap-4 p-4 rounded-2xl bg-[#FEFDF5] border border-[#F3E8C4] hover:bg-[#FEF9C3]/50 transition-colors">
                       <div className="w-12 h-12 rounded-xl bg-[#F5C842] text-[#1E1B18] flex items-center justify-center shrink-0 shadow-sm mt-0.5">
                         <IconComp size={24} weight="bold" />
                       </div>
                       <div className="space-y-1">
-                        <h3 className="font-display text-base font-bold text-[#1E1B18]">{pillar.title}</h3>
-                        <p className="text-sm text-[#5C5752] leading-relaxed">{pillar.desc}</p>
+                        <h3 data-cms-path={`about.items.${itemId}.title`} data-cms-label="Tên phương pháp" className="font-display text-base font-bold text-[#1E1B18]">{pillar.title}</h3>
+                        <p data-cms-path={`about.items.${itemId}.description`} data-cms-label="Mô tả phương pháp" className="text-sm text-[#5C5752] leading-relaxed">{pillar.desc}</p>
                       </div>
                     </div>
                   </ScrollReveal>

@@ -1,7 +1,7 @@
 import {
   ArrowCounterClockwise, ArrowLeft, ArrowRight, BookOpen, BookOpenText, Books,
   CalendarBlank, CaretDown, CaretRight, ChartLineUp, CheckCircle, Clock,
-  DotsThreeVertical, FunnelSimple, GridFour,
+  DotsThreeVertical, FunnelSimple,
   MagnifyingGlass, Microphone, PencilSimple, Plus, Rows, SquaresFour, Target,
   Trash, UsersThree, X,
 } from "@phosphor-icons/react";
@@ -16,7 +16,6 @@ import CourseSchedule from "../components/course/CourseSchedule";
 import CourseStudents from "../components/course/CourseStudents";
 import CourseAttendance from "../components/course/CourseAttendance";
 import CourseProgress from "../components/course/CourseProgress";
-import CourseMatrix from "../components/course/CourseMatrix";
 import CourseLibrary from "../components/course/CourseLibrary";
 import { CourseEditModal } from "../components/course/CourseEditModal";
 import { CourseDeleteModal } from "../components/course/CourseDeleteModal";
@@ -25,7 +24,7 @@ import CourseEnrollmentModal from "../components/enrollment/CourseEnrollmentModa
 import AuthenticatedMediaImage from "../components/test-builder/AuthenticatedMediaImage";
 import { useAuth } from "../auth/AuthContext";
 
-type Tab = "overview" | "schedule" | "students" | "attendance" | "progress" | "matrix" | "library";
+type Tab = "overview" | "schedule" | "students" | "attendance" | "progress" | "library";
 type CourseStatusFilter = "all" | Course["status"];
 type CourseSkillFilter = "all" | Course["skillPair"];
 
@@ -35,7 +34,6 @@ const tabs: { id: Tab; label: string; icon: typeof BookOpenText }[] = [
   { id: "students", label: "Học viên", icon: UsersThree },
   { id: "attendance", label: "Điểm danh", icon: CheckCircle },
   { id: "progress", label: "Tiến độ kỹ năng", icon: ChartLineUp },
-  { id: "matrix", label: "Ma trận hoạt động", icon: GridFour },
   { id: "library", label: "Học liệu", icon: Books },
 ];
 
@@ -1241,7 +1239,6 @@ function Workspace() {
       {activeTab === "students" && <CourseStudents courseId={course.id} skillPair={course.skillPair} roster={roster} onSelectStudent={canManageCourse ? openStudentProfile : undefined} onRosterChanged={load} />}
       {activeTab === "attendance" && <CourseAttendance courseId={course.id} roster={roster} onSelectStudent={canManageCourse ? openStudentProfile : undefined} onEnrollmentUpdated={updated => setEnrollments(current => current.map(item => item.id === updated.id ? updated : item))} />}
       {activeTab === "progress" && <CourseProgress courseId={course.id} courseCode={course.code} courseName={course.name} skillPair={course.skillPair} roster={roster} initialSessions={sessions.length ? sessions : undefined} onSelectStudent={canManageCourse ? openStudentProfile : undefined} />}
-      {activeTab === "matrix" && <CourseMatrix courseId={course.id} roster={roster} />}
       {activeTab === "library" && <CourseLibrary courseId={course.id} />}
 
       {canManageCourse && <CourseEnrollmentModal course={course} enrollments={enrollments} open={enrollmentOpen} onClose={() => setEnrollmentOpen(false)} onSaved={load} />}

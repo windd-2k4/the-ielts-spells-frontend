@@ -215,6 +215,10 @@
 }
 
 @media (max-width: 768px) {
+  .container {
+    padding: 16px 6px 64px;
+  }
+
   .stampPosition {
     position: static;
     margin-bottom: 16px;
@@ -222,8 +226,19 @@
 
   .scoreCard {
     flex-direction: column;
-    align-items: flex-start;
-    padding: 20px;
+    align-items: stretch;
+    padding: 18px 16px;
+    gap: 16px;
+  }
+
+  .scoreSide {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .estimatedOverallNumber,
+  .targetBandNumber {
+    font-size: 42px;
   }
 
   .arrowBetween {

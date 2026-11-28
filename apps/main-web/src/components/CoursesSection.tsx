@@ -4,6 +4,7 @@ import { useState } from "react";
 import ScrollReveal from "./ScrollReveal";
 import { Clock, Check, X, ArrowRight, Star } from "@phosphor-icons/react";
 import { useLandingSection } from "./LandingContentProvider";
+import { resolveLandingMedia } from "@/lib/landingContent";
 
 interface Course {
   id: string;
@@ -97,8 +98,22 @@ export default function CoursesSection() {
   const [activeTab, setActiveTab] = useState<string>("all");
   const [selectedCourse, setSelectedCourse] = useState<Course | null>(null);
 
-  const filteredCourses =
-    activeTab === "all" ? COURSES : COURSES.filter((c) => c.category === activeTab);
+  const enabledCourseItems = content?.items?.filter(item => item.enabled) ?? [];
+  const courses: Course[] = enabledCourseItems.length ? enabledCourseItems.map(item => ({
+    id: item.id,
+    category: item.badge === "foundation-lr" || item.badge === "intensive" ? item.badge : "stepping-stone",
+    badge: item.badge || "Khóa học",
+    title: item.title || "Khóa học IELTS",
+    level: item.subScore || item.badge,
+    duration: item.subtitle,
+    target: item.score,
+    highlights: item.items.filter(child => child.enabled).map(child => child.title),
+    description: item.description,
+    popular: item.featured,
+    image: resolveLandingMedia(item.mediaPath),
+    detailImage: resolveLandingMedia(item.detailMediaPath || item.mediaPath),
+  })) : COURSES;
+  const filteredCourses = activeTab === "all" ? courses : courses.filter((c) => c.category === activeTab);
 
   return (
     <section id="courses" className="section-padding bg-white relative border-b border-[#F3E8C4]">
@@ -107,13 +122,13 @@ export default function CoursesSection() {
         <ScrollReveal>
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12">
             <div className="space-y-3 max-w-xl">
-              <div className="inline-block px-4 py-1 bg-[#FEF9C3] text-[#894C5B] rounded-full text-xs font-bold uppercase tracking-wider border border-[#F3E8C4]">
+              <div data-cms-path="courses.eyebrow" data-cms-label="Nhãn section" className="inline-block px-4 py-1 bg-[#FEF9C3] text-[#894C5B] rounded-full text-xs font-bold uppercase tracking-wider border border-[#F3E8C4]">
                 {content?.eyebrow ?? "Các Khóa Học IELTS"}
               </div>
-              <h2 className="font-display text-3xl sm:text-4xl font-extrabold text-[#1E1B18]">
+              <h2 data-cms-path="courses.title" data-cms-label="Tiêu đề section" className="font-display text-3xl sm:text-4xl font-extrabold text-[#1E1B18]">
                 {content?.title ?? "Lộ trình thiết kế chuẩn cho từng mục tiêu"}
               </h2>
-              <p className="text-base text-[#5C5752]">
+              <p data-cms-path="courses.description" data-cms-label="Mô tả section" className="text-base text-[#5C5752]">
                 {content?.description ?? "Chọn khóa học phù hợp với xuất phát điểm và nhu cầu bứt phá của bạn."}
               </p>
             </div>
@@ -147,6 +162,8 @@ export default function CoursesSection() {
           {filteredCourses.map((course, idx) => (
             <ScrollReveal key={course.id} delay={((idx % 4) + 1) as 1 | 2 | 3}>
               <div
+                data-cms-path={`courses.items.${course.id}`}
+                data-cms-label="Thẻ khóa học"
                 className={`bg-[#FEFDF5] rounded-3xl overflow-hidden border transition-all duration-300 flex flex-col justify-between h-full group hover:shadow-xl ${
                   course.popular
                     ? "border-2 border-[#F5C842] shadow-md relative"
@@ -164,6 +181,8 @@ export default function CoursesSection() {
                   {/* Card Image */}
                   <div className="h-48 relative overflow-hidden bg-gray-100">
                     <img
+                      data-cms-path={`courses.items.${course.id}.mediaPath`}
+                      data-cms-label="Ảnh khóa học"
                       src={course.image}
                       alt={course.title}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
@@ -182,16 +201,16 @@ export default function CoursesSection() {
 
                   {/* Card Body */}
                   <div className="p-6 space-y-4">
-                    <h3 className="font-display text-xl font-bold text-[#1E1B18] group-hover:text-[#894C5B] transition-colors">
+                    <h3 data-cms-path={`courses.items.${course.id}.title`} data-cms-label="Tên khóa học" className="font-display text-xl font-bold text-[#1E1B18] group-hover:text-[#894C5B] transition-colors">
                       {course.title}
                     </h3>
-                    <p className="text-xs text-[#5C5752] line-clamp-2 leading-relaxed">
+                    <p data-cms-path={`courses.items.${course.id}.description`} data-cms-label="Mô tả khóa học" className="text-xs text-[#5C5752] line-clamp-2 leading-relaxed">
                       {course.description}
                     </p>
 
                     <div className="space-y-2 pt-2 border-t border-[#F3E8C4]/60">
                       {course.highlights.map((h, i) => (
-                        <div key={i} className="flex items-start gap-2 text-xs text-[#1E1B18]">
+                        <div key={i} data-cms-path={`courses.items.${course.id}.items.${content?.items.find(item => item.id === course.id)?.items[i]?.id || i}`} data-cms-label="Điểm nổi bật" className="flex items-start gap-2 text-xs text-[#1E1B18]">
                           <Check size={16} weight="bold" className="text-[#F5C842] shrink-0 mt-0.5" />
                           <span>{h}</span>
                         </div>

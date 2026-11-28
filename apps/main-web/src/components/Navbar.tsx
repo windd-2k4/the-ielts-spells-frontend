@@ -18,6 +18,8 @@ import {
 import Link from "next/link";
 import { useStudentSession } from "@/features/student-auth/StudentSessionProvider";
 import { useTheme } from "@/features/theme/ThemeContext";
+import { useLandingSection } from "./LandingContentProvider";
+import { resolveLandingMedia } from "@/lib/landingContent";
 
 interface NavItem {
   id: string;
@@ -35,6 +37,7 @@ const NAV_ITEMS: NavItem[] = [
 ];
 
 export default function Navbar() {
+  const content = useLandingSection("header");
   const { session, signOut } = useStudentSession();
   const { theme, toggleTheme } = useTheme();
   const [activeSection, setActiveSection] = useState("hero");
@@ -43,6 +46,10 @@ export default function Navbar() {
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [practiceLoginOpen, setPracticeLoginOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const navItems: NavItem[] = content?.items?.length ? content.items.filter(item => item.enabled).map(item => {
+    const href = item.href || `#${item.id}`;
+    return { id: href.startsWith("#") ? href.slice(1) : item.id, label: item.title, href: href.startsWith("#") ? undefined : href };
+  }) : NAV_ITEMS;
 
   const studentName = session?.user?.user_metadata?.full_name || session?.user?.email?.split("@")[0] || "Học viên";
   const avatarInitial = studentName.charAt(0).toUpperCase();
@@ -52,7 +59,7 @@ export default function Navbar() {
       setScrolled(window.scrollY > 20);
 
       // Section scroll spy logic for standard section IDs
-      const sectionItems = NAV_ITEMS.filter((item) => !item.href);
+      const sectionItems = navItems.filter((item) => !item.href);
       const sections = sectionItems.map((item) => document.getElementById(item.id));
       const scrollPosition = window.scrollY + 120;
 
@@ -77,7 +84,7 @@ export default function Navbar() {
       window.removeEventListener("scroll", handleScroll);
       document.removeEventListener("mousedown", handleClickOutside);
     };
-  }, []);
+  }, [navItems]);
 
   useEffect(() => {
     if (!practiceLoginOpen) return;
@@ -126,16 +133,18 @@ export default function Navbar() {
             className="flex items-center gap-2.5 group text-xl font-bold tracking-tight whitespace-nowrap shrink-0"
           >
             <img
-              src="/logo.jpg"
-              alt="The IELTS Spells Logo"
+              src={resolveLandingMedia(content?.mediaPath || "/logo.jpg")}
+              alt={content?.mediaAlt || "The IELTS Spells Logo"}
+              data-cms-path="header.mediaPath"
+              data-cms-label="Logo"
               className="w-10 h-10 rounded-full object-cover shadow-sm group-hover:scale-105 transition-transform shrink-0 border border-[#F3E8C4]"
             />
-            <BrandMark />
+            <span data-cms-path="header.title" data-cms-label="Tên thương hiệu"><BrandMark /></span>
           </a>
 
           {/* Desktop Nav Items */}
           <nav className="hidden lg:flex items-center gap-1 bg-[#FFFDF0]/90 p-1.5 rounded-full border border-[#F3E8C4] backdrop-blur-md shrink-0">
-            {NAV_ITEMS.map((item) => {
+            {navItems.map((item) => {
               const isActive = !item.href && activeSection === item.id;
               const className = `px-3.5 sm:px-4 py-2 rounded-full text-xs sm:text-sm font-medium transition-all whitespace-nowrap ${
                 isActive
@@ -145,11 +154,11 @@ export default function Navbar() {
 
               if (item.href) {
                 return item.id === "practice" && !session ? (
-                  <button key={item.id} type="button" onClick={requestPracticeLogin} className={className}>
+                  <button key={item.id} type="button" data-cms-path={`header.items.${content?.items.find(entry => entry.title === item.label)?.id || item.id}`} data-cms-label="Mục điều hướng" onClick={requestPracticeLogin} className={className}>
                     {item.label}
                   </button>
                 ) : (
-                  <Link key={item.id} href={item.href} className={className}>
+                  <Link key={item.id} href={item.href} data-cms-path={`header.items.${content?.items.find(entry => entry.title === item.label)?.id || item.id}`} data-cms-label="Mục điều hướng" className={className}>
                     {item.label}
                   </Link>
                 );
@@ -158,6 +167,8 @@ export default function Navbar() {
               return (
                 <button
                   key={item.id}
+                  data-cms-path={`header.items.${content?.items.find(entry => entry.title === item.label)?.id || item.id}`}
+                  data-cms-label="Mục điều hướng"
                   onClick={() => handleNavClick(item)}
                   className={className}
                 >
@@ -248,11 +259,13 @@ export default function Navbar() {
                   Đăng nhập
                 </Link>
                 <button
-                  onClick={() => scrollToSection("consultation")}
+                  onClick={() => scrollToSection((content?.primaryCta.href || "#consultation").replace(/^#/, ""))}
+                  data-cms-path="header.primaryCta"
+                  data-cms-label="CTA khách"
                   className="flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-bold bg-[#F5C842] text-[#1E1B18] hover:bg-[#E5B520] shadow-md hover:shadow-lg active:scale-95 transition-all whitespace-nowrap"
                 >
                   <PhoneCall size={16} weight="bold" />
-                  <span>Tư vấn miễn phí</span>
+                  <span>{content?.primaryCta.label || "Tư vấn miễn phí"}</span>
                 </button>
               </>
             )}
@@ -272,7 +285,7 @@ export default function Navbar() {
         {mobileMenuOpen && (
           <div className="lg:hidden fixed inset-x-0 top-[73px] bg-[#FEFDF5] border-b border-[#F3E8C4] shadow-xl p-6 transition-all animate-in fade-in slide-in-from-top-4">
             <div className="flex flex-col gap-2">
-              {NAV_ITEMS.map((item) => {
+              {navItems.map((item) => {
                 const className = `text-left px-4 py-3 rounded-xl font-medium text-base transition-colors ${
                   !item.href && activeSection === item.id
                     ? "bg-[#F5C842] text-[#1E1B18] font-bold"

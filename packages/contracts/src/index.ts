@@ -490,6 +490,23 @@ export interface CmsPage {
   updatedBy: string | null;
   createdAt: string;
   updatedAt: string;
+  hasUnpublishedChanges: boolean;
+}
+
+export type CmsPageRevisionSource = "CREATED" | "SAVED" | "PUBLISHED" | "RESTORED" | "MIGRATED";
+
+export interface CmsPageRevision {
+  id: string;
+  pageId: string;
+  revisionNo: number;
+  slug: string;
+  title: string;
+  excerpt: string | null;
+  content: Record<string, unknown>;
+  seoMetadata: Record<string, unknown>;
+  source: CmsPageRevisionSource;
+  createdBy: string | null;
+  createdAt: string;
 }
 
 export interface CmsPost {

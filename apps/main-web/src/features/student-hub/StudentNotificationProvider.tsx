@@ -12,6 +12,10 @@ import {
 } from "react";
 import { apiFetch } from "@/lib/api";
 import { useStudentSession } from "@/features/student-auth/StudentSessionProvider";
+import {
+  readCachedStudentPreferences,
+  STUDENT_PREFERENCES_EVENT,
+} from "./studentPortalPreferences";
 
 export interface StudentNotice {
   id: string;
@@ -49,8 +53,29 @@ const StudentNotificationContext = createContext<StudentNotificationContextValue
 );
 
 const REVIEW_REMINDERS_KEY = "student-progress-review-reminders";
+const DISMISSED_TOASTS_KEY = "student_dismissed_toast_ids_v1";
 
 type ScheduledReviewReminder = StudentNotice & { notifyAt: string };
+
+function readDismissedToastIds(): Set<string> {
+  if (typeof window === "undefined") return new Set();
+  try {
+    const raw = window.sessionStorage.getItem(DISMISSED_TOASTS_KEY);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+    return new Set(Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === "string") : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function persistDismissedToastIds(ids: Set<string>) {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(DISMISSED_TOASTS_KEY, JSON.stringify(Array.from(ids).slice(-100)));
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 function readDueReviewReminders() {
   try {
@@ -104,6 +129,7 @@ export function StudentNotificationProvider({ children }: { children: ReactNode 
 
   // Track notices that have already shown a toast alert in this session
   const seenToastIdsRef = useRef<Set<string>>(new Set());
+  const dismissedToastIdsRef = useRef<Set<string>>(new Set());
   const initialLoadDoneRef = useRef(false);
 
   const fetchNotices = useCallback(async () => {
@@ -123,20 +149,21 @@ export function StudentNotificationProvider({ children }: { children: ReactNode 
       data = [...localReminders, ...data].sort((left, right) => Date.parse(right.createdAt || "") - Date.parse(left.createdAt || ""));
       setNotifications(data);
 
-      // Check for new unread notifications that haven't been shown in toast
-      const unreadList = data.filter((n) => !n.readAt);
+      const focusModeEnabled = readCachedStudentPreferences().focusMode;
+      const unreadList = data.filter((n) => !n.readAt && !dismissedToastIdsRef.current.has(n.id));
       if (initialLoadDoneRef.current) {
         const brandNewNotice = unreadList.find((n) => !seenToastIdsRef.current.has(n.id));
         if (brandNewNotice) {
           seenToastIdsRef.current.add(brandNewNotice.id);
-          setActiveToast(brandNewNotice);
-          playNotificationChime(Boolean(preferencesRef.current?.browserSoundAlert));
+          if (!focusModeEnabled) {
+            setActiveToast(brandNewNotice);
+            playNotificationChime(Boolean(preferencesRef.current?.browserSoundAlert));
+          }
         }
       } else {
         // On first load, record existing unread so they don't all spam as toasts
         unreadList.forEach((n) => seenToastIdsRef.current.add(n.id));
-        // If there's an unread notice, show only the latest one
-        if (unreadList.length > 0) {
+        if (unreadList.length > 0 && !focusModeEnabled) {
           setActiveToast(unreadList[0]);
         }
         initialLoadDoneRef.current = true;
@@ -160,6 +187,7 @@ export function StudentNotificationProvider({ children }: { children: ReactNode 
     setActiveToast(null);
     initialLoadDoneRef.current = false;
     seenToastIdsRef.current.clear();
+    dismissedToastIdsRef.current = readDismissedToastIds();
     preferencesRef.current = null;
 
     if (!userId) return;
@@ -176,6 +204,26 @@ export function StudentNotificationProvider({ children }: { children: ReactNode 
   }, [fetchNotices, fetchPreferences, userId]);
 
   useEffect(() => {
+    if (!activeToast) return;
+    const timer = window.setTimeout(() => {
+      dismissedToastIdsRef.current.add(activeToast.id);
+      persistDismissedToastIds(dismissedToastIdsRef.current);
+      setActiveToast((current) => (current?.id === activeToast.id ? null : current));
+    }, 10_000);
+    return () => window.clearTimeout(timer);
+  }, [activeToast]);
+
+  useEffect(() => {
+    const syncFocusMode = () => {
+      if (readCachedStudentPreferences().focusMode) {
+        setActiveToast(null);
+      }
+    };
+    window.addEventListener(STUDENT_PREFERENCES_EVENT, syncFocusMode);
+    return () => window.removeEventListener(STUDENT_PREFERENCES_EVENT, syncFocusMode);
+  }, []);
+
+  useEffect(() => {
     const refreshLocalReminders = () => void fetchNotices();
     window.addEventListener("student-review-reminders-changed", refreshLocalReminders);
     return () => window.removeEventListener("student-review-reminders-changed", refreshLocalReminders);
@@ -187,6 +235,8 @@ export function StudentNotificationProvider({ children }: { children: ReactNode 
       setNotifications((current) =>
         current.map((n) => (n.id === id ? { ...n, readAt: n.readAt || new Date().toISOString() } : n))
       );
+      dismissedToastIdsRef.current.add(id);
+      persistDismissedToastIds(dismissedToastIdsRef.current);
       if (activeToast?.id === id) {
         setActiveToast(null);
       }
@@ -196,7 +246,7 @@ export function StudentNotificationProvider({ children }: { children: ReactNode 
           markLocalReviewRemindersRead([id]);
           return;
         }
-        await apiFetch(`/student/notifications/writing/${id}/read`, { method: "POST" });
+        await apiFetch(`/student/notifications/${id}/read`, { method: "POST" });
       } catch {
         // If failed, re-fetch to restore accurate state
         void fetchNotices();
@@ -230,6 +280,8 @@ export function StudentNotificationProvider({ children }: { children: ReactNode 
   }, [fetchNotices, notifications]);
 
   const dismissToast = useCallback((id: string) => {
+    dismissedToastIdsRef.current.add(id);
+    persistDismissedToastIds(dismissedToastIdsRef.current);
     setActiveToast((current) => (current?.id === id ? null : current));
   }, []);
 

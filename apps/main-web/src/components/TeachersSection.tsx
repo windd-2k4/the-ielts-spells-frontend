@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import ScrollReveal from "./ScrollReveal";
 import { Star, X, CheckCircle, ArrowRight, Sparkle } from "@phosphor-icons/react";
 import { useLandingSection } from "./LandingContentProvider";
+import { resolveLandingMedia } from "@/lib/landingContent";
 
 interface Teacher {
   id: string;
@@ -56,8 +57,16 @@ const TEACHERS: Teacher[] = [
 
 export default function TeachersSection() {
   const content = useLandingSection("teachers");
-  const [activeTeacher, setActiveTeacher] = useState<Teacher>(TEACHERS[0]);
+  const enabledTeacherItems = content?.items?.filter(item => item.enabled) ?? [];
+  const teachers: Teacher[] = enabledTeacherItems.length ? enabledTeacherItems.map(item => ({
+    id: item.id, name: item.title || "Giảng viên", role: item.subtitle, score: item.score,
+    subScore: item.subScore, avatar: resolveLandingMedia(item.mediaPath), profileImage: resolveLandingMedia(item.detailMediaPath || item.mediaPath),
+  })) : TEACHERS;
+  const [activeTeacher, setActiveTeacher] = useState<Teacher>(teachers[0] ?? TEACHERS[0]);
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
+  useEffect(() => {
+    if (!teachers.some(teacher => teacher.id === activeTeacher.id)) setActiveTeacher(teachers[0] ?? TEACHERS[0]);
+  }, [teachers, activeTeacher.id]);
 
   const scrollToConsultation = () => {
     const element = document.getElementById("consultation");
@@ -74,13 +83,13 @@ export default function TeachersSection() {
         {/* Header */}
         <ScrollReveal>
           <div className="text-center max-w-3xl mx-auto space-y-4 mb-12">
-            <div className="inline-block px-4 py-1 bg-[#FEF9C3] text-[#894C5B] rounded-full text-xs font-bold uppercase tracking-wider border border-[#F3E8C4]">
+            <div data-cms-path="teachers.eyebrow" data-cms-label="Nhãn section" className="inline-block px-4 py-1 bg-[#FEF9C3] text-[#894C5B] rounded-full text-xs font-bold uppercase tracking-wider border border-[#F3E8C4]">
               {content?.eyebrow ?? "Đội Ngũ Giảng Viên"}
             </div>
-            <h2 className="font-display text-3xl sm:text-4xl font-extrabold text-[#1E1B18]">
+            <h2 data-cms-path="teachers.title" data-cms-label="Tiêu đề section" className="font-display text-3xl sm:text-4xl font-extrabold text-[#1E1B18]">
               {content?.title ?? 'Gặp gỡ các "Pháp sư" IELTS đồng hành'}
             </h2>
-            <p className="text-base text-[#5C5752]">
+            <p data-cms-path="teachers.description" data-cms-label="Mô tả section" className="text-base text-[#5C5752]">
               {content?.description ?? "100% giảng viên sở hữu IELTS 8.0 - 8.5+ Overall. Chọn giảng viên ở danh sách bên trái để xem profile chi tiết và bằng cấp chứng chỉ."}
             </p>
           </div>
@@ -92,11 +101,13 @@ export default function TeachersSection() {
           <div className="lg:col-span-5 space-y-5">
             {/* 2x2 Teacher Cards Grid */}
             <div className="grid grid-cols-2 gap-4">
-              {TEACHERS.map((teacher) => {
+              {teachers.map((teacher) => {
                 const isSelected = activeTeacher.id === teacher.id;
                 return (
                   <button
                     key={teacher.id}
+                    data-cms-path={`teachers.items.${teacher.id}`}
+                    data-cms-label="Giảng viên"
                     onClick={() => setActiveTeacher(teacher)}
                     className={`p-4 rounded-3xl border-2 transition-all duration-300 flex flex-col items-center text-center relative overflow-hidden group ${
                       isSelected
@@ -118,6 +129,8 @@ export default function TeachersSection() {
                       }`}
                     >
                       <img
+                        data-cms-path={`teachers.items.${teacher.id}.mediaPath`}
+                        data-cms-label="Ảnh đại diện"
                         src={teacher.avatar}
                         alt={teacher.name}
                         className="w-full h-full object-cover object-top"
@@ -125,7 +138,7 @@ export default function TeachersSection() {
                     </div>
 
                     {/* Info */}
-                    <h3 className="font-display font-extrabold text-sm sm:text-base text-[#1E1B18] line-clamp-1">
+                    <h3 data-cms-path={`teachers.items.${teacher.id}.title`} data-cms-label="Tên giảng viên" className="font-display font-extrabold text-sm sm:text-base text-[#1E1B18] line-clamp-1">
                       {teacher.name}
                     </h3>
                     <p className="text-xs text-[#894C5B] font-semibold mt-0.5 line-clamp-1">
@@ -209,6 +222,8 @@ export default function TeachersSection() {
                 className="relative rounded-2xl overflow-hidden bg-[#FEFDF5] border border-[#F3E8C4] cursor-pointer group/img"
               >
                 <img
+                  data-cms-path={`teachers.items.${activeTeacher.id}.detailMediaPath`}
+                  data-cms-label="Ảnh hồ sơ"
                   src={activeTeacher.profileImage}
                   alt={`Profile & bằng cấp ${activeTeacher.name}`}
                   className="w-full h-auto object-contain rounded-2xl block transition-transform duration-300 group-hover/img:scale-[1.01]"

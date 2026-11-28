@@ -26,8 +26,6 @@ function joinUrl(baseUrl: string, path: string) {
   return `${baseUrl.replace(/\/$/, "")}/${path.replace(/^\//, "")}`;
 }
 
-const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
-
 function apiBasePath(baseUrl: string) {
   try {
     return new URL(baseUrl).pathname.replace(/\/$/, "");
@@ -37,9 +35,9 @@ function apiBasePath(baseUrl: string) {
 }
 
 /**
- * Converts API asset references saved with an internal localhost origin back to
- * a path on the configured API. This keeps old uploads usable after deployment
- * without rewriting legitimate third-party image URLs.
+ * Converts API asset references saved with an old API origin back to a path on
+ * the configured API. This keeps old uploads usable after deployments without
+ * rewriting legitimate third-party image URLs.
  */
 export function normalizeApiAssetReference(value: string, baseUrl: string) {
   const reference = value.trim();
@@ -55,7 +53,15 @@ export function normalizeApiAssetReference(value: string, baseUrl: string) {
 
   try {
     const parsed = new URL(reference);
-    if (!LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase())) return reference;
+    const configured = new URL(baseUrl);
+    const sameOrigin = parsed.origin === configured.origin;
+    // Asset URLs are persisted by the API and may contain the public API host
+    // that was active when the upload happened (for example an EC2 hostname).
+    // If the URL carries the configured API base path, route it through the
+    // current API origin so old records keep working after deployments.
+    const isApiAssetPath = Boolean(basePath)
+      && (parsed.pathname === basePath || parsed.pathname.startsWith(`${basePath}/`));
+    if (!sameOrigin && !isApiAssetPath) return reference;
     const normalizedPath = stripBasePath(parsed.pathname);
     return `${normalizedPath}${parsed.search}${parsed.hash}`;
   } catch {

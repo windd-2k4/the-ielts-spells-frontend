@@ -2,6 +2,7 @@
 
 import type { StudentReadingAssignment } from "@ielts/contracts";
 import { apiFetch, apiUpload } from "@/lib/api";
+import { syncCachedStudentPreferences } from "./studentPortalPreferences";
 
 export interface StudentCourseItem {
   id: string;
@@ -239,15 +240,19 @@ export function updateStudentProfile(fullName: string, phone: string) {
   );
 }
 
-export function getStudentPortalPreferences() {
-  return apiFetch<StudentPortalPreferences>("/student/portal/preferences");
+export async function getStudentPortalPreferences() {
+  const value = await apiFetch<StudentPortalPreferences>("/student/portal/preferences");
+  syncCachedStudentPreferences(value);
+  return value;
 }
 
-export function updateStudentPortalPreferences(preferences: StudentPortalPreferences) {
-  return apiFetch<StudentPortalPreferences>("/student/portal/preferences", {
+export async function updateStudentPortalPreferences(preferences: StudentPortalPreferences) {
+  const value = await apiFetch<StudentPortalPreferences>("/student/portal/preferences", {
     method: "PATCH",
     body: JSON.stringify(preferences),
   });
+  syncCachedStudentPreferences(value);
+  return value;
 }
 
 export function uploadStudentAvatar(file: File) {

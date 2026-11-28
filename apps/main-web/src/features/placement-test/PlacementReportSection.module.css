@@ -202,6 +202,24 @@
   text-underline-offset: 3px;
 }
 
+@media (max-width: 640px) {
+  .header {
+    padding: 14px 16px;
+  }
+
+  .skillTitle {
+    font-size: 15px;
+  }
+
+  .contentBody {
+    padding: 0 14px 16px;
+  }
+
+  .generalCommentBox {
+    padding: 12px 14px;
+  }
+}
+
 /* =========================================================================
    DARK MODE STYLES
    ========================================================================= */

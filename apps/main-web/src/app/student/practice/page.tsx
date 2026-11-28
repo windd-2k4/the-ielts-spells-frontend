@@ -19,7 +19,6 @@ import {
   Check,
   CheckCircle,
   CircleNotch,
-  Clock,
   ClockCountdown,
   FunnelSimple,
   Headphones,
@@ -40,6 +39,7 @@ import Image from "next/image";
 import { FormEvent, Suspense, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { PracticeCoverImage } from "@/features/practice/PracticeCoverImage";
+import { readCachedStudentPreferences } from "@/features/student-hub/studentPortalPreferences";
 import { getPracticeCatalog } from "@/features/practice/practiceApi";
 import { questionTypeOption, questionTypesBySkill } from "@/features/practice/questionTypeCatalog";
 import { getReadingAttempt, startOrResumeSelfPractice } from "@/features/reading/readingApi";
@@ -187,16 +187,24 @@ const landingCardClasses = {
 };
 
 function PracticeLanding() {
+  const [defaultSkill, setDefaultSkill] = useState<IeltsSkill>("READING");
+
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "auto" });
+    setDefaultSkill(readCachedStudentPreferences().defaultPracticeSkill);
   }, []);
+
+  const orderedSkills = [...skills].sort((a, b) =>
+    a.id === defaultSkill ? -1 : b.id === defaultSkill ? 1 : 0,
+  );
 
   return (
     <main className={styles.landingPage}>
       <section className={styles.landingSkillGrid} aria-label="Chọn kỹ năng luyện đề">
-        {skills.map((skill) => {
+        {orderedSkills.map((skill) => {
           const detail = landingDetails[skill.id];
           const Icon = detail.icon;
+          const isDefaultSkill = skill.id === defaultSkill;
           return (
             <Link
               key={skill.id}
@@ -207,7 +215,10 @@ function PracticeLanding() {
               <span className={styles.landingGlow} aria-hidden="true" />
               <div className={styles.landingCardTop}>
                 <span className={styles.landingIconBox}><Icon size={24} weight="duotone" /></span>
-                <span className={styles.landingStatus}><i aria-hidden="true" />{detail.status}</span>
+                <span className={styles.landingStatus}>
+                  <i aria-hidden="true" />
+                  {isDefaultSkill ? "ƯU TIÊN MẶC ĐỊNH" : detail.status}
+                </span>
                 <span className={styles.landingModuleNumber} aria-hidden="true">{detail.code}</span>
               </div>
 
@@ -1119,6 +1130,12 @@ function PracticeCard({ item, starting, examinerMode, examinerVariant = "FULL_MO
   const resume = Boolean(item.activeAttemptId);
   const coverUrl = typeof item.coverImage?.fileUrl === "string" ? item.coverImage.fileUrl : "";
   const visibleQuestionTypes = (item.questionTypes ?? []).slice(0, 3);
+  const statusClass = resume ? styles.doing : item.attemptsCount > 0 ? styles.done : styles.ready;
+  const statusLabel = resume
+    ? examinerMode ? "Đang phỏng vấn AI" : "Đang làm"
+    : item.attemptsCount > 0
+      ? examinerMode ? "Đã thi xong" : "Đã làm"
+      : examinerMode ? "Chưa thi" : "Chưa làm";
   return (
     <article className={`${styles.card} ${styles[item.skill.toLowerCase()]} ${examinerMode ? styles.examinerCard : ""}`}>
       <div className={`${styles.cover} ${examinerMode ? styles.examinerCover : ""}`}>
@@ -1149,15 +1166,10 @@ function PracticeCard({ item, starting, examinerMode, examinerVariant = "FULL_MO
             <span className={styles.format}>{formatLabel(item)}</span>
           </>
         )}
+        <span className={`${styles.cardStatus} ${statusClass}`}>{statusLabel}</span>
       </div>
       <div className={styles.cardContent}>
-        <div className={styles.cardMeta}>
-          <span className={resume ? styles.doing : item.attemptsCount > 0 ? styles.done : styles.ready}>
-            {resume ? (examinerMode ? "Đang phỏng vấn AI" : "Đang làm") : item.attemptsCount > 0 ? (examinerMode ? "Đã thi xong" : "Đã làm") : (examinerMode ? "Chưa thi" : "Chưa làm")}
-          </span>
-        </div>
         <h2 title={item.title}>{item.title}</h2>
-        <p>{item.description}</p>
         {visibleQuestionTypes.length ? (
           <div className={styles.cardQuestionTypes} aria-label="Dạng câu hỏi trong đề">
             {visibleQuestionTypes.map((type) => {
@@ -1175,10 +1187,6 @@ function PracticeCard({ item, starting, examinerMode, examinerVariant = "FULL_MO
             {examinerVariant === "FULL_MOCK" || examinerVariant === "PART_3" ? <span>Part 3: Discussion</span> : null}
           </div>
         ) : null}
-        <dl>
-          <div><Clock size={16} /><dt className="sr-only">Thời lượng</dt><dd>{examinerMode ? examinerVariant === "PART_1" ? "~5 phút" : examinerVariant === "PART_2" ? "~4 phút" : examinerVariant === "PART_3" ? "~6 phút" : "~15 phút" : `${item.durationMinutes} phút`}</dd></div>
-          <div><CheckCircle size={16} /><dt className="sr-only">Số câu hoặc task</dt><dd>{examinerMode ? examinerVariant === "PART_1" ? "Part 1 · 3–6 câu" : examinerVariant === "PART_2" ? "Part 2 · Cue Card" : examinerVariant === "PART_3" ? "Part 3 · 3–5 câu" : "3 Parts đầy đủ" : `${item.totalItems} ${item.skill === "WRITING" ? "task" : "câu"}`}</dd></div>
-        </dl>
       </div>
       <footer className={styles.cardFooter}>
         <span>{item.lastScore == null ? (item.attemptsCount > 0 ? `${item.attemptsCount} lượt đã thi` : examinerMode ? "Chưa có lượt thi" : "0 lượt đã làm") : `Điểm gần nhất: ${item.lastScore}`}</span>

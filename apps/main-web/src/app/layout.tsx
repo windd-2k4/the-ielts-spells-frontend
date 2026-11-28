@@ -1,6 +1,6 @@
 import "@ielts/design-tokens/theme.css";
 import "./globals.css";
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Newsreader } from "next/font/google";
 import { StudentSessionProvider } from "@/features/student-auth/StudentSessionProvider";
 import { ThemeProvider } from "@/features/theme/ThemeContext";
@@ -10,6 +10,12 @@ const newsreader = Newsreader({
   variable: "--font-course-serif",
   display: "swap",
 });
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
 
 export const metadata: Metadata = {
   title: "The IELTS Spells | Chinh phục IELTS bằng Phép thuật Học thuật",

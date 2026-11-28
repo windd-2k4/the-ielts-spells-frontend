@@ -17,6 +17,7 @@
   margin: 0 auto;
   border-radius: 20px;
   background: var(--student-canvas);
+  overflow-x: clip;
 }
 
 .main {
@@ -48,18 +49,19 @@
 .evaluationToast {
   position: fixed;
   z-index: 80;
-  right: 24px;
-  bottom: 24px;
+  right: 20px;
+  bottom: 20px;
   display: grid;
-  width: min(430px, calc(100vw - 32px));
+  width: min(400px, calc(100vw - 32px));
   grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: 12px;
-  padding: 14px;
-  border: 1px solid #d8ccd0;
-  border-radius: 16px;
-  background: #fff;
-  box-shadow: 0 18px 48px rgba(55, 38, 45, .18);
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
 }
 .evaluationToast > svg { color: #247052; }
 .evaluationToast strong, .evaluationToast span { display: block; }
@@ -75,10 +77,10 @@
 }
 
 @media (max-width: 767px) {
-  .shell { padding: 8px 10px 24px; background: #F8F6F7; }
-  .workspace { min-height: 100dvh; border: 0; border-radius: 0; }
-  .main { padding: 14px 0 96px; }
-  .evaluationToast { right: 16px; bottom: 92px; grid-template-columns: auto minmax(0, 1fr) auto; }
+  .shell { padding: 8px 10px calc(24px + env(safe-area-inset-bottom, 0px)); background: #F8F6F7; }
+  .workspace { min-height: 100dvh; border: 0; border-radius: 0; overflow-x: clip; }
+  .main { padding: 14px 0 calc(104px + env(safe-area-inset-bottom, 0px)); }
+  .evaluationToast { right: 12px; bottom: calc(92px + env(safe-area-inset-bottom, 0px)); width: calc(100vw - 24px); grid-template-columns: auto minmax(0, 1fr) auto; }
   .evaluationToast a { grid-column: 2; }
   .evaluationToast button { grid-column: 3; grid-row: 1 / span 2; }
 }

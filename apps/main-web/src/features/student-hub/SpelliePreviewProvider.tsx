@@ -4,10 +4,29 @@ import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import navbarMascotMapping from "./navbarMascotMapping.json";
 
-export type SpelliePose = "brand" | "welcome" | "teacher" | "examiner" | "feedback" | "celebration";
+export type SpelliePose =
+  | "brand"
+  | "welcome"
+  | "teacher"
+  | "examiner"
+  | "feedback"
+  | "celebration"
+  | "reading"
+  | "writing"
+  | "listening";
 export type SpellieNavId = "overview" | "placement" | "assignments" | "practice" | "vocabulary" | "courses" | "progress";
 
-const validPoses = new Set<SpelliePose>(["brand", "welcome", "teacher", "examiner", "feedback", "celebration"]);
+const validPoses = new Set<SpelliePose>([
+  "brand",
+  "welcome",
+  "teacher",
+  "examiner",
+  "feedback",
+  "celebration",
+  "reading",
+  "writing",
+  "listening",
+]);
 
 function resolveNavPose(id: SpellieNavId): SpelliePose | null {
   const pose = navbarMascotMapping.navigation.find((item) => item.id === id)?.pose;

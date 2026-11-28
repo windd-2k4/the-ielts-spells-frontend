@@ -3,11 +3,13 @@
 import ScrollReveal from "./ScrollReveal";
 import { Sparkle, MagicWand, Star, ArrowRight, CheckCircle } from "@phosphor-icons/react";
 import { useLandingSection } from "./LandingContentProvider";
+import { resolveLandingMedia } from "@/lib/landingContent";
 
 export default function Hero() {
   const content = useLandingSection("hero");
-  const title = content?.title ?? "Cast the Spells, Claim the Band";
-  const [titleLead, titleAccent] = title.split(", ");
+  const [titleLead, legacyAccent] = (content?.title || "Cast the Spells, Claim the Band").split(", ");
+  const titleAccent = legacyAccent || content?.titleAccent || "Claim the Band";
+  const highlights = content?.items.filter(item => item.enabled) ?? [];
   const scrollToSection = (id: string) => {
     const element = document.getElementById(id);
     if (element) {
@@ -36,9 +38,9 @@ export default function Hero() {
 
             <ScrollReveal delay={1}>
               <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-extrabold text-[#1E1B18] leading-[1.1] tracking-tight">
-                {titleLead}{titleAccent ? "," : ""} <br />
+                <span data-cms-path="hero.title" data-cms-label="Tiêu đề">{titleLead}{titleAccent ? "," : ""}</span> <br />
                 <span className="relative inline-block text-[#894C5B] italic">
-                  {titleAccent ?? "Claim the Band"}
+                  <span data-cms-path="hero.titleAccent" data-cms-label="Chữ nhấn mạnh">{titleAccent}</span>
                   <span className="absolute bottom-1 left-0 w-full h-3 bg-[#F5C842]/40 -z-10 rounded" />
                 </span>
               </h1>
@@ -46,25 +48,17 @@ export default function Hero() {
 
             <ScrollReveal delay={2}>
               <p className="text-lg sm:text-xl text-[#5C5752] max-w-2xl mx-auto lg:mx-0 font-normal leading-relaxed">
-                {content?.description ?? "Chinh phục IELTS bằng một lộ trình rõ ràng, kết hợp giữa phương pháp học thuật tinh gọn và sự hỗ trợ từ các giáo viên từ 8.0 - 8.5 IELTS hàng đầu."}
+                <span data-cms-path="hero.description" data-cms-label="Mô tả">{content?.description ?? "Chinh phục IELTS bằng một lộ trình rõ ràng, kết hợp giữa phương pháp học thuật tinh gọn và sự hỗ trợ từ các giáo viên từ 8.0 - 8.5 IELTS hàng đầu."}</span>
               </p>
             </ScrollReveal>
 
             {/* Quick Core Benefits List */}
             <ScrollReveal delay={2}>
               <div className="flex flex-wrap justify-center lg:justify-start gap-4 pt-2 text-sm text-[#1E1B18] font-medium">
-                <div className="flex items-center gap-1.5 bg-white/80 px-3 py-1.5 rounded-lg border border-[#F3E8C4]">
+                {highlights.map(item => <div key={item.id} data-cms-path={`hero.items.${item.id}`} data-cms-label="Điểm nổi bật" className="flex items-center gap-1.5 bg-white/80 px-3 py-1.5 rounded-lg border border-[#F3E8C4]">
                   <CheckCircle size={18} weight="fill" className="text-[#F5C842]" />
-                  <span>Hỗ Trợ Tận Tâm</span>
-                </div>
-                <div className="flex items-center gap-1.5 bg-white/80 px-3 py-1.5 rounded-lg border border-[#F3E8C4]">
-                  <CheckCircle size={18} weight="fill" className="text-[#F5C842]" />
-                  <span>Đội ngũ giảng viên chuyên nghiệp</span>
-                </div>
-                <div className="flex items-center gap-1.5 bg-white/80 px-3 py-1.5 rounded-lg border border-[#F3E8C4]">
-                  <CheckCircle size={18} weight="fill" className="text-[#F5C842]" />
-                  <span>Sỉ số nhóm nhỏ</span>
-                </div>
+                  <span>{item.title}</span>
+                </div>)}
               </div>
             </ScrollReveal>
 
@@ -72,17 +66,21 @@ export default function Hero() {
             <ScrollReveal delay={3}>
               <div className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-4 pt-4">
                 <button
-                  onClick={() => scrollToSection("consultation")}
+                  onClick={() => scrollToSection((content?.primaryCta.href || "#consultation").replace(/^#/, ""))}
+                  data-cms-path="hero.primaryCta"
+                  data-cms-label="Nút chính"
                   className="w-full sm:w-auto px-8 py-4 rounded-2xl text-base font-bold bg-[#F5C842] text-[#1E1B18] hover:bg-[#E5B520] shadow-lg hover:shadow-xl hover:-translate-y-0.5 active:translate-y-0 transition-all flex items-center justify-center gap-2"
                 >
-                  <span>{content?.primaryCta ?? "Tư Vấn & Test Đầu Vào"}</span>
+                  <span>{content?.primaryCta.label || "Tư Vấn & Test Đầu Vào"}</span>
                   <ArrowRight size={18} weight="bold" />
                 </button>
                 <button
-                  onClick={() => scrollToSection("courses")}
+                  onClick={() => scrollToSection((content?.secondaryCta.href || "#courses").replace(/^#/, ""))}
+                  data-cms-path="hero.secondaryCta"
+                  data-cms-label="Nút phụ"
                   className="w-full sm:w-auto px-8 py-4 rounded-2xl text-base font-bold bg-white text-[#894C5B] border-2 border-[#894C5B]/20 hover:bg-[#F7E5EA] transition-all flex items-center justify-center gap-2"
                 >
-                  <span>{content?.secondaryCta ?? "Khám Phá Khóa Học"}</span>
+                  <span>{content?.secondaryCta.label || "Khám Phá Khóa Học"}</span>
                 </button>
               </div>
             </ScrollReveal>
@@ -95,8 +93,10 @@ export default function Hero() {
                 {/* Main Sticker Image Card */}
                 <div className="sticker-card rounded-3xl overflow-hidden bg-white aspect-[4/5] relative">
                   <img
-                    src={content?.mediaPath ?? "/banner.png"}
-                    alt="Giảng viên IELTS Spells hướng dẫn học viên"
+                    src={resolveLandingMedia(content?.mediaPath || "/banner.png")}
+                    alt={content?.mediaAlt || "Giảng viên IELTS Spells hướng dẫn học viên"}
+                    data-cms-path="hero.mediaPath"
+                    data-cms-label="Ảnh Hero"
                     className="w-full h-full object-cover object-center"
                   />
                   {/* Subtle Pastel Overlay */}

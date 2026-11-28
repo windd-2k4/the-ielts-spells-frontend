@@ -1,0 +1,140 @@
+.stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1 / 1;
+  user-select: none;
+}
+
+.aura {
+  position: absolute;
+  inset: 14%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(217, 91, 125, 0.24) 0%, rgba(217, 91, 125, 0) 70%);
+  opacity: 0.55;
+  transform: scale(calc(0.92 + var(--mouth-level, 0) * 0.28));
+  transition: opacity 220ms ease, background 260ms ease;
+  pointer-events: none;
+}
+
+.stage[data-pack="alternate"] .aura {
+  background: radial-gradient(circle, rgba(226, 162, 70, 0.28) 0%, rgba(200, 95, 120, 0) 72%);
+}
+
+.stage[data-state="talking"] .aura {
+  opacity: 0.95;
+}
+
+.stage[data-state="listening"] .aura {
+  background: radial-gradient(circle, rgba(52, 211, 153, 0.25) 0%, rgba(52, 211, 153, 0) 70%);
+  opacity: 0.85;
+}
+
+.stage[data-state="thinking"] .aura {
+  background: radial-gradient(circle, rgba(251, 191, 36, 0.24) 0%, rgba(251, 191, 36, 0) 70%);
+  opacity: 0.8;
+}
+
+.spriteRig {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: end center;
+  transform-origin: 50% 85%;
+  animation: spellie2dFloat 4.2s ease-in-out infinite;
+}
+
+.stage[data-state="talking"] .spriteRig {
+  animation: spellie2dSpeak 1.35s ease-in-out infinite;
+}
+
+.stage[data-state="listening"] .spriteRig {
+  animation: spellie2dListen 3.1s ease-in-out infinite;
+}
+
+.stage[data-state="thinking"] .spriteRig {
+  animation: spellie2dThink 3.6s ease-in-out infinite;
+}
+
+.mouthBounce {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: end center;
+  transform-origin: 50% 88%;
+  transform: scale(calc(1 + var(--mouth-level, 0) * 0.036));
+}
+
+.sprite {
+  width: 92%;
+  height: 92%;
+  object-fit: contain;
+  object-position: center bottom;
+  filter: drop-shadow(0 16px 26px rgba(24, 15, 22, 0.22));
+  animation: poseReveal 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes poseReveal {
+  from {
+    opacity: 0.45;
+    transform: translateY(6px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes spellie2dFloat {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes spellie2dSpeak {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-4px) scale(1.015);
+  }
+}
+
+@keyframes spellie2dListen {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-1deg);
+  }
+  50% {
+    transform: translateY(-3px) rotate(1.2deg);
+  }
+}
+
+@keyframes spellie2dThink {
+  0%,
+  100% {
+    transform: translateY(-2px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-5px) rotate(-1.6deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spriteRig,
+  .sprite {
+    animation: none !important;
+  }
+
+  .aura,
+  .mouthBounce {
+    transform: none !important;
+  }
+}

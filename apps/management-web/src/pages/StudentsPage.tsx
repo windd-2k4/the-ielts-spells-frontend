@@ -22,7 +22,8 @@ import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from "
 import { Link } from "react-router-dom";
 import type { Page, StudentLifecycleStatus, StudentSummary } from "../academic-types";
 import { date } from "../academic-types";
-import { apiAssetUrl, apiFetch } from "../lib/api";
+import { ApiMediaImage } from "../components/ApiMediaImage";
+import { apiFetch } from "../lib/api";
 
 const PAGE_SIZE = 15;
 type ActivityFilter = "all" | "true" | "false";
@@ -878,10 +879,11 @@ function Avatar({ name, src, active }: { name: string; src: string | null; activ
   return (
     <div className="relative shrink-0">
       {src ? (
-        <img
-          src={apiAssetUrl(src)}
+        <ApiMediaImage
+          src={src}
           alt={name}
           className="h-10 w-10 rounded-xl object-cover ring-1 ring-outline-variant/30"
+          fallback={<span className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-primary/15 to-primary/30 font-black text-sm text-primary shadow-xs">{initial}</span>}
         />
       ) : (
         <span className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-primary/15 to-primary/30 font-black text-sm text-primary shadow-xs">

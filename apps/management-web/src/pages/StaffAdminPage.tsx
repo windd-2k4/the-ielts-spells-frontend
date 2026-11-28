@@ -8,7 +8,8 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import { useAuth } from "../auth/AuthContext";
 import { FormNotice } from "../auth/FormNotice";
-import { apiAssetUrl, apiFetch, apiUpload } from "../lib/api";
+import { ApiMediaImage } from "../components/ApiMediaImage";
+import { apiFetch, apiUpload } from "../lib/api";
 
 type Invitation = { id: string; email: string; fullName: string; intendedRole: Role; status: string; expiresAt: string };
 type Role = "ADMIN" | "TEACHER" | "ADMISSIONS" | "SOCIAL_MEDIA" | "STUDENT_SUPPORT";
@@ -1511,10 +1512,11 @@ function StaffAvatar({
   return (
     <div className="relative shrink-0">
       {src ? (
-        <img
-          src={apiAssetUrl(src)}
+        <ApiMediaImage
+          src={src}
           alt={name}
           className={`${sizeClasses} rounded-xl object-cover ring-1 ring-outline-variant/60 shadow-2xs`}
+          fallback={<span className={`grid ${sizeClasses} place-items-center rounded-xl bg-primary/10 font-black text-primary ring-1 ring-primary/20 shadow-2xs`}>{initial}</span>}
         />
       ) : (
         <span

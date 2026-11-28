@@ -24,6 +24,10 @@ import {
   type ReadingFontScale,
 } from "@/features/reading/readingFontScale";
 import { pauseReadingAttempt, resumeReadingAttempt, saveReadingResponses, submitReadingAttempt } from "@/features/reading/readingApi";
+import {
+  readCachedStudentPreferences,
+  STUDENT_PREFERENCES_EVENT,
+} from "@/features/student-hub/studentPortalPreferences";
 import styles from "./ListeningAttemptPlayer.module.css";
 
 type SaveState = "idle" | "saving" | "saved" | "failed";
@@ -102,6 +106,7 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
   const [activeQuestionKey, setActiveQuestionKey] = useState("");
   const [flaggedKeys, setFlaggedKeys] = useState<Set<string>>(new Set());
   const [fontScale, setFontScale] = useState<ReadingFontScale>("standard");
+  const [countdownWarningEnabled, setCountdownWarningEnabled] = useState(true);
   const [colorTheme, setColorTheme] = useState<ColorTheme>("standard");
 
   const [loading, setLoading] = useState(true);
@@ -132,6 +137,11 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
 
   // Appearance settings
   useEffect(() => {
+    const syncPreferences = () => {
+      setCountdownWarningEnabled(readCachedStudentPreferences().countdownWarning);
+    };
+    syncPreferences();
+    window.addEventListener(STUDENT_PREFERENCES_EVENT, syncPreferences);
     try {
       const savedScale = localStorage.getItem(READING_FONT_SCALE_STORAGE_KEY);
       if (isReadingFontScale(savedScale)) {
@@ -149,6 +159,7 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
     } catch {
       // Ignore localStorage issues
     }
+    return () => window.removeEventListener(STUDENT_PREFERENCES_EVENT, syncPreferences);
   }, []);
 
   const changeTheme = (next: ColorTheme) => {
@@ -841,7 +852,7 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
 
             <div className={styles.headerCenter}>
               {secondsRemaining != null ? (
-                <div className={`${styles.timer} ${secondsRemaining < 300 ? styles.timerWarning : ""}`}>
+                <div className={`${styles.timer} ${countdownWarningEnabled && secondsRemaining < 300 ? styles.timerWarning : ""}`}>
                   <Clock size={16} />
                   <span>{hideTimer ? "--:--" : formatDuration(secondsRemaining)}</span>
                   <button
@@ -1103,7 +1114,7 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
                 {/* 1. Timer */}
                 <div className={styles.sidebarTimerBlock}>
                   <span className={styles.sidebarTimerLabel}>Thời gian làm bài:</span>
-                  <span className={`${styles.sidebarTimerValue} ${secondsRemaining !== null && secondsRemaining <= 300 ? styles.timerWarning : ""}`}>
+                  <span className={`${styles.sidebarTimerValue} ${countdownWarningEnabled && secondsRemaining !== null && secondsRemaining <= 300 ? styles.timerWarning : ""}`}>
                     <Clock size={18} weight="bold" />
                     {secondsRemaining !== null ? formatTime(secondsRemaining) : "00:00"}
                   </span>

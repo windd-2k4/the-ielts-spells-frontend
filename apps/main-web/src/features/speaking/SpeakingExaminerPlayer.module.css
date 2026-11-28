@@ -311,8 +311,7 @@
 /* Right Showcase Stage for Spellie AI Examiner */
 .examinerShowcase {
   position: relative;
-  z-index: 1;
-  pointer-events: none;
+  z-index: 2;
   display: grid;
   place-items: center;
   justify-items: center;
@@ -402,6 +401,91 @@
 .examinerPill span:last-child {
   font-size: 0.73rem;
   color: var(--exam-muted);
+}
+
+.quickRosterBar {
+  position: relative;
+  z-index: 4;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  max-width: 100%;
+  padding: 0.5rem 0.65rem;
+  border-radius: 16px;
+  border: 1px solid var(--exam-line);
+  background: rgba(255, 255, 255, 0.88);
+  box-shadow: 0 10px 26px rgba(41, 37, 40, 0.06);
+  backdrop-filter: blur(10px);
+}
+
+.quickRosterThumbList {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.quickRosterChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 34px;
+  padding: 0.2rem 0.55rem 0.2rem 0.25rem;
+  border-radius: 10px;
+  border: 1px solid var(--exam-line);
+  background: var(--exam-canvas);
+  color: var(--exam-muted);
+  font: inherit;
+  font-size: 0.7rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 150ms ease, background 150ms ease, color 150ms ease, transform 150ms ease;
+}
+
+.quickRosterChip img {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  object-fit: contain;
+  background: #ffffff;
+}
+
+.quickRosterChip:hover {
+  border-color: #c89ca8;
+  color: var(--exam-ink);
+  transform: translateY(-1px);
+}
+
+.quickRosterChipActive {
+  border-color: var(--model-accent, var(--exam-accent));
+  background: var(--exam-accent-wash);
+  color: var(--exam-accent-dark);
+}
+
+.openArenaButton {
+  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.36rem;
+  padding: 0 0.8rem;
+  border-radius: 10px;
+  border: 1px solid #2b2029;
+  background: linear-gradient(135deg, #2d212b 0%, #191319 100%);
+  color: #ffffff;
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 750;
+  cursor: pointer;
+  box-shadow: 0 6px 16px rgba(25, 19, 25, 0.16);
+  transition: transform 150ms ease, box-shadow 150ms ease, border-color 150ms ease;
+}
+
+.openArenaButton:hover {
+  transform: translateY(-1px);
+  border-color: var(--exam-accent);
+  box-shadow: 0 8px 20px rgba(200, 95, 120, 0.25);
 }
 
 .quietNote {
@@ -681,6 +765,7 @@
   background: rgba(20, 17, 20, 0.72);
   border: 1px solid rgba(255, 255, 255, 0.14);
   color: #f8f3f5;
+  transition: background 220ms ease, border-color 220ms ease;
 }
 
 .statusDot {
@@ -704,6 +789,10 @@
 .statusBadge[data-phase="PROCESSING"] .statusDot,
 .statusBadge[data-phase="CONCLUDING"] .statusDot {
   background: #fbbf24;
+}
+
+.statusBadge[data-phase="PROCESSING"] .statusDot {
+  animation: conversationPulse 1.25s ease-in-out infinite;
 }
 
 .statusBadge[data-phase="RECOVERABLE_ERROR"] .statusDot {
@@ -894,6 +983,42 @@
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+.conversationBridge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  min-height: 1.25rem;
+}
+
+.conversationBridge i {
+  width: 0.42rem;
+  height: 0.42rem;
+  border-radius: 50%;
+  background: var(--exam-accent);
+  opacity: 0.28;
+  animation: conversationDot 1.15s ease-in-out infinite;
+}
+
+.conversationBridge i:nth-child(2) { animation-delay: 120ms; }
+.conversationBridge i:nth-child(3) { animation-delay: 240ms; }
+
+@keyframes conversationDot {
+  0%, 60%, 100% { opacity: 0.25; transform: translateY(0); }
+  30% { opacity: 0.9; transform: translateY(-0.18rem); }
+}
+
+@keyframes conversationPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.28); }
+  50% { box-shadow: 0 0 0 0.3rem rgba(251, 191, 36, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .conversationBridge i,
+  .statusBadge[data-phase="PROCESSING"] .statusDot {
+    animation: none;
+  }
 }
 
 .liveListeningRow {

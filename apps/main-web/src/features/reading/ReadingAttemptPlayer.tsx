@@ -22,6 +22,10 @@ import {
   type ReadingFontScale,
 } from "./readingFontScale";
 import { pauseReadingAttempt, resumeReadingAttempt, saveReadingResponses, submitReadingAttempt } from "./readingApi";
+import {
+  readCachedStudentPreferences,
+  STUDENT_PREFERENCES_EVENT,
+} from "@/features/student-hub/studentPortalPreferences";
 import styles from "./ReadingAttemptPlayer.module.css";
 
 type SaveState = "idle" | "saving" | "saved" | "failed";
@@ -105,12 +109,21 @@ function ReadingAttemptContent({ attemptId }: { attemptId: string }) {
   const [activeQuestionKey, setActiveQuestionKey] = useState("");
   const [flaggedKeys, setFlaggedKeys] = useState<Set<string>>(new Set());
   const [fontScale, setFontScale] = useState<ReadingFontScale>("standard");
+  const [autoSaveEnabled, setAutoSaveEnabled] = useState(true);
+  const [countdownWarningEnabled, setCountdownWarningEnabled] = useState(true);
   const [colorTheme, setColorTheme] = useState<ColorTheme>("standard");
   const [controlLayout, setControlLayout] = useState<ControlLayout>("bottom");
   const [annotations, setAnnotations] = useState<ReadingAnnotation[]>([]);
   const [notesOpen, setNotesOpen] = useState(false);
 
   useEffect(() => {
+    const syncPreferences = () => {
+      const prefs = readCachedStudentPreferences();
+      setAutoSaveEnabled(prefs.autoSaveAnswers);
+      setCountdownWarningEnabled(prefs.countdownWarning);
+    };
+    syncPreferences();
+    window.addEventListener(STUDENT_PREFERENCES_EVENT, syncPreferences);
     try {
       const savedScale = localStorage.getItem(READING_FONT_SCALE_STORAGE_KEY);
       if (isReadingFontScale(savedScale)) {
@@ -125,6 +138,7 @@ function ReadingAttemptContent({ attemptId }: { attemptId: string }) {
       if (savedTheme && ["standard", "eye-care", "dark"].includes(savedTheme)) setColorTheme(savedTheme);
       if (localStorage.getItem("ielts_exam_control_layout") === "sidebar") setControlLayout("sidebar");
     } catch {}
+    return () => window.removeEventListener(STUDENT_PREFERENCES_EVENT, syncPreferences);
   }, []);
 
   function changeFontScale(scale: ReadingFontScale) {
@@ -334,8 +348,10 @@ function ReadingAttemptContent({ attemptId }: { attemptId: string }) {
     setSaveError("");
     setAnswers((current) => ({ ...current, [questionKey]: answer }));
     window.clearTimeout(saveTimerRef.current);
-    saveTimerRef.current = window.setTimeout(() => { void flushRef.current(); }, 900);
-  }, [attemptId]);
+    if (autoSaveEnabled) {
+      saveTimerRef.current = window.setTimeout(() => { void flushRef.current(); }, 900);
+    }
+  }, [attemptId, autoSaveEnabled]);
 
   useEffect(() => {
     if (!attempt || !timerRunning || remainingSeconds === 0) return undefined;
@@ -606,7 +622,7 @@ function ReadingAttemptContent({ attemptId }: { attemptId: string }) {
           </>
         ) : null}
         <button type="button" onClick={() => void toggleFullscreen()} className={styles.iconButton} aria-label={isFullscreen ? "Thoát toàn màn hình" : "Toàn màn hình"}>{isFullscreen ? <CornersIn size={20} /> : <CornersOut size={20} />}</button>
-        <div className={`${styles.timer} ${remainingSeconds <= 300 ? styles.timerWarning : ""}`} role="timer" aria-label={`Thời gian còn lại ${formatDuration(remainingSeconds)}`}><Clock size={19} aria-hidden="true" /><span>{formatDuration(remainingSeconds)}</span><small>còn lại</small></div>
+        <div className={`${styles.timer} ${countdownWarningEnabled && remainingSeconds <= 300 ? styles.timerWarning : ""}`} role="timer" aria-label={`Thời gian còn lại ${formatDuration(remainingSeconds)}`}><Clock size={19} aria-hidden="true" /><span>{formatDuration(remainingSeconds)}</span><small>còn lại</small></div>
         <button type="button" onClick={() => setShowSubmitConfirmation(true)} disabled={isSubmitting} className={styles.submitButton}><PaperPlaneTilt size={18} aria-hidden="true" />Nộp bài</button>
       </div>
     </header>
@@ -702,7 +718,7 @@ function ReadingAttemptContent({ attemptId }: { attemptId: string }) {
             {/* 1. Timer */}
             <div className={styles.sidebarTimerBlock}>
               <span className={styles.sidebarTimerLabel}>Thời gian làm bài:</span>
-              <span className={`${styles.sidebarTimerValue} ${remainingSeconds <= 300 ? styles.timerWarning : ""}`}>
+              <span className={`${styles.sidebarTimerValue} ${countdownWarningEnabled && remainingSeconds <= 300 ? styles.timerWarning : ""}`}>
                 <Clock size={18} weight="bold" />
                 {formatDuration(remainingSeconds)}
               </span>

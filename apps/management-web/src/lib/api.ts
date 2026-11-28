@@ -68,6 +68,35 @@ export async function apiUpload<T>(path: string, body: FormData, method = "POST"
   return response.status === 204 ? undefined as T : response.json();
 }
 
+export type ApiUploadTask<T> = { promise: Promise<T>; cancel: () => void };
+
+/** Multipart upload with real progress and cancellation for direct canvas file drops. */
+export function apiUploadWithProgress<T>(path: string, body: FormData, onProgress: (percent: number) => void, method = "POST"): ApiUploadTask<T> {
+  const controller = new AbortController();
+  const promise = (async () => {
+    const {data} = await supabase.auth.getSession();
+    if (controller.signal.aborted) throw new DOMException("Đã hủy tải ảnh.", "AbortError");
+    return new Promise<T>((resolve, reject) => {
+      const request = new XMLHttpRequest();
+      request.open(method, `${API_URL}${path}`);
+      if (data.session?.access_token) request.setRequestHeader("Authorization", `Bearer ${data.session.access_token}`);
+      request.upload.addEventListener("progress", event => {
+        if (event.lengthComputable) onProgress(Math.max(0, Math.min(100, Math.round((event.loaded / event.total) * 100))));
+      });
+      request.addEventListener("load", () => {
+        const payload = request.responseText ? (() => { try { return JSON.parse(request.responseText); } catch { return request.responseText; } })() : undefined;
+        if (request.status >= 200 && request.status < 300) { onProgress(100); resolve(payload as T); return; }
+        reject(responseError(new Response(null, {status: request.status}), payload));
+      });
+      request.addEventListener("error", () => reject(new Error("Không thể kết nối máy chủ tải ảnh.")));
+      request.addEventListener("abort", () => reject(new DOMException("Đã hủy tải ảnh.", "AbortError")));
+      controller.signal.addEventListener("abort", () => request.abort(), {once: true});
+      request.send(body);
+    });
+  })();
+  return { promise, cancel: () => controller.abort() };
+}
+
 export async function apiBlob(path: string): Promise<Blob> {
   const {data} = await supabase.auth.getSession();
   let response = await sendMultipart(path, {method: "GET"}, data.session?.access_token);
