@@ -4,7 +4,6 @@ import { useState } from "react";
 import { StudentTopbar } from "./StudentTopbar";
 import { StudentMobileNav } from "./StudentMobileNav";
 import { SpelliePreviewProvider } from "./SpelliePreviewProvider";
-import { QuickLookupOverlay } from "@/features/dictionary/QuickLookupOverlay";
 import styles from "./StudentHubLayout.module.css";
 
 export function StudentHubLayout({ children }: { children: React.ReactNode }) {
@@ -27,7 +26,6 @@ export function StudentHubLayout({ children }: { children: React.ReactNode }) {
           onClose={() => setMobileMenuOpen(false)}
         />
       </div>
-      <QuickLookupOverlay />
     </SpelliePreviewProvider>
   );
 }

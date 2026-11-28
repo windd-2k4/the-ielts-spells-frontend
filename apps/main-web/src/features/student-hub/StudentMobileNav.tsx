@@ -17,7 +17,6 @@ import {
   Robot,
   Sparkle,
   SquaresFour,
-  Translate,
   UserGear,
   X,
 } from "@phosphor-icons/react";
@@ -45,7 +44,6 @@ const groups = [
     { href: "/student/practice", label: "Phòng luyện 4 kỹ năng", icon: PencilSimpleLine },
     ...(AI_EXAMINER_ENABLED ? [{ href: "/student/practice?skill=SPEAKING&type=FULL_TEST&experience=AI_EXAMINER", label: "AI Speaking Examiner", icon: Microphone }] : []),
     { href: "/student/flashcards", label: "Sổ từ vựng & Flashcards", icon: Cards },
-    { href: "/student/dictionary", label: "Từ điển & Dịch Anh-Việt", icon: Translate },
     { href: "/student/courses", label: "Khóa học của tôi", icon: GraduationCap },
     { href: "/student/schedule", label: "Lịch học", icon: CalendarCheck },
   ] },
