@@ -18,12 +18,14 @@ import {
   Sparkle,
   SquaresFour,
   Target,
+  Translate,
   User,
 } from "@phosphor-icons/react";
 import { useStudentSession } from "@/features/student-auth/StudentSessionProvider";
 import { useStudentPortal } from "@/features/student-hub/StudentPortalProvider";
 import { useStudentNotifications } from "@/features/student-hub/StudentNotificationProvider";
 import { NotificationDropdown } from "@/features/student-hub/NotificationDropdown";
+import { openQuickDictionary } from "@/features/dictionary/QuickLookupOverlay";
 import { getStudentCoursesHref } from "./studentCourseNav";
 import styles from "./StudentTopbar.module.css";
 
@@ -35,6 +37,7 @@ const NAV_ITEMS = [
   { href: "/student/assignments", label: "Bài tập", icon: BookOpenText },
   { href: "/student/practice", label: "Luyện đề", icon: PencilSimpleLine },
   { href: "/student/flashcards", label: "Sổ từ", icon: Cards },
+  { href: "/student/dictionary", label: "Từ điển", icon: Translate },
   { href: "/student/courses", label: "Khóa học", icon: GraduationCap },
   { href: "/student/progress", label: "Tiến độ", icon: ChartLineUp },
 ];
@@ -149,6 +152,15 @@ export function StudentTopbar({ onToggleMobileMenu }: StudentTopbarProps) {
           </nav>
 
           <div className={styles.actions}>
+            <button
+              type="button"
+              className={styles.iconActionBtn}
+              aria-label="Mở tra từ & dịch nhanh"
+              title="Tra từ & Dịch nhanh"
+              onClick={() => openQuickDictionary()}
+            >
+              <Translate size={17} weight="bold" />
+            </button>
             <div className={styles.notificationWrapper}>
               <button
                 ref={bellButtonRef}

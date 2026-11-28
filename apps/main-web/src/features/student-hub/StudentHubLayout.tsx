@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { StudentTopbar } from "./StudentTopbar";
 import { StudentMobileNav } from "./StudentMobileNav";
+import { QuickLookupOverlay } from "@/features/dictionary/QuickLookupOverlay";
 import styles from "./StudentHubLayout.module.css";
 
 export function StudentHubLayout({ children }: { children: React.ReactNode }) {
@@ -23,6 +24,8 @@ export function StudentHubLayout({ children }: { children: React.ReactNode }) {
         isOpen={mobileMenuOpen}
         onClose={() => setMobileMenuOpen(false)}
       />
+
+      <QuickLookupOverlay />
     </div>
   );
 }

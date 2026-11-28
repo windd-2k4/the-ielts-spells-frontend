@@ -5,6 +5,7 @@
   "scripts": {
     "dev:main": "pnpm --filter @ielts/main-web dev",
     "dev:management": "pnpm --filter @ielts/management-web dev",
+    "dev:mobile": "node ../the-ielts-spells-mobile/scripts/dev-web.mjs",
     "build": "pnpm -r --if-present build",
     "typecheck": "pnpm -r --if-present typecheck"
   }

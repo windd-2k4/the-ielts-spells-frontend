@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { SquaresFour, BookOpenText, PencilSimpleLine, GraduationCap, CalendarCheck, MapTrifold, ChartLineUp, ClockCounterClockwise, Robot, ArrowLeft, ChatCircle, Cards } from "@phosphor-icons/react";
+import { SquaresFour, BookOpenText, PencilSimpleLine, GraduationCap, CalendarCheck, MapTrifold, ChartLineUp, ClockCounterClockwise, Robot, ArrowLeft, ChatCircle, Cards, Translate } from "@phosphor-icons/react";
 import { useStudentPortal } from "./StudentPortalProvider";
 import { getStudentCoursesHref } from "./studentCourseNav";
 import styles from "./StudentHubLayout.module.css";
@@ -13,6 +13,7 @@ const groups = [
     { href: "/student/assignments", label: "Bài tập", icon: BookOpenText },
     { href: "/student/practice", label: "Luyện đề", icon: PencilSimpleLine },
     { href: "/student/flashcards", label: "Sổ từ vựng", icon: Cards },
+    { href: "/student/dictionary", label: "Từ điển & Dịch", icon: Translate },
     { href: "/student/courses", label: "Khóa học của tôi", icon: GraduationCap },
     { href: "/student/schedule", label: "Lịch học", icon: CalendarCheck },
   ] },
