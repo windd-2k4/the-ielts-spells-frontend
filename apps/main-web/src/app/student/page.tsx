@@ -25,6 +25,7 @@ import {
 import { formatBand, formatDateTime } from "@/features/student-hub/studentPortalViewModel";
 import { PlacementTestBanner } from "@/features/placement-test/PlacementTestBanner";
 import { StudentSpellieHero } from "@/features/student-hub/StudentSpellieHero";
+import { TopDictionarySearchBar } from "@/features/dictionary/TopDictionarySearchBar";
 import styles from "@/features/student-hub/StudentLearningOverview.module.css";
 
 const weekdays = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
@@ -191,6 +192,7 @@ export default function StudentDashboardPage() {
 
   return (
     <div className={styles.overview}>
+      <TopDictionarySearchBar />
       <PlacementTestBanner />
 
       {error && (
