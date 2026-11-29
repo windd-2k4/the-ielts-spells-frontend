@@ -6,6 +6,7 @@
     "dev:main": "pnpm --filter @ielts/main-web dev",
     "dev:management": "pnpm --filter @ielts/management-web dev",
     "build": "pnpm -r --if-present build",
+    "test": "pnpm -r --if-present test",
     "typecheck": "pnpm -r --if-present typecheck"
   }
 }
