@@ -5,6 +5,7 @@ import { StudentHubLayout } from "@/features/student-hub/StudentHubLayout";
 import { StudentPortalProvider } from "@/features/student-hub/StudentPortalProvider";
 import { StudentNotificationProvider } from "./StudentNotificationProvider";
 import { WritingEvaluationNotifier } from "./WritingEvaluationNotifier";
+import { StudentPlanProvider } from "@/features/student-plans/StudentPlanProvider";
 
 export function StudentHubShellGuard({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -25,7 +26,7 @@ export function StudentHubShellGuard({ children }: { children: React.ReactNode }
   }
 
   return (
-    <StudentNotificationProvider>
+    <StudentPlanProvider><StudentNotificationProvider>
       {isExamWorkspacePage ? (
         <>
           {children}
@@ -37,6 +38,6 @@ export function StudentHubShellGuard({ children }: { children: React.ReactNode }
           <WritingEvaluationNotifier />
         </StudentPortalProvider>
       )}
-    </StudentNotificationProvider>
+    </StudentNotificationProvider></StudentPlanProvider>
   );
 }

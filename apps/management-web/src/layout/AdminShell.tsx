@@ -1,6 +1,6 @@
 import {
   BookOpenText, Books, CaretLeft, CaretRight, ChalkboardTeacher, ChartDonut, Heart, List, Megaphone, NotePencil, PaperPlaneTilt, Receipt, SignOut,
-  SlidersHorizontal, Users, UsersThree, X,
+  Graph, GearSix, SlidersHorizontal, Users, UsersThree, X,
 } from "@phosphor-icons/react";
 import type { UserRole } from "@ielts/contracts";
 import { useEffect, useState } from "react";
@@ -77,6 +77,7 @@ const navSections: Array<{ title: string; items: Array<{ to: string; label: stri
   {
     title: "NỘI DUNG ĐÀO TẠO",
     items: [
+      { to: "/adaptive-learning", label: "Adaptive Learning Studio", icon: Graph, roles: ["admin", "admissions"] },
       { to: "/library", label: "Kho học liệu", icon: Books, roles: ["admin", "teacher"] },
       { to: "/cms", label: "Nội dung truyền thông", icon: Megaphone, roles: ["admin", "social_media"] },
     ],
@@ -88,6 +89,7 @@ const navSections: Array<{ title: string; items: Array<{ to: string; label: stri
       { to: "/billing", label: "Tài chính & Hóa đơn", icon: Receipt, roles: ["admin", "admissions"] },
       { to: "/support/courses", label: "Học viên được hỗ trợ", icon: Heart, roles: ["student_support"] },
       { to: "/staff", label: "Nhân sự", icon: UsersThree, roles: ["admin"] },
+      { to: "/settings", label: "Cấu hình", icon: GearSix, roles: ["admin"] },
     ],
   },
 ];

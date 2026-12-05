@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Bell,
+  ArrowUpRight,
   Cards,
   BookOpenText,
   CaretDown,
@@ -32,6 +33,7 @@ import { ApiMediaImage } from "@/components/ApiMediaImage";
 import { getStudentCoursesHref } from "./studentCourseNav";
 import { useSpelliePreview, type SpellieNavId } from "./SpelliePreviewProvider";
 import styles from "./StudentTopbar.module.css";
+import { useStudentPlan } from "@/features/student-plans/StudentPlanProvider";
 
 interface StudentTopbarProps { onToggleMobileMenu?: () => void; }
 
@@ -51,6 +53,7 @@ export function StudentTopbar({ onToggleMobileMenu }: StudentTopbarProps) {
   const pathname = usePathname();
   const { session, signOut } = useStudentSession();
   const { data } = useStudentPortal();
+  const { data: access, loading: planLoading, error: planError } = useStudentPlan();
   const { unreadCount } = useStudentNotifications();
   const { theme, toggleTheme } = useTheme();
   const { previewNavPose, clearNavPreview } = useSpelliePreview();
@@ -298,6 +301,7 @@ export function StudentTopbar({ onToggleMobileMenu }: StudentTopbarProps) {
                   </div>
                   <div className={styles.menuList}>
                     <Link href="/student/settings" onClick={() => setDropdownOpen(false)} className={styles.menuItem}><User size={17} />Hồ sơ của tôi</Link>
+                    <Link href="/student/plans" onClick={() => setDropdownOpen(false)} className={`${styles.menuItem} ${styles.planMenuItem}`}><Sparkle size={17} /><span><strong>Gói học tập</strong><small>{planLoading ? "Đang tải gói…" : planError || !access ? "Xem gói và quyền AI" : access.plan === "PRO" ? `Pro · còn ${access.remainingThisWeek}/${access.weeklyLimit} lượt AI` : "Cơ bản · Nâng cấp Pro"}</small></span><ArrowUpRight size={15} /></Link>
                     <Link href="/student/roadmap" onClick={() => setDropdownOpen(false)} className={styles.menuItem}><Target size={17} />Mục tiêu &amp; lộ trình</Link>
                     <button
                       type="button"

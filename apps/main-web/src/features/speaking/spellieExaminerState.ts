@@ -230,6 +230,46 @@ export interface VadTurnPolicy {
   minSpeechSegments: number;
 }
 
+export type InterimTurnSignal = "EXPLICIT_END" | "REPEAT_REQUEST" | "HESITATING" | "NONE";
+
+/**
+ * Classify a best-effort browser transcript used only for turn-taking.
+ * Explicit endings must be at the stable tail so phrases such as
+ * "that's all I remember, but nowadays..." do not end the turn early.
+ */
+export function classifyInterimTurnSignal(transcript: string): InterimTurnSignal {
+  const normalized = transcript
+    .toLowerCase()
+    .replace(/[’‘]/g, "'")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/[.!?,;:]+$/g, "")
+    .trim();
+
+  if (!normalized) return "NONE";
+  if (/(?:^|\s)(?:(?:could|can|would) you (?:please )?repeat (?:the|that) question|(?:please )?(?:repeat|say) (?:that|the question) again)$/.test(normalized)) {
+    return "REPEAT_REQUEST";
+  }
+  if (/(?:^|\s)that(?:'s| is) (?:about it|all(?: i wanted to say)?)$/.test(normalized)) {
+    return "EXPLICIT_END";
+  }
+  if (/(?:^|\s)(?:um+|uh+|erm+|er+|hmm+)$/.test(normalized)) {
+    return "HESITATING";
+  }
+  return "NONE";
+}
+
+/** Return the total silence window for the current interim turn-taking signal. */
+export function interimTurnSilenceMs(
+  signal: InterimTurnSignal,
+  examState: SpeakingExamState | null | undefined,
+  defaultSilenceMs: number,
+): number {
+  if (signal === "EXPLICIT_END") return 700;
+  if (signal === "HESITATING") return examState === "PART_3" ? 3_800 : 3_200;
+  return defaultSilenceMs;
+}
+
 export type VadStopDecision =
   | { action: "ignore" }
   | { action: "stop_now" }

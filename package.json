@@ -7,6 +7,12 @@
     "dev:management": "pnpm --filter @ielts/management-web dev",
     "build": "pnpm -r --if-present build",
     "test": "pnpm -r --if-present test",
-    "typecheck": "pnpm -r --if-present typecheck"
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test:e2e": "playwright test",
+    "test:e2e:main": "playwright test --project=main-web",
+    "test:e2e:management": "playwright test --project=management-web"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2"
   }
 }

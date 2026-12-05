@@ -1239,7 +1239,7 @@ export function WritingWordReviewModal({
                   </span>
                 </div>
                 <p className="mt-1 text-[11px] text-white/80">
-                  Làm tròn đến 0.5 theo quy tắc chính thức của IELTS.
+                  Làm tròn đến 0.5 theo quy ước của hệ thống.
                 </p>
                 {evaluation.overallBandAi != null && (
                   <div className="mt-3 flex items-center justify-between rounded-xl bg-black/20 px-3 py-1.5 text-xs">

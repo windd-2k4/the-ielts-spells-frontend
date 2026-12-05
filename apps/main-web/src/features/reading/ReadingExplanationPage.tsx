@@ -1,5 +1,7 @@
 "use client";
 
+import { useTheme } from "@/features/theme/ThemeContext";
+
 import type { ReadingAnswer, ReadingQuestion, ReadingQuestionGroup, ReadingQuestionResult, ReadingSection, StudentReadingAttempt } from "@ielts/contracts";
 import {
   ArrowDown, ArrowLeft, ArrowSquareOut, CaretDown, CaretUp, ChatCircleDots, Check, CheckCircle, CircleNotch, Eye,
@@ -99,6 +101,8 @@ function ReadingExplanationContent({
   // Appearance controls
   const [fontScale, setFontScale] = useState<ReadingFontScale>("standard");
   const [colorTheme, setColorTheme] = useState<ColorTheme>("standard");
+  const { theme: workspaceTheme, setTheme: setWorkspaceTheme } = useTheme();
+  const effectiveColorTheme = workspaceTheme === "dark" ? "dark" : colorTheme === "dark" ? "standard" : colorTheme;
 
   const passageRef = useRef<HTMLDivElement | null>(null);
   const passagePaneRef = useRef<HTMLElement | null>(null);
@@ -127,6 +131,7 @@ function ReadingExplanationContent({
 
   const changeColorTheme = (theme: ColorTheme) => {
     setColorTheme(theme);
+    setWorkspaceTheme(theme === "dark" ? "dark" : "light");
     if (typeof window !== "undefined") localStorage.setItem("ielts_exam_color_theme", theme);
   };
 
@@ -341,7 +346,7 @@ function ReadingExplanationContent({
     "--review-content-size": `${activeFontScale.pixels}px`,
     "--review-content-line-height": activeFontScale.lineHeight,
   } as CSSProperties;
-  const themeClass = colorTheme === "sepia" ? styles.themeSepia : colorTheme === "dark" ? styles.themeDark : styles.themeStandard;
+  const themeClass = effectiveColorTheme === "sepia" ? styles.themeSepia : effectiveColorTheme === "dark" ? styles.themeDark : styles.themeStandard;
 
   return (
     <ReadingOptionMapContext.Provider value={optionMap}>
@@ -395,13 +400,13 @@ function ReadingExplanationContent({
           </div>
 
           <div className={styles.controlPill} title="Chế độ màu hiển thị">
-            <button type="button" className={`${styles.controlButton} ${colorTheme === "standard" ? styles.controlButtonActive : ""}`} onClick={() => changeColorTheme("standard")} aria-label="Chuẩn">
+            <button type="button" className={`${styles.controlButton} ${effectiveColorTheme === "standard" ? styles.controlButtonActive : ""}`} onClick={() => changeColorTheme("standard")} aria-label="Chuẩn">
               <Sun size={14} />
             </button>
-            <button type="button" className={`${styles.controlButton} ${colorTheme === "sepia" ? styles.controlButtonActive : ""}`} onClick={() => changeColorTheme("sepia")} aria-label="Giấy Sepia">
+            <button type="button" className={`${styles.controlButton} ${effectiveColorTheme === "sepia" ? styles.controlButtonActive : ""}`} onClick={() => changeColorTheme("sepia")} aria-label="Giấy Sepia">
               <Eye size={14} />
             </button>
-            <button type="button" className={`${styles.controlButton} ${colorTheme === "dark" ? styles.controlButtonActive : ""}`} onClick={() => changeColorTheme("dark")} aria-label="Ban đêm">
+            <button type="button" className={`${styles.controlButton} ${effectiveColorTheme === "dark" ? styles.controlButtonActive : ""}`} onClick={() => changeColorTheme("dark")} aria-label="Ban đêm">
               <Moon size={14} />
             </button>
           </div>

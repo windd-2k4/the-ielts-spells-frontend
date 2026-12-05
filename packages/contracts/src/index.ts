@@ -1,3 +1,9 @@
+/** A manual Pro upgrade request; independent of financial transactions. */
+export type StudentPlanUpgradeRequest = {
+  id: string; studentId: string; fullName: string; studentCode: string; email: string | null;
+  status: "PENDING" | "APPROVED" | "REJECTED"; requestedAt: string; resolvedAt: string | null;
+};
+
 /** Roles issued in the Supabase JWT and accepted by the current application. */
 export const userRoles = [
   "admin",
@@ -19,6 +25,18 @@ export const managementRoles = [
 ] as const satisfies readonly UserRole[];
 
 export type ManagementRole = (typeof managementRoles)[number];
+
+export interface CreateConsultationRequest {
+  fullName: string;
+  phone: string;
+  email: string | null;
+  currentLevel: string;
+  targetBand: number;
+  interestedProgram: string;
+  notes: string | null;
+}
+
+export interface ConsultationReceipt { id: string; }
 
 export interface CourseSummary {
   id: string;
@@ -627,6 +645,12 @@ export type SpeakingExaminerTurnKind =
   | "FOLLOW_UP"
   | "CLOSING";
 
+export type SpeakingSupportPromptType =
+  | "SILENCE_REMINDER"
+  | "REPEAT_REQUEST"
+  | "UNCLEAR_RETRY"
+  | "OFF_TOPIC_REDIRECT";
+
 export interface SpeakingExaminerTurn {
   turnId: string;
   sequenceNo: number;
@@ -638,6 +662,9 @@ export interface SpeakingExaminerTurn {
   preparationTimeSeconds: number | null;
   answerTimeSeconds: number | null;
   adaptiveFollowUp?: boolean;
+  supportPromptType?: SpeakingSupportPromptType | null;
+  supportPromptText?: string | null;
+  supportAudioUrl?: string | null;
 }
 
 export interface SpeakingExaminerPolicy {
@@ -673,7 +700,12 @@ export interface SpeakingExaminerSession {
   part2PrepRemainingSeconds?: number | null;
 }
 
-export type SpeakingTurnEndReason = "VAD_SILENCE" | "MAX_DURATION" | "MANUAL_STOP";
+export type SpeakingTurnEndReason =
+  | "VAD_SILENCE"
+  | "EXPLICIT_END_SIGNAL"
+  | "NO_RESPONSE"
+  | "MAX_DURATION"
+  | "MANUAL_STOP";
 
 export interface SpeakingTurnLatencyMetrics {
   storageReadMs: number;
@@ -698,18 +730,26 @@ export interface SpeakingExamPartTwoReadyRequest {
   stateVersion: number;
 }
 
+export interface SpeakingSupportPromptRequest {
+  clientPromptId: string;
+  examinerTurnId: string;
+  stateVersion: number;
+  type: "SILENCE_REMINDER" | "REPEAT_REQUEST";
+}
+
 export interface AbortSpeakingExamSessionRequest {
   stateVersion: number;
 }
 
 export interface SpeakingExaminerTurnSubmission {
   sessionId: string;
-  studentTurnId: string;
+  studentTurnId: string | null;
   state: SpeakingExamState;
   stateVersion: number;
   adaptiveFollowUpsUsed: number;
   nextTurn: SpeakingExaminerTurn | null;
   examCompleted: boolean;
+  retryRequired?: boolean;
   latency?: SpeakingTurnLatencyMetrics | null;
   part2PrepDeadlineAt?: string | null;
   part2PrepRemainingSeconds?: number | null;
@@ -885,3 +925,41 @@ export interface SpeakingVocabLookupResponse {
   synonyms: string[];
   examples: SpeakingVocabExample[];
 }
+
+export type ZoomSyncJobState = "QUEUED" | "PROCESSING" | "RETRY" | "READY" | "NEEDS_MAPPING" | "FAILED" | "LIVE" | "WAITING_CHAT";
+export interface ZoomAttendanceJob {
+  id: string;
+  meetingId: string;
+  meetingUuid: string;
+  startedAt: string;
+  status: ZoomSyncJobState;
+  attempts: number;
+  message: string | null;
+  updatedAt: string | null;
+  source: "CLOUD" | "BASIC";
+  endedAt: string | null;
+  autoDraftedAt: string | null;
+}
+export interface ZoomAttendanceSyncStatus {
+  enabled: boolean;
+  configured: boolean;
+  meetingId: string | null;
+  meetingUuid: string | null;
+  jobs: ZoomAttendanceJob[];
+  mode: "CLOUD" | "BASIC";
+}
+export interface ZoomLocalChatTicket {
+  token: string;
+  jobId: string;
+  meetingUuid: string;
+  meetingId: string;
+  startedAt: string;
+  expiresAt: string;
+}
+export type StudentAiFeature = "SPEAKING_EXAMINER" | "SPEAKING_EVALUATION" | "WRITING_EVALUATION";
+export type StudentAccessPlan = {
+  studentId: string; plan: "BASIC" | "PRO"; weeklyLimit: number; revision: number; usedThisWeek: number; remainingThisWeek: number;
+  weekStartsAt: string; resetsAt: string;
+  features: Record<StudentAiFeature, { used: number; available: boolean }>;
+};
+export * from "@ielts/contracts/adaptive-learning";

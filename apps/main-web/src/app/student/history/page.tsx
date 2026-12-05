@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
+import { ApiMediaImage } from "@/components/ApiMediaImage";
 import {
   BookOpenText,
   CaretLeft,
@@ -31,7 +33,7 @@ interface SkillTab {
 }
 
 const SKILL_TABS: SkillTab[] = [
-  { id: "ALL", label: "Tất cả", icon: SquaresFour, color: "text-[#64748B]" },
+  { id: "ALL", label: "Tất cả", icon: SquaresFour, color: "text-[var(--student-text-muted)]" },
   { id: "WRITING", label: "Writing", icon: PencilSimpleLine, color: "text-[#9A5B22]" },
   { id: "SPEAKING", label: "Speaking", icon: Microphone, color: "text-[#7957A2]" },
   { id: "READING", label: "Reading", icon: BookOpenText, color: "text-[#894C5B]" },
@@ -40,6 +42,22 @@ const SKILL_TABS: SkillTab[] = [
 ];
 
 const PAGE_SIZE = 10;
+const SKILL_ILLUSTRATIONS: Record<string, string> = {
+  READING: "/images/practice/reading-orbit-book.png",
+  LISTENING: "/images/practice/listening-orbit-headphones.png",
+  WRITING: "/images/practice/writing-orbit-pen.png",
+  SPEAKING: "/images/practice/speaking-orbit-microphone.png",
+};
+
+function AttemptIllustration({ skill, coverUrl }: { skill: string; coverUrl?: string }) {
+  const [failed, setFailed] = useState(false);
+  const source = Object.hasOwn(SKILL_ILLUSTRATIONS, skill) ? SKILL_ILLUSTRATIONS[skill] : null;
+  const Icon = SKILL_TABS.find(tab => tab.id === skill)?.icon ?? BookOpenText;
+  const fallback = source && !failed ? <Image src={source} alt="" fill sizes="64px" className="object-cover" onError={() => setFailed(true)} /> : <Icon size={24} weight="regular" />;
+  return <span aria-hidden="true" className="relative grid h-12 w-16 shrink-0 place-items-center overflow-hidden rounded-lg border border-[var(--student-border)] bg-[var(--student-canvas)] text-[var(--student-text-muted)]">
+    {coverUrl ? <ApiMediaImage src={coverUrl} alt="" loading="lazy" className="h-full w-full object-cover" fallback={fallback} /> : fallback}
+  </span>;
+}
 
 /** Format elapsed duration between startedAt and submittedAt (e.g. 01:12 or 45:30) */
 function formatAttemptDuration(startedAt: string | null, submittedAt: string | null): string {
@@ -243,10 +261,10 @@ export default function StudentHistoryPage() {
             <ChartLineUp size={18} weight="bold" />
           </div>
           <div>
-            <h1 className="text-lg sm:text-xl font-bold text-[#1E1B18] dark:text-[#F5F0F3] tracking-tight">
+            <h1 className="text-lg sm:text-xl font-bold text-[var(--student-text)] dark:text-[#F5F0F3] tracking-tight">
               Lịch sử làm bài &amp; Tiến độ
             </h1>
-            <p className="text-[11px] text-[#6F676C] dark:text-[#BEB2BC]">
+            <p className="text-[11px] text-[var(--student-text-muted)] dark:text-[#BEB2BC]">
               Theo dõi và xem lại kết quả các bài thi đã làm trong hệ thống
             </p>
           </div>
@@ -254,7 +272,7 @@ export default function StudentHistoryPage() {
       </div>
 
       {/* Main Content Card */}
-      <div className="bg-white dark:bg-[#221E24] rounded-xl border border-[#E8E2D5] dark:border-[#403640] p-4 sm:p-5 shadow-2xs space-y-4">
+      <div className="bg-white dark:bg-[#221E24] rounded-xl border border-[var(--student-border)] dark:border-[#403640] p-4 sm:p-5 shadow-2xs space-y-4">
         {/* Skill Filter Pills */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-none">
           {SKILL_TABS.map((tab) => {
@@ -270,7 +288,7 @@ export default function StudentHistoryPage() {
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all shrink-0 cursor-pointer ${
                   isActive
                     ? "bg-[#894C5B] dark:bg-[#BE4F74] text-white shadow-xs font-bold"
-                    : "bg-[#F8F6F7] dark:bg-[#2C2630] text-[#64748B] dark:text-[#BEB2BC] hover:text-[#1E1B18] dark:hover:text-[#F5F0F3] hover:bg-[#EFECEF] dark:hover:bg-[#342B35] border border-[#F0E8ED] dark:border-[#403640]"
+                    : "bg-[var(--student-canvas)] dark:bg-[#2C2630] text-[var(--student-text-muted)] dark:text-[#BEB2BC] hover:text-[#1E1B18] dark:hover:text-[#F5F0F3] hover:bg-[#EFECEF] dark:hover:bg-[#342B35] border border-[#F0E8ED] dark:border-[#403640]"
                 }`}
               >
                 <IconComponent
@@ -309,7 +327,7 @@ export default function StudentHistoryPage() {
                 setStatusFilter(e.target.value as "ALL" | "COMPLETED" | "IN_PROGRESS");
                 setCurrentPage(1);
               }}
-              className="text-xs bg-[#F8F6F7] dark:bg-[#2C2630] border border-[#E8E2D5] dark:border-[#403640] rounded-lg px-2.5 py-1.5 text-[#1E1B18] dark:text-[#F5F0F3] font-medium outline-hidden hover:border-[#894C5B]/40 focus:border-[#894C5B] focus:bg-white dark:focus:bg-[#342B35] transition-colors cursor-pointer"
+              className="text-xs bg-[var(--student-canvas)] dark:bg-[#2C2630] border border-[var(--student-border)] dark:border-[#403640] rounded-lg px-2.5 py-1.5 text-[var(--student-text)] dark:text-[#F5F0F3] font-medium outline-hidden hover:border-[#894C5B]/40 focus:border-[#894C5B] focus:bg-white dark:focus:bg-[#342B35] transition-colors cursor-pointer"
             >
               <option value="ALL">Tất cả trạng thái</option>
               <option value="COMPLETED">Đã hoàn thành</option>
@@ -326,7 +344,7 @@ export default function StudentHistoryPage() {
                   setSearchQuery(e.target.value);
                   setCurrentPage(1);
                 }}
-                className="w-44 sm:w-56 text-xs bg-[#F8F6F7] dark:bg-[#2C2630] border border-[#E8E2D5] dark:border-[#403640] rounded-lg pl-7.5 pr-7 py-1.5 text-[#1E1B18] dark:text-[#F5F0F3] placeholder-[#94A3B8] dark:placeholder-[#91858F] outline-hidden focus:border-[#894C5B] focus:bg-white dark:focus:bg-[#342B35] transition-all"
+                className="w-44 sm:w-56 text-xs bg-[var(--student-canvas)] dark:bg-[#2C2630] border border-[var(--student-border)] dark:border-[#403640] rounded-lg pl-7.5 pr-7 py-1.5 text-[var(--student-text)] dark:text-[#F5F0F3] placeholder-[#94A3B8] dark:placeholder-[#91858F] outline-hidden focus:border-[#894C5B] focus:bg-white dark:focus:bg-[#342B35] transition-all"
               />
               <MagnifyingGlass
                 size={13}
@@ -347,10 +365,10 @@ export default function StudentHistoryPage() {
         </div>
 
         {/* Attempts Table */}
-        <div className="overflow-x-auto rounded-lg border border-[#E8E2D5] dark:border-[#403640]">
+        <div className="overflow-x-auto rounded-lg border border-[var(--student-border)] dark:border-[#403640]">
           <table className="w-full text-left border-collapse min-w-[740px]">
             <thead>
-              <tr className="border-b border-[#E8E2D5] dark:border-[#403640] bg-[#FAF7F2] dark:bg-[#28212A] text-[11px] font-bold uppercase tracking-wider text-[#64748B] dark:text-[#BEB2BC]">
+              <tr className="border-b border-[var(--student-border)] dark:border-[#403640] bg-[#FAF7F2] dark:bg-[#28212A] text-[11px] font-bold uppercase tracking-wider text-[var(--student-text-muted)] dark:text-[#BEB2BC]">
                 <th className="py-2.5 px-3.5">Tên bài</th>
                 <th className="py-2.5 px-2 text-center w-[85px]">Task</th>
                 <th className="py-2.5 px-2 text-center w-[115px]">Dạng đề</th>
@@ -363,7 +381,7 @@ export default function StudentHistoryPage() {
             <tbody className="divide-y divide-[#E8E2D5] dark:divide-[#403640] text-xs">
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="py-10 text-center text-[#6F676C]">
+                  <td colSpan={7} className="py-10 text-center text-[var(--student-text-muted)]">
                     <div className="flex flex-col items-center justify-center gap-2">
                       <div className="w-5 h-5 border-2 border-[#894C5B] border-t-transparent rounded-full animate-spin" />
                       <span className="text-xs font-medium">Đang tải lịch sử làm bài...</span>
@@ -374,10 +392,10 @@ export default function StudentHistoryPage() {
                 <tr>
                   <td colSpan={7} className="py-10 text-center">
                     <div className="max-w-xs mx-auto space-y-2.5">
-                      <p className="text-sm font-semibold text-[#1E1B18] dark:text-[#F5F0F3]">
+                      <p className="text-sm font-semibold text-[var(--student-text)] dark:text-[#F5F0F3]">
                         {loadError ? "Không tải được lịch sử làm bài" : "Không có lượt làm bài nào"}
                       </p>
-                      <p className="text-xs text-[#6F676C]">
+                      <p className="text-xs text-[var(--student-text-muted)]">
                         {loadError
                           ? "Vui lòng thử tải lại trang."
                           : searchQuery
@@ -418,18 +436,20 @@ export default function StudentHistoryPage() {
                       className="hover:bg-[#FAF8F9] dark:hover:bg-[#2C2630] transition-colors"
                     >
                       {/* Tên bài */}
-                      <td className="py-2.5 px-3.5 font-medium text-[#1E1B18]">
-                        <div className="space-y-1">
+                      <td className="py-2.5 px-3.5 font-medium text-[var(--student-text)]">
+                        <div className="flex items-center gap-3">
+                          <AttemptIllustration skill={(attempt.skill || "").toUpperCase()} coverUrl={attempt.coverImage?.fileUrl} />
+                          <div className="min-w-0 space-y-1">
                           <Link
                             href={reviewUrl}
-                            className="font-semibold text-xs sm:text-[13px] text-[#1E1B18] dark:text-[#F5F0F3] hover:text-[#894C5B] dark:hover:text-[#E17A9B] transition-colors block line-clamp-1"
+                            className="font-semibold text-xs sm:text-[13px] text-[var(--student-text)] dark:text-[#F5F0F3] hover:text-[#894C5B] dark:hover:text-[#E17A9B] transition-colors block line-clamp-1"
                             title={attempt.title}
                           >
                             {attempt.title}
                           </Link>
                           <div className="flex items-center gap-1.5 flex-wrap">
                             {activeTab === "ALL" && attempt.skill && (
-                              <span className="inline-block text-[9.5px] font-bold px-1.5 py-0.2 rounded bg-[#F4EFEA] dark:bg-[#2C2630] text-[#64748B] dark:text-[#BEB2BC]">
+                              <span className="inline-block text-[9.5px] font-bold px-1.5 py-0.2 rounded bg-[#F4EFEA] dark:bg-[#2C2630] text-[var(--student-text-muted)] dark:text-[#BEB2BC]">
                                 {attempt.skill}
                               </span>
                             )}
@@ -437,22 +457,23 @@ export default function StudentHistoryPage() {
                               className={`inline-block text-[9.5px] font-bold px-1.5 py-0.2 rounded ${
                                 isAssignedAttempt(attempt)
                                   ? "bg-[#FDF0F4] dark:bg-[#392630] text-[#894C5B] dark:text-[#E17A9B] border border-[#F0D5DD] dark:border-[#5C3240]"
-                                  : "bg-[#F8F6F7] dark:bg-[#2C2630] text-[#554D50] dark:text-[#BEB2BC] border border-[#E8DFC9] dark:border-[#403640]"
+                                  : "bg-[var(--student-canvas)] dark:bg-[#2C2630] text-[#554D50] dark:text-[#BEB2BC] border border-[#E8DFC9] dark:border-[#403640]"
                               }`}
                             >
                               {isAssignedAttempt(attempt) ? "Bài được giao" : "Tự luyện"}
                             </span>
                           </div>
+                          </div>
                         </div>
                       </td>
 
                       {/* Task */}
-                      <td className="py-2.5 px-2 text-center text-xs text-[#64748B]">
+                      <td className="py-2.5 px-2 text-center text-xs text-[var(--student-text-muted)]">
                         {task === "-" ? <span className="text-[#CBD5E1] font-sans">—</span> : <span className="font-medium text-[#475569]">{task}</span>}
                       </td>
 
                       {/* Dạng đề */}
-                      <td className="py-2.5 px-2 text-center text-xs text-[#64748B]">
+                      <td className="py-2.5 px-2 text-center text-xs text-[var(--student-text-muted)]">
                         {format === "-" ? <span className="text-[#CBD5E1] font-sans">—</span> : <span className="font-medium text-[#475569]">{format}</span>}
                       </td>
 
@@ -460,7 +481,7 @@ export default function StudentHistoryPage() {
                       <td className="py-2.5 px-2 text-center text-xs leading-tight">
                         {submitDate ? (
                           <div className="space-y-0.5">
-                            <span className="font-semibold text-xs text-[#1E1B18] dark:text-[#F5F0F3] block">{submitDate.date}</span>
+                            <span className="font-semibold text-xs text-[var(--student-text)] dark:text-[#F5F0F3] block">{submitDate.date}</span>
                             <span className="text-[10px] text-[#94A3B8] dark:text-[#91858F] font-mono block">{submitDate.time}</span>
                           </div>
                         ) : (
@@ -472,7 +493,7 @@ export default function StudentHistoryPage() {
                       </td>
 
                       {/* Thời gian làm bài */}
-                      <td className="py-2.5 px-2 text-center text-xs font-mono font-medium text-[#64748B]">
+                      <td className="py-2.5 px-2 text-center text-xs font-mono font-medium text-[var(--student-text-muted)]">
                         {duration}
                       </td>
 
@@ -500,7 +521,7 @@ export default function StudentHistoryPage() {
                             Chờ chấm
                           </span>
                         ) : (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-[#F8F6F7] text-[#64748B] border border-[#E8E2D5]">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-[var(--student-canvas)] text-[var(--student-text-muted)] border border-[var(--student-border)]">
                             Đã nộp
                           </span>
                         )}
@@ -511,7 +532,7 @@ export default function StudentHistoryPage() {
                         <div className="flex items-center justify-center gap-2.5 text-xs">
                           <Link
                             href={retryUrl}
-                            className="text-[#64748B] dark:text-[#BEB2BC] hover:text-[#1E1B18] dark:hover:text-[#F5F0F3] hover:underline font-medium transition-colors"
+                            className="text-[var(--student-text-muted)] dark:text-[#BEB2BC] hover:text-[#1E1B18] dark:hover:text-[#F5F0F3] hover:underline font-medium transition-colors"
                             title={isAssignedAttempt(attempt) ? "Mở danh sách bài được giao" : "Làm lại bài tự luyện này"}
                           >
                             {isAssignedAttempt(attempt) ? "Bài được giao" : "Làm lại"}
@@ -535,14 +556,14 @@ export default function StudentHistoryPage() {
 
         {/* Pagination & Summary */}
         {filteredAttempts.length > 0 && (
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1 text-xs text-[#6F676C] dark:text-[#BEB2BC]">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1 text-xs text-[var(--student-text-muted)] dark:text-[#BEB2BC]">
             <div>
               Hiển thị{" "}
-              <span className="font-semibold text-[#1E1B18]">
+              <span className="font-semibold text-[var(--student-text)]">
                 {Math.min(filteredAttempts.length, (safeCurrentPage - 1) * PAGE_SIZE + 1)} -{" "}
                 {Math.min(filteredAttempts.length, safeCurrentPage * PAGE_SIZE)}
               </span>{" "}
-              trong số <span className="font-semibold text-[#1E1B18]">{filteredAttempts.length}</span> lượt làm
+              trong số <span className="font-semibold text-[var(--student-text)]">{filteredAttempts.length}</span> lượt làm
             </div>
 
             <div className="flex items-center justify-center gap-1 self-center">
@@ -550,7 +571,7 @@ export default function StudentHistoryPage() {
                 type="button"
                 onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
                 disabled={safeCurrentPage === 1}
-                className="w-7 h-7 rounded-lg border border-[#E8E2D5] dark:border-[#403640] flex items-center justify-center text-[#64748B] dark:text-[#BEB2BC] hover:bg-[#F8F6F7] dark:hover:bg-[#2C2630] hover:text-[#1E1B18] dark:hover:text-[#F5F0F3] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                className="w-7 h-7 rounded-lg border border-[var(--student-border)] dark:border-[#403640] flex items-center justify-center text-[var(--student-text-muted)] dark:text-[#BEB2BC] hover:bg-[#F8F6F7] dark:hover:bg-[#2C2630] hover:text-[#1E1B18] dark:hover:text-[#F5F0F3] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
                 aria-label="Trang trước"
               >
                 <CaretLeft size={13} weight="bold" />
@@ -564,7 +585,7 @@ export default function StudentHistoryPage() {
                   className={`w-7 h-7 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                     safeCurrentPage === pageNum
                       ? "bg-[#894C5B] dark:bg-[#BE4F74] text-white shadow-2xs"
-                      : "border border-[#E8E2D5] dark:border-[#403640] text-[#64748B] dark:text-[#BEB2BC] hover:bg-[#F8F6F7] dark:hover:bg-[#2C2630] hover:text-[#1E1B18] dark:hover:text-[#F5F0F3]"
+                      : "border border-[var(--student-border)] dark:border-[#403640] text-[var(--student-text-muted)] dark:text-[#BEB2BC] hover:bg-[#F8F6F7] dark:hover:bg-[#2C2630] hover:text-[#1E1B18] dark:hover:text-[#F5F0F3]"
                   }`}
                 >
                   {pageNum}
@@ -575,7 +596,7 @@ export default function StudentHistoryPage() {
                 type="button"
                 onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
                 disabled={safeCurrentPage === totalPages}
-                className="w-7 h-7 rounded-lg border border-[#E8E2D5] dark:border-[#403640] flex items-center justify-center text-[#64748B] dark:text-[#BEB2BC] hover:bg-[#F8F6F7] dark:hover:bg-[#2C2630] hover:text-[#1E1B18] dark:hover:text-[#F5F0F3] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                className="w-7 h-7 rounded-lg border border-[var(--student-border)] dark:border-[#403640] flex items-center justify-center text-[var(--student-text-muted)] dark:text-[#BEB2BC] hover:bg-[#F8F6F7] dark:hover:bg-[#2C2630] hover:text-[#1E1B18] dark:hover:text-[#F5F0F3] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
                 aria-label="Trang tiếp"
               >
                 <CaretRight size={13} weight="bold" />

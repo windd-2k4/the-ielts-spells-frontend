@@ -38,10 +38,11 @@ import {
 import { getPracticeCatalog } from "@/features/practice/practiceApi";
 import { CourseCoverMediaImage } from "@/features/student-hub/courses/CourseCoverMediaImage";
 import { PracticeCoverImage } from "@/features/practice/PracticeCoverImage";
+import { AdaptiveAssignments } from "@/features/adaptive-learning/AdaptiveAssignments";
 
 type AssignmentSkill = "READING" | "LISTENING" | "WRITING" | "SPEAKING";
 type AssignmentKind = "TEST" | "CUSTOM";
-type StatusFilter = "ALL" | "OPEN" | "COMPLETED";
+type StatusFilter = "ALL" | "OPEN" | "COMPLETED" | "ADAPTIVE";
 type SkillFilter = "ALL" | AssignmentSkill;
 type TypeFilter = "ALL" | AssignmentKind;
 type ViewMode = "BANNER" | "COMPACT";
@@ -593,7 +594,7 @@ export default function StudentAssignmentsPage() {
         {/* Filters and View Mode Switcher */}
         <div className="flex flex-wrap items-center gap-2">
           {/* Status switch */}
-          <div className="flex rounded border border-[#DCE1E5] dark:border-[#403640] bg-white dark:bg-[#221E24] p-0.5 text-xs">
+          <div className="flex flex-wrap rounded border border-[#DCE1E5] dark:border-[#403640] bg-white dark:bg-[#221E24] p-0.5 text-xs">
             <button
               type="button"
               onClick={() => setStatusFilter("ALL")}
@@ -620,6 +621,14 @@ export default function StudentAssignmentsPage() {
               }`}
             >
               Đã xong ({completedCount})
+            </button>
+            <button
+              type="button"
+              aria-pressed={statusFilter === "ADAPTIVE"}
+              onClick={() => setStatusFilter("ADAPTIVE")}
+              className={`rounded px-2.5 py-1 font-semibold transition ${statusFilter === "ADAPTIVE" ? "bg-[#BD4F70] text-white dark:bg-[#BE4F74]" : "text-[#556470] hover:text-[#222] dark:text-[#BEB2BC] dark:hover:text-[#F5F0F3]"}`}
+            >
+              Spellie &amp; Lỗi sai
             </button>
           </div>
 
@@ -709,7 +718,7 @@ export default function StudentAssignmentsPage() {
       ) : null}
 
       {/* Main Agenda Content */}
-      {loading ? (
+      {statusFilter === "ADAPTIVE" ? <AdaptiveAssignments embedded /> : loading ? (
         <div className="space-y-6" aria-label="Đang tải lịch bài tập">
           {[1, 2].map((group) => (
             <div key={group} className="space-y-3">

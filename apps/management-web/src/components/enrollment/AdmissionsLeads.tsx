@@ -16,12 +16,14 @@ export type ConsultingLead = {
   phone: string | null;
   email: string | null;
   currentBand: number | null;
+  currentLevel?: string | null;
+  interestedProgram?: string | null;
   targetBand: number | null;
   interestedCourseId: string | null;
   preferredContactAt: string | null;
   status: "NEW" | "CONTACTED" | "QUALIFIED" | "CONVERTED" | "LOST";
   source: string | null;
-  notes?: string;
+  notes?: string | null;
   convertedStudentId: string | null;
   createdAt: string;
   updatedAt?: string;
@@ -113,6 +115,12 @@ export default function AdmissionsLeads({
   useEffect(() => {
     void loadCounts();
   }, [loadCounts]);
+
+  useEffect(() => {
+    const refresh = () => { void load(); void loadCounts(); };
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [load, loadCounts]);
 
   async function updateStatus(id: string, next: LeadStatus) {
     setBusyId(id);

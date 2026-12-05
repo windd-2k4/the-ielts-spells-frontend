@@ -4,16 +4,16 @@
    ========================================================================== */
 
 .container {
-  --spk-ink: #1E1B18;
-  --spk-muted: #5C5752;
-  --spk-subtle: #8C857B;
-  --spk-bg: #FEFDF5;
-  --spk-surface: #FFFFFF;
-  --spk-surface-elevated: #FFFDF0;
-  --spk-surface-muted: #FAF7F2;
-  --spk-line: #F3E8C4;
-  --spk-line-subtle: #FAF2D8;
-  --spk-line-soft: #EFE4DC;
+  --spk-ink: var(--student-text);
+  --spk-muted: var(--student-text-muted);
+  --spk-subtle: var(--student-text-muted);
+  --spk-bg: var(--student-canvas);
+  --spk-surface: var(--student-surface);
+  --spk-surface-elevated: var(--student-surface-raised);
+  --spk-surface-muted: var(--student-surface-raised);
+  --spk-line: var(--student-border);
+  --spk-line-subtle: var(--student-border);
+  --spk-line-soft: var(--student-border);
 
   --spk-rose: #894C5B;
   --spk-rose-hover: #67303F;
@@ -23,7 +23,7 @@
   --spk-gold: #F4C430;
   --spk-gold-hover: #E5B520;
   --spk-gold-soft: #FEF9C3;
-  --spk-gold-wash: #FFFDF0;
+  --spk-gold-wash: var(--student-surface-raised);
 
   --spk-shadow-sm: 0 4px 16px rgba(220, 170, 20, 0.08);
   --spk-shadow-md: 0 10px 30px rgba(200, 150, 10, 0.12);
@@ -173,13 +173,13 @@
 .noteToggleButton:hover {
   background-color: var(--spk-gold-soft);
   border-color: var(--spk-gold);
-  color: #713F12;
+  color: var(--student-warning);
 }
 
 .noteToggleActive {
   background-color: var(--spk-gold-soft);
   border-color: var(--spk-gold);
-  color: #713F12;
+  color: var(--student-warning);
   box-shadow: 0 2px 8px rgba(244, 196, 48, 0.25);
 }
 
@@ -275,7 +275,7 @@
   padding: 2px 7px;
   border-radius: 6px;
   background: var(--spk-gold-soft);
-  color: #713F12;
+  color: var(--student-warning);
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
@@ -386,7 +386,7 @@
 
 .checkboxCard:hover {
   border-color: var(--spk-rose);
-  background-color: #FFFDF8;
+  background-color: var(--student-warning-soft);
   transform: translateY(-1px);
 }
 
@@ -577,7 +577,7 @@
   height: 16px;
   border-radius: 50%;
   background-color: var(--spk-rose);
-  border: 2.5px solid #ffffff;
+  border: 2.5px solid var(--student-surface);
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
 }
 
@@ -838,8 +838,8 @@
 }
 
 .timeLimitButtonLocked {
-  background-color: #EFECE9;
-  color: #8C857B;
+  background-color: var(--student-surface-raised);
+  color: var(--student-text-muted);
   cursor: not-allowed;
 }
 
@@ -1170,7 +1170,7 @@
 .summaryMissingAudioWarning {
   font-size: 0.75rem;
   font-weight: 650;
-  color: #B91C1C;
+  color: var(--student-danger);
   line-height: 1.35;
 }
 
@@ -1374,7 +1374,7 @@
 }
 
 .introNavBtnCompleted {
-  color: #15803D;
+  color: var(--student-success);
 }
 
 .playbackSpeedBadge {
@@ -1428,7 +1428,7 @@
 }
 
 .showQuestionBtn:hover {
-  background-color: #F1D4DC;
+  background-color: var(--student-surface-raised);
   transform: translateY(-1px);
 }
 
@@ -1495,7 +1495,7 @@
 }
 
 .partNavGroupCompleted {
-  color: #15803D;
+  color: var(--student-success);
 }
 
 .partLabelText {
@@ -1507,7 +1507,7 @@
 }
 
 .partLabelTextCompleted {
-  color: #15803D;
+  color: var(--student-success);
 }
 
 .questionCircle {
@@ -1539,7 +1539,7 @@
 .questionCircleDone {
   background: var(--spk-gold-soft);
   border-color: var(--spk-gold);
-  color: #713F12;
+  color: var(--student-warning);
 }
 
 .bottomNavRight {
@@ -1645,4 +1645,14 @@
   background: #221E24;
   border-color: #403640;
   color: #F5F0F3;
+}
+
+/* Inherit the workspace palette in all nested panels and dialogs. */
+:global(.dark) .container {
+  --spk-rose: var(--student-accent);
+  --spk-rose-hover: var(--student-accent);
+  --spk-rose-soft: var(--student-accent-soft);
+  --spk-rose-border: var(--student-border);
+  --spk-gold-soft: var(--student-gold-soft);
+  --spk-gold-wash: var(--student-surface-raised);
 }

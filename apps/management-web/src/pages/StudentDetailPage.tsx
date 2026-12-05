@@ -1,16 +1,20 @@
-import { ArrowLeft, CalendarBlank, ClipboardText, UserCircle } from "@phosphor-icons/react";
+import { ArrowLeft, CalendarBlank, ClipboardText, Sparkle, UserCircle } from "@phosphor-icons/react";
 import { useCallback, useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import type { Course, Enrollment, Page, Reservation, StudentDetail, StudentLearningInsights as LearningInsights, Transfer } from "../academic-types";
 import { apiFetch } from "../lib/api";
 import { useAuth } from "../auth/AuthContext";
 import StudentProfileDetail from "../components/enrollment/StudentProfileDetail";
 import StudentLearningInsights from "../components/student/StudentLearningInsights";
+import StudentAccessPanel from "../components/student/StudentAccessPanel";
+import StudentAdaptiveLearning from "../components/student/StudentAdaptiveLearning";
 import AcademicHistoryView from "../components/student/academic-history/AcademicHistoryView";
 
 export function StudentDetailPage() {
   const { studentId = "" } = useParams();
   const { roles } = useAuth();
+  const [searchParams] = useSearchParams();
+  const canManageAccess = roles.includes("admin");
   const [student, setStudent] = useState<StudentDetail | null>(null);
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
@@ -23,7 +27,11 @@ export function StudentDetailPage() {
   const [insightsError, setInsightsError] = useState("");
 
   // Tab layout state
-  const [activeTab, setActiveTab] = useState<"profile" | "learning" | "history">("profile");
+  const [activeTab, setActiveTab] = useState<"profile" | "learning" | "history" | "access" | "adaptive">("profile");
+
+  useEffect(() => {
+    if (searchParams.get("tab") === "access" && canManageAccess) setActiveTab("access");
+  }, [searchParams, canManageAccess]);
 
   const loadInsights = useCallback(async () => {
     setInsightsLoading(true);
@@ -125,9 +133,13 @@ export function StudentDetailPage() {
               </span>
             )}
           </button>
+          {roles.includes("admin") && <button type="button" onClick={() => setActiveTab("access")} className={`min-h-11 whitespace-nowrap rounded-xl px-4 text-sm font-bold ${activeTab === "access" ? "bg-primary-container/25 text-primary" : "text-on-surface-variant"}`}>Gói & quyền AI</button>}
+          <button type="button" aria-pressed={activeTab === "adaptive"} onClick={() => setActiveTab("adaptive")} className={`flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-4 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 ${activeTab === "adaptive" ? "bg-primary-container/25 text-primary" : "text-on-surface-variant hover:bg-primary-container/10"}`}><Sparkle size={18} />Học tập thích ứng</button>
         </nav>
       </div>
 
+      {activeTab === "access" && roles.includes("admin") && <StudentAccessPanel key={studentId} studentId={studentId} />}
+      {activeTab === "adaptive" && <StudentAdaptiveLearning key={studentId} studentId={studentId} canManage={roles.includes("admin")} />}
       {/* Tab Content 1: Overview & Skill Radar Profile */}
       {activeTab === "profile" && (
         <StudentProfileDetail

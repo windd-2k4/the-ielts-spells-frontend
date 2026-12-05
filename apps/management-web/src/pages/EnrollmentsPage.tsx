@@ -8,6 +8,8 @@ import { apiFetch } from "../lib/api";
 
 import AdmissionsLeads, { type ConsultingLead } from "../components/enrollment/AdmissionsLeads";
 import ClassEnrollments from "../components/enrollment/ClassEnrollments";
+import EnrollmentStudentPicker from "../components/enrollment/EnrollmentStudentPicker";
+import { useAuth } from "../auth/AuthContext";
 import { StudentsPage } from "./StudentsPage";
 
 type TabType = "students" | "leads" | "enrollments";
@@ -15,6 +17,8 @@ type TabType = "students" | "leads" | "enrollments";
 export function EnrollmentsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
+  const { roles } = useAuth();
+  const canActivate = roles.includes("admin");
   const initializedFromUrl = useRef(false);
   const [items, setItems] = useState<Enrollment[]>([]);
   const [classes, setClasses] = useState<Course[]>([]);
@@ -25,18 +29,15 @@ export function EnrollmentsPage() {
   const [classId, setClassId] = useState("all");
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Enrollment | null>(null);
-  
+
   // Placement drawer states
   const [studentId, setStudentId] = useState("");
-  const [studentQuery, setStudentQuery] = useState("");
-  const [studentResults, setStudentResults] = useState<StudentSummary[]>([]);
   const [selectedStudent, setSelectedStudent] = useState<StudentSummary | null>(null);
-  const [studentLoading, setStudentLoading] = useState(false);
   const [notes, setNotes] = useState("");
   const [status, setStatus] = useState<EnrollmentStatus>("ACTIVE");
   const [saving, setSaving] = useState(false);
   const [leadForEnrollment, setLeadForEnrollment] = useState<ConsultingLead | null>(null);
-  
+
   // Dashboard tabs state
   const [activeTab, setActiveTab] = useState<TabType>("students");
 
@@ -77,31 +78,13 @@ export function EnrollmentsPage() {
     if (searchParams.get("action") !== "create") return;
     initializedFromUrl.current = true;
     if (requestedClassId && classes.some(item => item.id === requestedClassId)) setClassId(requestedClassId);
-    setEditing(null); setNotes(""); setStatus("ACTIVE"); setOpen(true);
+    setEditing(null); setNotes(""); setStatus(canActivate ? "ACTIVE" : "PENDING"); setOpen(true);
     if (requestedStudentId) {
       void apiFetch<StudentSummary>(`/admin/students/${requestedStudentId}`)
-        .then(student => { setSelectedStudent(student); setStudentId(student.id); setStudentQuery(student.fullName); })
+        .then(student => { setSelectedStudent(student); setStudentId(student.id); })
         .catch(value => setError(value instanceof Error ? value.message : "Không tải được học viên đã chọn"));
     }
-  }, [classes, searchParams]);
-
-  // Student search for Placement Drawer
-  useEffect(() => {
-    if (!open || editing || studentQuery.trim().length < 2 || selectedStudent) {
-      setStudentResults([]);
-      return;
-    }
-    const timer = window.setTimeout(() => {
-      setStudentLoading(true);
-      void apiFetch<Page<StudentSummary>>(
-        `/admin/students?q=${encodeURIComponent(studentQuery.trim())}&size=8`
-      )
-        .then(page => setStudentResults(page.content))
-        .catch(value => setError(value instanceof Error ? value.message : "Không tìm được học viên"))
-        .finally(() => setStudentLoading(false));
-    }, 300);
-    return () => window.clearTimeout(timer);
-  }, [editing, open, selectedStudent, studentQuery]);
+  }, [classes, searchParams, canActivate]);
 
   const visibleEnrollments = useMemo(
     () =>
@@ -118,11 +101,11 @@ export function EnrollmentsPage() {
     if (presetCourseId) setClassId(presetCourseId);
     setEditing(null);
     setStudentId("");
-    setStudentQuery("");
-    setStudentResults([]);
+
+
     setSelectedStudent(null);
     setNotes("");
-    setStatus("PENDING");
+    setStatus(canActivate ? "ACTIVE" : "PENDING");
     setLeadForEnrollment(null);
     setOpen(true);
   }
@@ -145,12 +128,12 @@ export function EnrollmentsPage() {
       setClassId(lead.interestedCourseId);
     }
     setStudentId(lead.convertedStudentId ?? "");
-    setStudentQuery(lead.fullName);
+
     setSelectedStudent(null);
     const sourceLabel = lead.source ? `qua ${lead.source}` : "từ form tư vấn";
     const bandNote = lead.targetBand ? ` Target Band ${lead.targetBand}.` : "";
     setNotes(lead.notes ? `Yêu cầu tư vấn (${sourceLabel}): ${lead.notes}${bandNote}` : `Khách tư vấn ${sourceLabel}.${bandNote}`);
-    setStatus("PENDING");
+    setStatus(canActivate ? "ACTIVE" : "PENDING");
     setOpen(true);
   };
 
@@ -174,6 +157,7 @@ export function EnrollmentsPage() {
           body: JSON.stringify({
             courseId,
             studentId,
+            status,
             notes: notes || null,
           }),
         });
@@ -298,7 +282,7 @@ export function EnrollmentsPage() {
           description={
             editing
               ? "Điều chỉnh trạng thái hoặc ghi chú của lượt ghi danh."
-              : "Chọn lớp và tìm học viên theo tên, email hoặc số điện thoại."
+              : "Chọn lớp và chọn học viên từ danh sách hoặc tìm kiếm."
           }
           onClose={() => setOpen(false)}
         >
@@ -322,68 +306,8 @@ export function EnrollmentsPage() {
                     </select>
                   </div>
 
-                  <div className="flex flex-col gap-1.5">
-                    <label className="text-xs font-bold text-on-surface-variant uppercase tracking-wider">Tìm học viên</label>
-                    <input
-                      value={studentQuery}
-                      onChange={event => {
-                        setStudentQuery(event.target.value);
-                        setSelectedStudent(null);
-                        setStudentId("");
-                      }}
-                      placeholder="Nhập tên, email hoặc số điện thoại"
-                      autoComplete="off"
-                      className="px-4 py-2 border border-outline-variant/60 rounded-xl bg-surface text-sm focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none transition-all"
-                    />
-                    <small className="text-xs text-on-surface-variant">Nhập ít nhất 2 ký tự, sau đó chọn đúng học viên trong kết quả.</small>
-                  </div>
-
-                  {selectedStudent ? (
-                    <div className="bg-primary-container/10 border border-primary/20 p-4 rounded-xl flex items-center justify-between">
-                      <div>
-                        <strong className="text-on-surface text-sm font-semibold block">{selectedStudent.fullName}</strong>
-                        <span className="text-xs text-on-surface-variant mt-0.5 block font-mono">
-                          {selectedStudent.studentCode} · {selectedStudent.email || selectedStudent.phone || "Chưa có liên hệ"}
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedStudent(null);
-                          setStudentId("");
-                          setStudentQuery("");
-                        }}
-                        className="text-xs text-primary font-bold hover:underline"
-                      >
-                        Chọn lại
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="space-y-2" aria-live="polite">
-                      {studentLoading && <p className="text-xs text-on-surface-variant">Đang tìm học viên...</p>}
-                      {!studentLoading && studentQuery.trim().length >= 2 && !studentResults.length && (
-                        <p className="text-xs text-error font-medium">Không có học viên phù hợp.</p>
-                      )}
-                      {studentResults.map(student => (
-                        <button
-                          type="button"
-                          key={student.id}
-                          onClick={() => {
-                            setSelectedStudent(student);
-                            setStudentId(student.id);
-                            setStudentQuery(student.fullName);
-                            setStudentResults([]);
-                          }}
-                          className="w-full text-left p-3 hover:bg-surface border border-outline-variant/30 rounded-xl transition-all flex flex-col gap-1"
-                        >
-                          <strong className="text-on-surface text-sm font-semibold">{student.fullName}</strong>
-                          <span className="text-xs text-on-surface-variant font-mono">
-                            {student.studentCode} · {student.email || student.phone || "Chưa có liên hệ"}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
+                  <EnrollmentStudentPicker value={selectedStudent} disabled={saving} enrolledIds={items.filter(item => item.courseId === (classId === "all" ? classes[0]?.id : classId)).map(item => item.studentId)} onChange={student => { setSelectedStudent(student); setStudentId(student?.id ?? ""); }} />
+                  <p className="text-sm text-on-surface-variant">Sau khi ghi danh: <strong>{status === "ACTIVE" ? "Đang học" : "Chờ xác nhận học vụ"}</strong></p>
                 </>
               )}
 
@@ -432,7 +356,7 @@ export function EnrollmentsPage() {
               </button>
               <button
                 type="submit"
-                disabled={saving || (!editing && (!classes.length || !studentId))}
+                disabled={saving || (!editing && (!classes.length || !studentId || !selectedStudent))}
                 className="px-5 py-2.5 bg-primary hover:opacity-95 text-on-primary rounded-full text-sm font-semibold transition-colors disabled:opacity-50"
               >
                 {saving ? "Đang lưu..." : editing ? "Lưu thay đổi" : "Xác nhận xếp lớp"}

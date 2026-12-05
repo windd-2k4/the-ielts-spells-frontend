@@ -1,12 +1,16 @@
 import {
   ArrowClockwise, ArrowCounterClockwise, Brain, CaretDown, CaretLeft, CaretRight, ChartBar, Check, CheckCircle, CircleNotch, ClipboardText, Copy,
-  DotsSixVertical, FileText, FloppyDisk, FunnelSimple, Infinity as InfinityIcon, MagnifyingGlass, Microphone, Minus, NotePencil,
+  DotsSixVertical, FileText, FloppyDisk, FunnelSimple, MagnifyingGlass, Microphone, Minus, NotePencil,
   PaperPlaneTilt, Plus, ShieldCheck, Sparkle, UsersThree, WarningCircle, Waveform, X,
 } from "@phosphor-icons/react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import type { AnswerUpgrade, SpeechMetrics } from "@ielts/contracts";
 import { useAuth } from "../auth/AuthContext";
 import AuthenticatedMediaImage from "../components/test-builder/AuthenticatedMediaImage";
+import StudentAccessPanel from "../components/student/StudentAccessPanel";
+import PlanUpgradeRequests from "../components/student/PlanUpgradeRequests";
+import EnrollmentStudentPicker from "../components/enrollment/EnrollmentStudentPicker";
+import type { StudentSummary } from "../academic-types";
 import { apiFetch, apiMediaUrl, revokeMediaUrl } from "../lib/api";
 
 const WritingWordReviewModal = lazy(() =>
@@ -42,12 +46,7 @@ type SpeakingEvaluation = {
   speechMetrics?: SpeechMetrics | null;
   answerUpgrades?: AnswerUpgrade[] | null;
 };
-type EntitlementMode = "DISABLED" | "LIMITED" | "UNLIMITED";
-type Entitlement = {
-  studentId: string; studentCode: string; studentName: string; email: string | null; mode: EntitlementMode;
-  monthlyLimit: number | null; usedThisMonth: number; activeFrom: string | null; expiresAt: string | null;
-  source: string | null; note: string | null;
-};
+
 
 const writingLabels: Record<string, string> = {
   task_achievement: "Task Achievement", task_response: "Task Response", coherence_cohesion: "Coherence & Cohesion",
@@ -82,7 +81,7 @@ export function WritingEvaluationsPage() {
         <Tab active={tab === "overview"} onClick={() => setTab("overview")} icon={<ChartBar/>}>Tổng quan</Tab>
         <Tab active={tab === "writing"} onClick={() => setTab("writing")} icon={<NotePencil/>}>Writing</Tab>
         <Tab active={tab === "speaking"} onClick={() => setTab("speaking")} icon={<Microphone/>}>Speaking</Tab>
-        {canManageAi ? <Tab active={tab === "access"} onClick={() => setTab("access")} icon={<UsersThree/>}>Quyền AI</Tab> : null}
+        {canManageAi ? <Tab active={tab === "access"} onClick={() => setTab("access")} icon={<UsersThree/>}>Gói Cơ bản / Pro</Tab> : null}
       </nav>
       <div className="ml-auto hidden items-center gap-2 rounded-xl bg-surface-container-low px-3 py-2 text-xs font-bold text-on-surface-variant xl:flex"><ShieldCheck size={18} className="text-primary"/> Điểm giáo viên hiện sau khi công bố</div>
     </header>
@@ -739,47 +738,8 @@ function AuthenticatedSpeakingAudio({ src }: { src: string }) {
 }
 
 function EntitlementsPanel() {
-  const [skill, setSkill] = useState<"writing" | "speaking">("writing");
-  const [items, setItems] = useState<Entitlement[]>([]);
-  const [query, setQuery] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [savingId, setSavingId] = useState("");
-  const [error, setError] = useState("");
-  async function load() {
-    setLoading(true); setError("");
-    try { setItems(await apiFetch<Entitlement[]>(`/admin/${skill}-evaluations/entitlements`)); }
-    catch (reason) { setError(message(reason, `Không tải được quyền AI ${skill === "writing" ? "Writing" : "Speaking"}.`)); }
-    finally { setLoading(false); }
-  }
-  useEffect(() => { void load(); }, [skill]);
-  const filtered = useMemo(() => filterItems(items, query, (item) => `${item.studentCode} ${item.studentName} ${item.email ?? ""}`), [items, query]);
-  function update(id: string, patch: Partial<Entitlement>) { setItems((current) => current.map((item) => item.studentId === id ? { ...item, ...patch } : item)); }
-  async function save(item: Entitlement) {
-    setSavingId(item.studentId); setError("");
-    try {
-      const updated = await apiFetch<Entitlement>(`/admin/${skill}-evaluations/entitlements/${item.studentId}`, { method: "PUT", body: JSON.stringify({ mode: item.mode, monthlyLimit: item.mode === "LIMITED" ? item.monthlyLimit : null, expiresAt: item.expiresAt, note: item.note }) });
-      update(item.studentId, updated);
-    } catch (reason) { setError(message(reason, "Không thể cập nhật quyền AI.")); }
-    finally { setSavingId(""); }
-  }
-  return <section className="rounded-[22px] border border-outline-variant/55 bg-surface-container-lowest p-5">
-    <div className="flex flex-col gap-4 border-b border-outline-variant/55 pb-5 lg:flex-row lg:items-end lg:justify-between">
-      <div><h2 className="font-display text-xl font-extrabold">Quyền chấm AI</h2><p className="mt-1 text-sm text-on-surface-variant">Cấp riêng ngân sách Writing và Speaking cho từng học viên.</p><div className="mt-3 inline-flex rounded-xl bg-surface-container p-1"><button type="button" onClick={() => setSkill("writing")} className={`rounded-lg px-3 py-2 text-xs font-extrabold ${skill === "writing" ? "bg-surface text-primary shadow-sm" : "text-on-surface-variant"}`}>Writing</button><button type="button" onClick={() => setSkill("speaking")} className={`rounded-lg px-3 py-2 text-xs font-extrabold ${skill === "speaking" ? "bg-surface text-primary shadow-sm" : "text-on-surface-variant"}`}>Speaking</button></div></div>
-      <Search value={query} onChange={setQuery} placeholder="Tìm tên, email hoặc mã học viên"/>
-    </div>
-    {error ? <ErrorNotice value={error}/> : null}
-    {loading ? <Loading/> : <div className="mt-5 overflow-x-auto"><table className="w-full min-w-[950px] border-separate border-spacing-y-2 text-left text-sm">
-      <thead className="text-xs text-on-surface-variant"><tr><th className="px-3">Học viên</th><th className="px-3">Chế độ</th><th className="px-3">Quota tháng</th><th className="px-3">Đã dùng</th><th className="px-3">Hết hạn</th><th className="px-3 text-right">Thao tác</th></tr></thead>
-      <tbody>{filtered.map((item) => <tr key={item.studentId} className="bg-surface-container-low">
-        <td className="rounded-l-xl px-3 py-3"><strong className="block">{item.studentName}</strong><span className="text-xs text-on-surface-variant">{item.studentCode} · {item.email || "Chưa có email"}</span></td>
-        <td className="px-3 py-3"><select aria-label={`Quyền AI của ${item.studentName}`} value={item.mode} onChange={(event) => update(item.studentId, { mode: event.target.value as EntitlementMode, monthlyLimit: event.target.value === "LIMITED" ? item.monthlyLimit ?? 2 : null })} className="min-h-11 rounded-xl border-outline-variant bg-surface text-sm font-bold"><option value="DISABLED">Tắt AI</option><option value="LIMITED">Giới hạn</option><option value="UNLIMITED">Không giới hạn</option></select></td>
-        <td className="px-3 py-3">{item.mode === "LIMITED" ? <input aria-label={`Quota tháng của ${item.studentName}`} type="number" min="1" value={item.monthlyLimit ?? 2} onChange={(event) => update(item.studentId, { monthlyLimit: Math.max(1, Number(event.target.value)) })} className="min-h-11 w-24 rounded-xl border-outline-variant"/> : item.mode === "UNLIMITED" ? <span className="inline-flex items-center gap-1 font-bold text-primary"><InfinityIcon/> Không giới hạn</span> : "Không áp dụng"}</td>
-        <td className="px-3 py-3 font-bold tabular-nums">{item.usedThisMonth}</td>
-        <td className="px-3 py-3"><input aria-label={`Ngày hết hạn của ${item.studentName}`} type="datetime-local" value={toLocalInput(item.expiresAt)} onChange={(event) => update(item.studentId, { expiresAt: event.target.value ? new Date(event.target.value).toISOString() : null })} className="min-h-11 rounded-xl border-outline-variant bg-surface text-sm"/></td>
-        <td className="rounded-r-xl px-3 py-3 text-right"><button type="button" disabled={savingId === item.studentId || item.mode === "LIMITED" && !item.monthlyLimit} onClick={() => void save(item)} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-4 font-bold text-on-primary disabled:opacity-50">{savingId === item.studentId ? <CircleNotch className="animate-spin"/> : <FloppyDisk/>} Lưu</button></td>
-      </tr>)}</tbody>
-    </table>{filtered.length === 0 ? <Empty text="Không tìm thấy học viên phù hợp."/> : null}</div>}
-  </section>;
+  const [student, setStudent] = useState<StudentSummary | null>(null);
+  return <section className="space-y-5"><PlanUpgradeRequests /><header><h2 className="font-display text-xl font-bold">Gói Cơ bản / Pro</h2><p className="mt-1 text-sm text-on-surface-variant">Chọn học viên để cấp gói và chỉnh hạn mức AI mỗi tuần.</p></header><div className="grid items-start gap-5 lg:grid-cols-[0.8fr_1.2fr]"><EnrollmentStudentPicker value={student} onChange={setStudent} />{student ? <StudentAccessPanel key={student.id} studentId={student.id} /> : <p className="rounded-xl border border-dashed border-outline-variant/50 p-6 text-sm text-on-surface-variant">Chọn một học viên trong danh sách để quản lý gói.</p>}</div></section>;
 }
 
 function EvaluationLayout({ loading, error, query, setQuery, onRefresh, queueTitle = "Hàng chờ", count = 0, filters, filterChips, pagination, list, empty, children }: { loading: boolean; error: string; query: string; setQuery: (value: string) => void; onRefresh: () => Promise<void>; queueTitle?: string; count?: number; filters?: React.ReactNode; filterChips?: React.ReactNode; pagination?: React.ReactNode; list: React.ReactNode; empty?: string; children: React.ReactNode }) {

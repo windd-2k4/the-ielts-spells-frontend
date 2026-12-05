@@ -2,11 +2,15 @@ import { SignOut, SpinnerGap } from "@phosphor-icons/react";
 import type { UserRole } from "@ielts/contracts";
 import { lazy, Suspense, useState } from "react";
 import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
-import { AuthProvider, useAuth } from "./auth/AuthContext";
+import { useAuth } from "./auth/AuthContext";
 import { isInvitationCallback } from "./lib/supabase";
 import { AdminShell } from "./layout/AdminShell";
 import { hasAnyRole, managementHome, managementPortalRoles } from "./auth/roles";
 import "./admin.css";
+
+const AdaptiveStudioPage = lazy(() => import("./features/adaptive-studio/AdaptiveStudioPage"));
+const SettingsPage = lazy(() => import("./pages/SettingsPage").then(module => ({ default: module.SettingsPage })));
+const AiSettingsPage = lazy(() => import("./pages/AiSettingsPage").then(module => ({ default: module.AiSettingsPage })));
 
 const ActivateAccountPage = lazy(() => import("./pages/ActivateAccountPage")
   .then((module) => ({ default: module.ActivateAccountPage })));
@@ -110,8 +114,7 @@ function EnrollmentRedirect() {
 }
 
 export default function App() {
-  return <AuthProvider>
-    <Suspense fallback={<Loader />}>
+  return <Suspense fallback={<Loader />}>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
@@ -145,6 +148,7 @@ export default function App() {
                 <Route path="/media" element={<MediaLibraryPage />} />
               </Route>
               <Route element={<RequireRoles any={["admin", "admissions"]} />}>
+                <Route path="/adaptive-learning/:section?" element={<AdaptiveStudioPage />} />
                 <Route path="/students" element={<EnrollmentsPage />} />
                 <Route path="/students/:studentId" element={<StudentDetailPage />} />
                 <Route path="/enrollments" element={<EnrollmentRedirect />} />
@@ -152,6 +156,8 @@ export default function App() {
               </Route>
               <Route element={<RequireRoles any={["admin"]} />}>
                 <Route path="/staff" element={<StaffAdminPage />} />
+                <Route path="/settings" element={<SettingsPage />} />
+                <Route path="/settings/ai" element={<AiSettingsPage />} />
               </Route>
               <Route element={<RequireRoles any={["student_support"]} />}>
                 <Route path="/support/courses" element={<StudentSupportCoursesPage />} />
@@ -167,6 +173,5 @@ export default function App() {
         <Route path="/request-access" element={<Navigate to="/login" replace />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-    </Suspense>
-  </AuthProvider>;
+    </Suspense>;
 }

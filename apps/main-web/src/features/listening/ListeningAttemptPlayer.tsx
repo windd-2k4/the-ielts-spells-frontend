@@ -1,5 +1,7 @@
 "use client";
 
+import { useTheme } from "@/features/theme/ThemeContext";
+
 import type { ReadingAnswer, ReadingQuestion, ReadingSection, SaveReadingResponseItem, StudentReadingAttempt } from "@ielts/contracts";
 import {
   ArrowLeft, ArrowRight, CaretLeft, CaretRight, Check, CheckCircle, CircleNotch, Clock, Eye, EyeSlash,
@@ -108,6 +110,8 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
   const [fontScale, setFontScale] = useState<ReadingFontScale>("standard");
   const [countdownWarningEnabled, setCountdownWarningEnabled] = useState(true);
   const [colorTheme, setColorTheme] = useState<ColorTheme>("standard");
+  const { theme: workspaceTheme, setTheme: setWorkspaceTheme } = useTheme();
+  const effectiveColorTheme = workspaceTheme === "dark" ? "dark" : colorTheme === "dark" ? "standard" : colorTheme;
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -164,6 +168,7 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
 
   const changeTheme = (next: ColorTheme) => {
     setColorTheme(next);
+    setWorkspaceTheme(next === "dark" ? "dark" : "light");
     try {
       localStorage.setItem("ielts_exam_color_theme", next);
     } catch {}
@@ -576,7 +581,7 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
     );
   }
 
-  const themeClass = colorTheme === "dark" ? styles.themeDark : colorTheme === "eye-care" ? styles.themeEyeCare : styles.themeStandard;
+  const themeClass = effectiveColorTheme === "dark" ? styles.themeDark : effectiveColorTheme === "eye-care" ? styles.themeEyeCare : styles.themeStandard;
   const fontClass = fontScale === "extra-large" ? styles.fontExtraLarge : fontScale === "large" ? styles.fontLarge : styles.fontStandard;
   const activeFontScale = READING_FONT_SCALE_OPTIONS.find((option) => option.value === fontScale) ?? READING_FONT_SCALE_OPTIONS[0];
   const examStyle = {
@@ -899,11 +904,11 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
                 </div>
                 <button
                   type="button"
-                  onClick={() => changeTheme(colorTheme === "dark" ? "standard" : colorTheme === "eye-care" ? "dark" : "eye-care")}
+                  onClick={() => changeTheme(effectiveColorTheme === "dark" ? "standard" : effectiveColorTheme === "eye-care" ? "dark" : "eye-care")}
                   className={styles.iconBtn}
                   title="Đổi giao diện màu"
                 >
-                  {colorTheme === "dark" ? <Moon size={16} weight="fill" /> : colorTheme === "eye-care" ? <Sun size={16} weight="duotone" /> : <Sun size={16} />}
+                  {effectiveColorTheme === "dark" ? <Moon size={16} weight="fill" /> : effectiveColorTheme === "eye-care" ? <Sun size={16} weight="duotone" /> : <Sun size={16} />}
                 </button>
               </div>
 

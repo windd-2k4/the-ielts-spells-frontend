@@ -99,7 +99,7 @@ export function CourseEditModal({
           skillPair: form.skillPair,
           targetBand: form.targetBand ? Number(form.targetBand) : null,
           totalSessions: Number(form.totalSessions),
-          tuitionAmount: form.tuitionAmount ? Number(form.tuitionAmount) : null,
+          tuitionAmount: course.tuitionAmount,
           capacity: newCapacity,
           startsOn: form.startsOn,
           status: form.status,
@@ -275,17 +275,6 @@ export function CourseEditModal({
               placeholder="VD: 6.5 hoặc 7.0"
               value={form.targetBand}
               onChange={(e) => field("targetBand")(e.target.value)}
-            />
-          </Field>
-
-          {/* Học phí */}
-          <Field label="Học phí (VND)">
-            <input
-              min="0"
-              type="number"
-              placeholder="VD: 6500000"
-              value={form.tuitionAmount}
-              onChange={(e) => field("tuitionAmount")(e.target.value)}
             />
           </Field>
 

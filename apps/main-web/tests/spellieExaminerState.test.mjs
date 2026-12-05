@@ -3,12 +3,14 @@ import test from "node:test";
 import {
   callPresentationLabel,
   classifyAudioOrigin,
+  classifyInterimTurnSignal,
   computeRmsMouthTarget,
   deriveCallPresentationPhase,
   deriveSpellieExaminerState,
   evaluateVadSpeechEnd,
   getSpellieMotionProfile,
   getVadTurnPolicy,
+  interimTurnSilenceMs,
   isAutomaticExamTurn,
   mapStateToAnimationClip,
   stepMotionValue,
@@ -203,4 +205,29 @@ test("evaluateVadSpeechEnd ignores muted/empty speech and delays early thinking 
     evaluateVadSpeechEnd({ elapsedMs: 6_500, speechSegmentsCount: 1, micMuted: false, policy: part1 }),
     { action: "stop_now" },
   );
+});
+
+test("interim transcript only treats stable sentence-tail phrases as explicit endings", () => {
+  assert.equal(classifyInterimTurnSignal("That's all."), "EXPLICIT_END");
+  assert.equal(classifyInterimTurnSignal("Well, that is about it"), "EXPLICIT_END");
+  assert.equal(classifyInterimTurnSignal("That's all I wanted to say!"), "EXPLICIT_END");
+  assert.equal(classifyInterimTurnSignal("That's all I remember, but nowadays I travel more"), "NONE");
+  assert.equal(classifyInterimTurnSignal("I think so"), "NONE");
+  assert.equal(classifyInterimTurnSignal("Thank you"), "NONE");
+});
+
+test("interim hesitation signals extend silence without changing ordinary turn timing", () => {
+  assert.equal(classifyInterimTurnSignal("I usually go there, um..."), "HESITATING");
+  assert.equal(classifyInterimTurnSignal("uh"), "HESITATING");
+  assert.equal(classifyInterimTurnSignal("I live near her"), "NONE");
+  assert.equal(interimTurnSilenceMs("EXPLICIT_END", "PART_1", 2_200), 700);
+  assert.equal(interimTurnSilenceMs("HESITATING", "PART_1", 2_200), 3_200);
+  assert.equal(interimTurnSilenceMs("HESITATING", "PART_3", 3_000), 3_800);
+  assert.equal(interimTurnSilenceMs("NONE", "PART_1", 2_200), 2_200);
+});
+
+test("interim transcript recognizes explicit repeat requests without matching ordinary answers", () => {
+  assert.equal(classifyInterimTurnSignal("Could you repeat the question?"), "REPEAT_REQUEST");
+  assert.equal(classifyInterimTurnSignal("Please say that again"), "REPEAT_REQUEST");
+  assert.equal(classifyInterimTurnSignal("People repeat the same journey every day"), "NONE");
 });

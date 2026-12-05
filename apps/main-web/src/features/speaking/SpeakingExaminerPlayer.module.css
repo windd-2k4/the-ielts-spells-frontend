@@ -2,12 +2,12 @@
 .welcomePage,
 .completionPage,
 .statePage {
-  --exam-canvas: #f7f5f4;
-  --exam-surface: #ffffff;
-  --exam-soft: #f2ecee;
-  --exam-ink: #292528;
-  --exam-muted: #6f676c;
-  --exam-line: #ded7da;
+  --exam-canvas: var(--student-canvas);
+  --exam-surface: var(--student-surface);
+  --exam-soft: var(--student-surface-raised);
+  --exam-ink: var(--student-text);
+  --exam-muted: var(--student-text-muted);
+  --exam-line: var(--student-border);
   --exam-accent: #c85f78;
   --exam-accent-dark: #ad4c64;
   --exam-accent-wash: #f7e5ea;
@@ -60,22 +60,22 @@
 .stepper .activeStep { color: var(--exam-accent-dark); }
 .stepper .activeStep span { color: #fff; background: var(--exam-accent); border-color: var(--exam-accent); }
 .stepper .doneStep { color: var(--exam-success); }
-.stepper .doneStep span { background: #e6f2ec; border-color: #c8e0d3; }
+.stepper .doneStep span { background: var(--student-surface-raised); border-color: var(--student-border); }
 
 .abortButton { justify-self: end; min-height: 40px; padding: 0 1rem; border: 1px solid var(--exam-line); border-radius: 10px; background: transparent; color: var(--exam-muted); font: inherit; font-size: 0.78rem; font-weight: 700; cursor: pointer; }
-.abortButton:hover { color: var(--exam-danger); border-color: #e7b7c0; background: #fff7f8; }
+.abortButton:hover { color: var(--exam-danger); border-color: var(--student-border); background: var(--student-accent-soft); }
 
 .workspace { width: min(1120px, calc(100% - 3rem)); margin: 0 auto; padding: 1.1rem 0 2.25rem; }
 .stageBar { min-height: 36px; display: flex; align-items: center; justify-content: space-between; gap: 1rem; color: var(--exam-muted); font-size: 0.76rem; }
 .stageBar > div { display: flex; align-items: center; gap: 0.45rem; }
 .stageBar strong { color: var(--exam-ink); font-size: 0.78rem; }
 .callControls { justify-content: flex-end; flex-wrap: wrap; }
-.callControls button { min-height: 40px; display: inline-flex; align-items: center; gap: 0.38rem; padding: 0 0.72rem; border: 1px solid var(--exam-line); border-radius: 10px; background: #fff; color: var(--exam-muted); font: inherit; font-size: 0.74rem; font-weight: 700; cursor: pointer; }
-.callControls button:hover { border-color: #c9b8bf; color: var(--exam-ink); }
+.callControls button { min-height: 40px; display: inline-flex; align-items: center; gap: 0.38rem; padding: 0 0.72rem; border: 1px solid var(--exam-line); border-radius: 10px; background: var(--student-surface); color: var(--exam-muted); font: inherit; font-size: 0.74rem; font-weight: 700; cursor: pointer; }
+.callControls button:hover { border-color: var(--student-border); color: var(--exam-ink); }
 .callControls button:disabled { opacity: 0.45; cursor: not-allowed; }
 .liveDot { width: 7px; height: 7px; border-radius: 50%; background: var(--exam-success); box-shadow: 0 0 0 4px rgba(36, 112, 82, 0.12); flex-shrink: 0; }
 
-.errorBanner { display: flex; align-items: center; gap: 0.6rem; margin: 0.75rem 0; padding: 0.75rem 0.9rem; border: 1px solid #ecc8cf; border-radius: 12px; background: #fff7f8; color: #8f304a; font-size: 0.82rem; }
+.errorBanner { display: flex; align-items: center; gap: 0.6rem; margin: 0.75rem 0; padding: 0.75rem 0.9rem; border: 1px solid var(--student-border); border-radius: 12px; background: var(--student-accent-soft); color: #8f304a; font-size: 0.82rem; }
 .errorBanner span { flex: 1; }
 .errorBanner button { display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 8px; background: transparent; color: inherit; cursor: pointer; }
 
@@ -87,7 +87,7 @@
 .eyebrow { margin: 0 0 0.45rem; color: var(--exam-accent-dark); font-size: 0.7rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
 .questionBlock h1 { max-width: 720px; margin: 0 auto; color: var(--exam-ink); font-size: clamp(1.3rem, 2vw, 1.68rem); line-height: 1.3; letter-spacing: -0.02em; font-weight: 700; text-wrap: balance; }
 .promptControls { margin-top: 1rem; display: flex; align-items: center; justify-content: center; gap: 0.8rem; }
-.promptControls button { min-height: 42px; display: inline-flex; align-items: center; gap: 0.45rem; padding: 0 0.9rem; border: 1px solid var(--exam-line); border-radius: 10px; background: #fff; color: var(--exam-accent-dark); font: inherit; font-size: 0.78rem; font-weight: 750; cursor: pointer; }
+.promptControls button { min-height: 42px; display: inline-flex; align-items: center; gap: 0.45rem; padding: 0 0.9rem; border: 1px solid var(--exam-line); border-radius: 10px; background: var(--student-surface); color: var(--exam-accent-dark); font: inherit; font-size: 0.78rem; font-weight: 750; cursor: pointer; }
 .promptControls button:disabled { opacity: 0.45; cursor: wait; }
 .promptControls span { color: var(--exam-muted); font-size: 0.75rem; }
 .questionBlock audio { display: none; }
@@ -111,8 +111,8 @@
 .primaryButton, .completionPage > button, .statePage > button, .welcomeActions button { border: 1px solid var(--exam-accent); background: var(--exam-accent); color: #fff; }
 .primaryButton:hover, .completionPage > button:hover, .statePage > button:hover, .welcomeActions button:hover { background: var(--exam-accent-dark); border-color: var(--exam-accent-dark); transform: translateY(-1px); }
 .primaryButton:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
-.secondaryButton { border: 1px solid var(--exam-line); background: #fff; color: var(--exam-ink); }
-.secondaryButton:hover { border-color: #c9b8bf; background: var(--exam-soft); }
+.secondaryButton { border: 1px solid var(--exam-line); background: var(--student-surface); color: var(--exam-ink); }
+.secondaryButton:hover { border-color: var(--student-border); background: var(--exam-soft); }
 .textButton { border: 0; background: transparent; color: var(--exam-accent-dark); }
 .textButton:hover { background: var(--exam-accent-wash); }
 .stopButton, .dangerButton { border: 1px solid var(--exam-danger); background: var(--exam-danger); color: #fff; }
@@ -121,13 +121,13 @@
 .spin { animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-.cueCard { position: relative; padding: clamp(1.5rem, 3.5vw, 2.25rem); border: 1px solid #d5cccf; border-radius: 18px; background: #fffdfc; box-shadow: 0 14px 40px rgba(69, 48, 57, 0.07); }
-.cueCard::before { content: ""; position: absolute; inset: 9px; border: 1px solid #eee6e8; border-radius: 12px; pointer-events: none; }
+.cueCard { position: relative; padding: clamp(1.5rem, 3.5vw, 2.25rem); border: 1px solid var(--student-border); border-radius: 18px; background: var(--student-warning-soft); box-shadow: 0 14px 40px rgba(69, 48, 57, 0.07); }
+.cueCard::before { content: ""; position: absolute; inset: 9px; border: 1px solid var(--student-border); border-radius: 12px; pointer-events: none; }
 .cueCard > * { position: relative; }
 .cueCard > p { margin: 0 0 0.85rem; color: var(--exam-accent-dark); font-size: 0.68rem; font-weight: 850; letter-spacing: 0.12em; text-transform: uppercase; }
 .cueCard h2 { margin: 0 0 1.25rem; font-size: clamp(1.25rem, 2.2vw, 1.65rem); line-height: 1.32; letter-spacing: -0.02em; text-wrap: balance; }
 .cueCard > span { color: var(--exam-muted); font-size: 0.78rem; font-weight: 700; }
-.cueCard ul { margin: 0.6rem 0 0; padding-left: 1.1rem; display: grid; gap: 0.5rem; color: #494146; font-size: 0.9rem; line-height: 1.5; }
+.cueCard ul { margin: 0.6rem 0 0; padding-left: 1.1rem; display: grid; gap: 0.5rem; color: var(--student-text-muted); font-size: 0.9rem; line-height: 1.5; }
 .cueCard li::marker { color: var(--exam-accent); }
 
 .preparationLayout { min-height: calc(100dvh - 250px); display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(330px, 0.85fr); align-items: center; gap: clamp(2rem, 4vw, 4rem); }
@@ -155,7 +155,7 @@
 .prepTimer strong { color: var(--exam-accent-dark); font-size: clamp(3rem, 6vw, 4.4rem); font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1; letter-spacing: -0.04em; }
 .prepTimer span, .helper { color: var(--exam-muted); font-size: 0.8rem; }
 .helper { margin: 0 0 1.1rem; }
-.recoveryNote { display: flex; gap: 0.75rem; margin: 1.25rem 0; padding: 1rem; border: 1px solid #e8c8cf; border-radius: 13px; background: #fff8f9; color: #884254; }
+.recoveryNote { display: flex; gap: 0.75rem; margin: 1.25rem 0; padding: 1rem; border: 1px solid var(--student-border); border-radius: 13px; background: var(--student-accent-soft); color: #884254; }
 .recoveryNote p { display: grid; gap: 0.2rem; margin: 0; }
 .recoveryNote strong { font-size: 0.82rem; }
 .recoveryNote span { color: var(--exam-muted); font-size: 0.77rem; }
@@ -263,7 +263,7 @@
 }
 
 .partPreview > div:hover {
-  border-color: #d3bcc3;
+  border-color: var(--student-border);
   transform: translateY(-1px);
 }
 
@@ -449,11 +449,11 @@
   height: 24px;
   border-radius: 7px;
   object-fit: contain;
-  background: #ffffff;
+  background: var(--student-surface);
 }
 
 .quickRosterChip:hover {
-  border-color: #c89ca8;
+  border-color: var(--student-border);
   color: var(--exam-ink);
   transform: translateY(-1px);
 }
@@ -552,9 +552,9 @@
 .statePage > a { margin-top: 0.75rem; color: var(--exam-accent-dark); font-size: 0.8rem; font-weight: 700; }
 
 .dialogBackdrop { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 1.25rem; background: rgba(41, 37, 40, 0.48); backdrop-filter: blur(8px); }
-.dialog { position: relative; width: min(430px, 100%); padding: 2rem; border: 1px solid var(--exam-line); border-radius: 20px; background: #fff; box-shadow: 0 24px 80px rgba(45, 30, 37, 0.24); text-align: center; }
+.dialog { position: relative; width: min(430px, 100%); padding: 2rem; border: 1px solid var(--exam-line); border-radius: 20px; background: var(--student-surface); box-shadow: 0 24px 80px rgba(45, 30, 37, 0.24); text-align: center; }
 .dialogClose { position: absolute; top: 0.75rem; right: 0.75rem; width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 10px; background: transparent; color: var(--exam-muted); cursor: pointer; }
-.dialogIcon { width: 52px; height: 52px; display: grid; place-items: center; margin: 0 auto 1rem; border-radius: 16px; background: #fff0f2; color: var(--exam-danger); }
+.dialogIcon { width: 52px; height: 52px; display: grid; place-items: center; margin: 0 auto 1rem; border-radius: 16px; background: var(--student-accent-soft); color: var(--exam-danger); }
 .dialog h2 { margin: 0; font-size: 1.3rem; }
 .dialog > p { margin: 0.65rem auto 1.5rem; color: var(--exam-muted); font-size: 0.84rem; line-height: 1.55; }
 .dialog > div { display: flex; justify-content: center; gap: 0.7rem; }
@@ -707,8 +707,8 @@
   border: 1px solid rgba(255, 255, 255, 0.08);
   background:
     radial-gradient(circle at 50% 42%, rgba(200, 95, 120, 0.22), rgba(26, 22, 26, 0.96) 62%),
-    linear-gradient(180deg, #211c21 0%, #161316 100%);
-  color: #f8f3f5;
+    linear-gradient(180deg, var(--student-surface-soft) 0%, #161316 100%);
+  color: var(--student-surface-raised);
   box-shadow: 0 22px 60px rgba(32, 21, 27, 0.18);
   display: flex;
   flex-direction: column;
@@ -758,13 +758,13 @@
 .partBadge {
   background: rgba(255, 255, 255, 0.1);
   border: 1px solid rgba(255, 255, 255, 0.12);
-  color: #f8f3f5;
+  color: var(--student-surface-raised);
 }
 
 .statusBadge {
   background: rgba(20, 17, 20, 0.72);
   border: 1px solid rgba(255, 255, 255, 0.14);
-  color: #f8f3f5;
+  color: var(--student-surface-raised);
   transition: background 220ms ease, border-color 220ms ease;
 }
 
@@ -772,7 +772,7 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #ed9db0;
+  background: var(--student-accent-soft);
   flex-shrink: 0;
 }
 
@@ -782,7 +782,7 @@
 }
 
 .statusBadge[data-phase="ASKING"] .statusDot {
-  background: #f48fb1;
+  background: var(--student-accent-soft);
   box-shadow: 0 0 0 4px rgba(244, 143, 177, 0.22);
 }
 
@@ -796,7 +796,7 @@
 }
 
 .statusBadge[data-phase="RECOVERABLE_ERROR"] .statusDot {
-  background: #fb7185;
+  background: var(--student-accent-soft);
 }
 
 .timerBadge {
@@ -1088,7 +1088,7 @@
 }
 
 .dockButton:hover:not(:disabled) {
-  border-color: #c9b8bf;
+  border-color: var(--student-border);
   transform: translateY(-1px);
 }
 
@@ -1098,7 +1098,7 @@
 }
 
 .dockButtonMuted {
-  background: #fff4f6;
+  background: var(--student-accent-soft);
   border-color: #ebc2ca;
   color: var(--exam-danger);
 }
@@ -1116,7 +1116,7 @@
 }
 
 .dockExitButton:hover:not(:disabled) {
-  border-color: #e7b7c0;
+  border-color: var(--student-border);
   color: var(--exam-danger);
 }
 
@@ -1219,8 +1219,8 @@
   border: 1px solid rgba(255, 255, 255, 0.08);
   background:
     radial-gradient(circle at 50% 44%, rgba(200, 95, 120, 0.2), rgba(26, 22, 26, 0.96) 66%),
-    linear-gradient(180deg, #211c21 0%, #161316 100%);
-  color: #f8f3f5;
+    linear-gradient(180deg, var(--student-surface-soft) 0%, #161316 100%);
+  color: var(--student-surface-raised);
   box-shadow: 0 20px 52px rgba(32, 21, 27, 0.16);
   display: flex;
   flex-direction: column;
@@ -1258,7 +1258,7 @@
   margin: 0;
   font-size: 0.78rem;
   line-height: 1.4;
-  color: #f8f3f5;
+  color: var(--student-surface-raised);
 }
 
 .part2StudentPip {

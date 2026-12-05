@@ -1,0 +1,22 @@
+# Browser UI tests
+
+Run `pnpm test:e2e` from the workspace root. To select one app, use
+`pnpm test:e2e:main` or `pnpm test:e2e:management`.
+
+The runner starts separate local development servers at ports 3300 and 5374
+with test-only API and Supabase URLs. Playwright blocks external requests and
+fulfills each tested service call explicitly. No application database, live
+authentication service or financial workflow is used.
+
+These tests verify actual browser rendering, validation, navigation and handling
+of controlled API responses. They do not certify backend authorization,
+persistence, email delivery or a complete browser-to-database workflow.
+
+HTML, JSON, JUnit, screenshots, videos and traces are written under
+`test-results/e2e`, or `E2E_RESULTS_DIR` when supplied. Install a browser with
+`pnpm exec playwright install chrome` if Chrome is unavailable.
+
+Keep JUnit/Surefire, node:test and flutter_test for their existing suites.
+Vitest/Jest are unnecessary for these browser tests; add one only if component
+tests later need a DOM-aware runner. pytest remains optional for Python-specific
+scripts and is not a replacement for the existing Java/Dart test runners.

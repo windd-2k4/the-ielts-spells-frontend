@@ -179,12 +179,12 @@ export function LeadDetailDrawer({
         <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5 text-xs">
           {/* Academic Goal Summary */}
           <dl className="divide-y divide-outline-variant/40 rounded-md border border-outline-variant/60">
-            <DetailRow label="Band hiện tại" value={lead.currentBand != null ? String(lead.currentBand) : "Chưa có"} />
+            <DetailRow label="Band hiện tại" value={lead.currentBand != null ? String(lead.currentBand) : lead.currentLevel || "Chưa có"} />
             <DetailRow label="Band mục tiêu" value={lead.targetBand != null ? String(lead.targetBand) : "Chưa xác định"} />
             {gap && <DetailRow label="Mức cần tăng" value={gap} />}
             <DetailRow
               label="Khóa học quan tâm"
-              value={interestedCourse ? `${interestedCourse.name} (${interestedCourse.code})` : "Chưa chọn cụ thể"}
+              value={interestedCourse ? `${interestedCourse.name} (${interestedCourse.code})` : lead.interestedProgram || "Chưa chọn cụ thể"}
             />
             <DetailRow
               label="Giờ hẹn liên hệ"
@@ -272,7 +272,7 @@ export function LeadDetailDrawer({
               <strong className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
                 Ghi chú
               </strong>
-              <p className="leading-5 text-on-surface">{lead.notes}</p>
+              <p className="whitespace-pre-wrap leading-5 text-on-surface">{lead.notes}</p>
             </div>
           )}
         </div>

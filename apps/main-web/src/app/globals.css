@@ -42,6 +42,14 @@
   /* Student workspace semantic surfaces. These are shared by the student hub
      so theme changes keep the same visual hierarchy instead of inverting
      individual screens ad hoc. */
+  --student-success-soft: #EAF7F0;
+  --student-danger-soft: #FFF0F2;
+  --student-warning-soft: #FFF7E8;
+  --student-info-soft: #EEF6FF;
+  --student-success: #18794E;
+  --student-danger: #B42335;
+  --student-warning: #9A5B22;
+  --student-info: #27679F;
   --student-canvas: #F8F6F7;
   --student-surface: #FFFFFF;
   --student-surface-raised: #FDFBFB;
@@ -80,6 +88,14 @@ html.dark {
   --lp-shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.45);
 
   /* The IELTS Spells Dark System tokens (Linear / Vercel Soft Charcoal + Rose) */
+  --student-success-soft: #182C22;
+  --student-danger-soft: #391E24;
+  --student-warning-soft: #3A3222;
+  --student-info-soft: #1C2838;
+  --student-success: #6EE7B7;
+  --student-danger: #FDA4AF;
+  --student-warning: #FCD34D;
+  --student-info: #93C5FD;
   --student-canvas: #171418;
   --student-surface: #221E24;
   --student-surface-raised: #2C2630;

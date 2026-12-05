@@ -7,6 +7,8 @@ import type {
   AttendanceSheet, AttendanceSessionSummary, AttendanceStatus, AttendanceStudentRow, Enrollment,
 } from "../../academic-types";
 import { apiFetch } from "../../lib/api";
+import { useAuth } from "../../auth/AuthContext";
+import AttendanceFileImport from "./AttendanceFileImport";
 
 interface CourseAttendanceProps {
   courseId: string;
@@ -17,7 +19,7 @@ interface CourseAttendanceProps {
 
 type StudentAttendanceStat = {
   studentId: string; fullName: string; studentCode: string; marked: number;
-  attended: number; absent: number; late: number; interactionCount: number; rate: number;
+  attended: number; absent: number; late: number; interactionCount: number; rate: number | null;
 };
 
 const statusMeta: Record<AttendanceStatus, { label: string; tone: string }> = {
@@ -38,6 +40,11 @@ function formatDateTime(value: string) {
 }
 
 export default function CourseAttendance({ courseId, roster, onSelectStudent, onEnrollmentUpdated }: CourseAttendanceProps) {
+  const { roles } = useAuth();
+  const canMark = roles.some(role => ["admin", "manager", "teacher"].includes(role));
+  const canReopen = roles.some(role => ["admin", "manager"].includes(role));
+  const [importOpen, setImportOpen] = useState(false);
+  const [reopenReason, setReopenReason] = useState("");
   const [sessions, setSessions] = useState<AttendanceSessionSummary[]>([]);
   const [selectedId, setSelectedId] = useState("");
   const [sheet, setSheet] = useState<AttendanceSheet | null>(null);
@@ -75,6 +82,7 @@ export default function CourseAttendance({ courseId, roster, onSelectStudent, on
     if (!selectedId || !selectedSummary) { setSheet(null); setRows([]); return; }
     setLoading(true); setError("");
     try {
+      if (!selectedSummary.sheetStatus && !canMark) { setSheet(null); setRows([]); return; }
       const value = await apiFetch<AttendanceSheet>(`/admin/courses/${courseId}/attendance/sessions/${selectedId}${selectedSummary.sheetStatus ? "" : "/initialize"}`, selectedSummary.sheetStatus ? undefined : { method: "POST" });
       setSheet(value);
       setRows(value.students.map(row => ({ ...row, interactionCount: row.interactionCount ?? 0 })));
@@ -84,7 +92,7 @@ export default function CourseAttendance({ courseId, roster, onSelectStudent, on
       }
     } catch (value) { setError(value instanceof Error ? value.message : "Không tải được điểm danh của buổi học"); }
     finally { setLoading(false); }
-  }, [courseId, loadSessions, selectedId, selectedSummary]);
+  }, [canMark, courseId, selectedId, selectedSummary]);
 
   useEffect(() => { void loadAttendance(); }, [loadAttendance]);
 
@@ -100,12 +108,12 @@ export default function CourseAttendance({ courseId, roster, onSelectStudent, on
   }), [rows, query, statusFilter]);
 
   async function saveAttendance() {
-    if (!selectedId || !rows.length) return;
+    if (!selectedId || !rows.length || busy || sheet?.session.sheetStatus === "LOCKED" || !canMark) return;
     setBusy(true); setError("");
     try {
       const value = await apiFetch<AttendanceSheet>(`/admin/courses/${courseId}/attendance/sessions/${selectedId}`, {
         method: "PUT",
-        body: JSON.stringify({ entries: rows.map(row => ({
+        body: JSON.stringify({ entries: rows.filter(row => dirty.has(row.studentId)).map(row => ({
           studentId: row.studentId,
           status: row.status,
           joinedAt: row.joinedAt,
@@ -125,6 +133,7 @@ export default function CourseAttendance({ courseId, roster, onSelectStudent, on
   }
 
   function markRemainingPresent() {
+    if (!canMark || sheet?.session.sheetStatus === "LOCKED") return;
     const pending = rows.filter(row => row.status === "PENDING").map(row => row.studentId);
     if (!pending.length) return;
     const ids = new Set(pending);
@@ -137,10 +146,27 @@ export default function CourseAttendance({ courseId, roster, onSelectStudent, on
   const presentCount = rows.filter(row => ["PRESENT", "LATE", "LEFT_EARLY"].includes(row.status)).length;
   const absentCount = rows.filter(row => row.status === "ABSENT").length;
   const recordedSessions = sessions.filter(item => item.markedCount > 0);
-  const averageAttendance = recordedSessions.length
-    ? Math.round(recordedSessions.reduce((total, item) => total + item.attendanceRate, 0) / recordedSessions.length)
-    : 0;
+  const eligibleSessions = recordedSessions.filter(item => item.presentCount + item.lateCount + item.leftEarlyCount + item.absentCount > 0);
+  const averageAttendance = eligibleSessions.length
+    ? Math.round(eligibleSessions.reduce((total, item) => total + item.attendanceRate, 0) / eligibleSessions.length)
+    : null;
   const totalAbsences = recordedSessions.reduce((total, item) => total + item.absentCount + item.excusedCount, 0);
+  const locked = sheet?.session.sheetStatus === "LOCKED";
+  const editable = canMark && !locked && !busy;
+
+  async function changeLock(action: "lock" | "reopen") {
+    if (busy) return;
+    setBusy(true); setError("");
+    try {
+      const value = await apiFetch<AttendanceSheet>(`/admin/courses/${courseId}/attendance/sessions/${selectedId}/${action}`, {
+        method: "POST", ...(action === "reopen" ? { body: JSON.stringify({ reason: reopenReason.trim() }) } : {}),
+      });
+      setSheet(value); setRows(value.students); setDirty(new Set()); setReopenReason("");
+      setNotice(action === "lock" ? "Đã xác nhận và khóa bảng." : "Đã mở lại bảng.");
+      await loadSessions(selectedId);
+    } catch (value) { setError(value instanceof Error ? value.message : "Không thay đổi được trạng thái bảng."); }
+    finally { setBusy(false); }
+  }
 
   async function openStats() {
     setStatsOpen(true); setStatsLoading(true); setStatsError("");
@@ -155,18 +181,26 @@ export default function CourseAttendance({ courseId, roster, onSelectStudent, on
       <header className="flex flex-col gap-3 border-b border-outline-variant/30 p-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-center">
           <div className="flex items-center gap-2"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary-container/20 text-primary"><UsersThree size={21}/></span><div><h2 className="font-display text-lg font-bold">Điểm danh</h2><div className="mt-0.5 flex items-center gap-3 text-xs font-bold tabular-nums"><span className="inline-flex items-center gap-1 text-on-surface-variant" title={`${markedCount}/${rows.length} đã đánh dấu`} aria-label={`${markedCount}/${rows.length} đã đánh dấu`}><CheckCircle size={15}/>{markedCount}/{rows.length}</span><span className="inline-flex items-center gap-1 text-emerald-700" title={`${presentCount} tham dự`} aria-label={`${presentCount} tham dự`}><UsersThree size={15}/>{presentCount}</span><span className="inline-flex items-center gap-1 text-rose-700" title={`${absentCount} vắng`} aria-label={`${absentCount} vắng`}><UserMinus size={15}/>{absentCount}</span></div></div></div>
-          <label className="relative min-w-0 sm:ml-4 sm:w-[520px]"><span className="sr-only">Chọn buổi học</span><select value={selectedId} title={selectedSummary?.title ?? undefined} onChange={event => { setSelectedId(event.target.value); setNotice(""); setError(""); }} className="min-h-11 w-full appearance-none rounded-xl border-outline-variant/60 bg-surface py-2 pl-3 pr-11 text-sm font-bold focus:border-primary focus:ring-primary"><option value="">Chọn buổi học</option>{sessions.map(item => <option key={item.sessionId} value={item.sessionId}>Buổi {item.sessionNo} · {item.title || `Session ${item.sessionNo}`} · {formatDateTime(item.startsAt)}</option>)}</select><CaretDown size={16} weight="bold" aria-hidden="true" className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-on-surface-variant"/></label>
+          <label className="relative min-w-0 sm:ml-4 sm:w-[520px]"><span className="sr-only">Chọn buổi học</span><select disabled={busy || dirty.size > 0 || importOpen} value={selectedId} title={selectedSummary?.title ?? undefined} onChange={event => { setSelectedId(event.target.value); setNotice(""); setError(""); }} className="min-h-11 w-full appearance-none rounded-xl border-outline-variant/60 bg-surface py-2 pl-3 pr-11 text-sm font-bold focus:border-primary focus:ring-primary"><option value="">Chọn buổi học</option>{sessions.map(item => <option key={item.sessionId} value={item.sessionId}>Buổi {item.sessionNo} · {item.title || `Session ${item.sessionNo}`} · {formatDateTime(item.startsAt)}</option>)}</select><CaretDown size={16} weight="bold" aria-hidden="true" className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-on-surface-variant"/></label>
         </div>
-        <div className="flex gap-2"><button disabled={!rows.some(row => row.status === "PENDING") || busy} onClick={markRemainingPresent} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 text-sm font-bold text-emerald-800 disabled:opacity-40"><Check size={17}/> Còn lại có mặt</button><button disabled={!dirty.size || busy} onClick={() => void saveAttendance()} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-bold text-on-primary disabled:opacity-40"><FloppyDisk size={17}/> {busy ? "Đang lưu..." : "Lưu điểm danh"}</button></div>
+        <div className="flex gap-2"><button disabled={!editable || importOpen || !rows.some(row => row.status === "PENDING")} onClick={markRemainingPresent} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 text-sm font-bold text-emerald-800 disabled:opacity-40"><Check size={17}/> Còn lại có mặt</button><button disabled={!editable || importOpen || !dirty.size} onClick={() => void saveAttendance()} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-bold text-on-primary disabled:opacity-40"><FloppyDisk size={17}/> {busy ? "Đang lưu..." : "Lưu điểm danh"}</button></div>
       </header>
 
+      {sheet && <div className="flex flex-wrap items-center gap-2 border-b border-outline-variant/30 p-3 text-sm">
+        <strong>{locked ? "Đã khóa" : "Bản nháp"}</strong>
+        {editable && <button type="button" disabled={dirty.size > 0} className="min-h-11 rounded-xl border border-outline-variant/50 px-3 font-bold disabled:opacity-40" onClick={() => setImportOpen(value => !value)}>{importOpen ? "Đóng nhập file" : "Nhập file Zoom"}</button>}
+        {dirty.size > 0 && <span className="text-xs">Lưu thay đổi trước khi nhập file hoặc đổi buổi học.</span>}
+        {editable && !dirty.size && rows.length > 0 && rows.every(row => row.status !== "PENDING") && <button type="button" className="min-h-11 rounded-xl bg-primary px-3 font-bold text-on-primary" onClick={() => void changeLock("lock")}>Xác nhận và khóa</button>}
+        {locked && canReopen && <><label className="min-w-48 flex-1"><span className="sr-only">Lý do mở lại</span><input maxLength={500} placeholder="Lý do mở lại bảng" value={reopenReason} onChange={e => setReopenReason(e.target.value)} className="min-h-11 w-full rounded-xl border-outline-variant/50 text-sm"/></label><button type="button" disabled={busy || !reopenReason.trim()} className="min-h-11 rounded-xl border border-outline-variant/50 px-3 font-bold disabled:opacity-40" onClick={() => void changeLock("reopen")}>Mở lại bảng</button></>}
+      </div>}
+    {importOpen && sheet && !locked && canMark && <AttendanceFileImport key={`${courseId}:${selectedId}`} courseId={courseId} sessionId={selectedId} students={rows} canConfigure={canReopen} onBusyChange={setBusy} onImported={value => { setSheet(value); setRows(value.students); setDirty(new Set()); void loadSessions(selectedId); }}/>}
       {error && <div role="alert" className="m-4 flex items-start gap-3 rounded-xl border border-error/20 bg-error-container/20 p-3 text-sm font-semibold text-error"><Warning className="mt-0.5 shrink-0" size={18}/><span>{error}</span></div>}
       {notice && <div className="m-4 flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm font-semibold text-emerald-800"><CheckCircle className="mt-0.5 shrink-0" size={18}/><span>{notice}</span></div>}
 
       {!selectedSummary ? <EmptyState text={loading ? "Đang tải danh sách buổi học..." : "Khóa học chưa có buổi học để điểm danh."} /> : loading && !sheet ? <EmptyState text="Đang tải điểm danh..." /> : <>
         <div className="flex flex-col gap-2 border-b border-outline-variant/30 p-3 sm:flex-row"><label className="relative w-full sm:max-w-xl sm:flex-1"><span className="sr-only">Tìm học viên</span><MagnifyingGlass size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-outline"/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Tìm tên hoặc mã học viên" className="min-h-11 w-full rounded-xl border-outline-variant/60 bg-surface pl-10 text-sm focus:border-primary focus:ring-primary"/></label><select aria-label="Lọc trạng thái" value={statusFilter} onChange={event => setStatusFilter(event.target.value as AttendanceStatus | "ALL")} className="min-h-11 rounded-xl border-outline-variant/60 bg-surface text-sm focus:border-primary focus:ring-primary"><option value="ALL">Tất cả trạng thái</option>{statusOptions.map(status => <option key={status} value={status}>{statusMeta[status].label}</option>)}</select><button type="button" onClick={() => void openStats()} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-primary/25 bg-primary-container/15 px-4 text-sm font-bold text-primary hover:bg-primary-container/25 active:scale-[0.98]"><ChartBar size={18}/> Thống kê điểm danh</button></div>
 
-        <div className="overflow-x-auto"><table className="w-full min-w-[760px] border-collapse text-left text-sm"><thead><tr className="border-b border-outline-variant/30 bg-surface-container-low/40 text-xs font-bold text-on-surface-variant"><th className="px-5 py-3">Học viên</th><th className="px-4 py-3">Trạng thái</th><th className="px-4 py-3 text-center">Lượt tương tác</th><th className="px-5 py-3">Ghi chú buổi học</th></tr></thead><tbody className="divide-y divide-outline-variant/25">{visibleRows.map(row => <tr key={row.studentId} className={dirty.has(row.studentId) ? "bg-amber-50/30" : "hover:bg-surface-container-low/20"}><td className="px-5 py-3"><StudentIdentityCell row={row} enrollment={enrollmentByStudent.get(row.studentId)} onSelect={onSelectStudent} onEditNote={(enrollment) => setNoteTarget({ row, enrollment })}/></td><td className="px-4 py-3"><select value={row.status} onChange={event => updateRow(row.studentId, { status: event.target.value as AttendanceStatus })} className={`min-h-10 w-[150px] rounded-xl border-0 text-xs font-bold focus:ring-primary ${statusMeta[row.status].tone}`}>{statusOptions.map(status => <option key={status} value={status}>{statusMeta[status].label}</option>)}</select></td><td className="px-4 py-3"><label className="relative mx-auto block w-28"><ChatCircleDots size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-outline"/><span className="sr-only">Số lượt tương tác của {row.fullName}</span><input type="number" min={0} step={1} value={row.interactionCount} onChange={event => updateRow(row.studentId, { interactionCount: Math.max(0, Number.parseInt(event.target.value || "0", 10)) })} className="min-h-10 w-full rounded-xl border-outline-variant/50 bg-surface pl-9 text-center text-sm font-bold tabular-nums focus:border-primary focus:ring-primary"/></label></td><td className="px-5 py-3"><input value={row.note ?? ""} onChange={event => updateRow(row.studentId, { note: event.target.value || null })} placeholder="Chỉ áp dụng buổi này" className="min-h-10 w-full min-w-[220px] rounded-xl border-outline-variant/50 bg-surface text-xs focus:border-primary focus:ring-primary"/></td></tr>)}</tbody></table>{!visibleRows.length && <p className="p-10 text-center text-sm text-on-surface-variant">Không có học viên phù hợp bộ lọc.</p>}</div>
+        <div className="overflow-x-auto"><table className="w-full min-w-[760px] border-collapse text-left text-sm"><thead><tr className="border-b border-outline-variant/30 bg-surface-container-low/40 text-xs font-bold text-on-surface-variant"><th className="px-5 py-3">Học viên</th><th className="px-4 py-3">Trạng thái</th><th className="px-4 py-3 text-center">Lượt tương tác</th><th className="px-5 py-3">Ghi chú buổi học</th></tr></thead><tbody className="divide-y divide-outline-variant/25">{visibleRows.map(row => <tr key={row.studentId} className={dirty.has(row.studentId) ? "bg-amber-50/30" : "hover:bg-surface-container-low/20"}><td className="px-5 py-3"><StudentIdentityCell row={row} enrollment={enrollmentByStudent.get(row.studentId)} onSelect={onSelectStudent} onEditNote={(enrollment) => setNoteTarget({ row, enrollment })}/></td><td className="px-4 py-3"><select disabled={!editable || importOpen} value={row.status} onChange={event => updateRow(row.studentId, { status: event.target.value as AttendanceStatus })} className={`min-h-10 w-[150px] rounded-xl border-0 text-xs font-bold focus:ring-primary ${statusMeta[row.status].tone}`}>{statusOptions.map(status => <option key={status} value={status}>{statusMeta[status].label}</option>)}</select></td><td className="px-4 py-3"><label className="relative mx-auto block w-28"><ChatCircleDots size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-outline"/><span className="sr-only">Số lượt tương tác của {row.fullName}</span><input disabled={!editable || importOpen} type="number" min={0} step={1} value={row.interactionCount} onChange={event => updateRow(row.studentId, { interactionCount: Math.max(0, Number.parseInt(event.target.value || "0", 10)) })} className="min-h-10 w-full rounded-xl border-outline-variant/50 bg-surface pl-9 text-center text-sm font-bold tabular-nums focus:border-primary focus:ring-primary"/></label></td><td className="px-5 py-3"><input disabled={!editable || importOpen} value={row.note ?? ""} onChange={event => updateRow(row.studentId, { note: event.target.value || null })} placeholder="Chỉ áp dụng buổi này" className="min-h-10 w-full min-w-[220px] rounded-xl border-outline-variant/50 bg-surface text-xs focus:border-primary focus:ring-primary"/></td></tr>)}</tbody></table>{!visibleRows.length && <p className="p-10 text-center text-sm text-on-surface-variant">Không có học viên phù hợp bộ lọc.</p>}</div>
       </>}
     </section>
     {statsOpen && <AttendanceStatsModal sessions={sessions} recordedSessions={recordedSessions} sheets={statsSheets} loading={statsLoading} error={statsError} averageAttendance={averageAttendance} totalAbsences={totalAbsences} onClose={() => setStatsOpen(false)} onSelectStudent={onSelectStudent}/>}
@@ -184,7 +218,7 @@ function StudentIdentityCell({ row, enrollment, onSelect, onEditNote }: {
   onSelect?: (studentId: string) => void; onEditNote: (enrollment: Enrollment) => void;
 }) {
   const hasNote = Boolean(enrollment?.attendanceNote?.trim());
-  return <div className="flex items-center gap-3"><button type="button" onClick={() => onSelect?.(row.studentId)} className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary-container/25 text-xs font-black text-primary">{row.fullName.trim().charAt(0).toUpperCase()}</button><span className="min-w-0"><span className="flex items-center gap-0.5"><button type="button" onClick={() => onSelect?.(row.studentId)} className="max-w-[220px] truncate font-bold hover:text-primary hover:underline">{row.fullName}</button><button type="button" disabled={!enrollment} onClick={() => enrollment && onEditNote(enrollment)} aria-label={`${hasNote ? "Xem hoặc sửa" : "Thêm"} ghi chú dùng chung cho ${row.fullName}`} title={hasNote ? enrollment?.attendanceNote ?? undefined : "Thêm ghi chú dùng chung"} className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl transition-colors disabled:opacity-30 ${hasNote ? "bg-primary-container/30 text-primary" : "text-outline hover:bg-surface-container hover:text-primary"}`}><NotePencil size={17} weight={hasNote ? "fill" : "regular"}/></button></span><small className="block text-on-surface-variant">{row.studentCode}</small></span></div>;
+  return <div className="flex items-center gap-3"><button type="button" onClick={() => onSelect?.(row.studentId)} className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary-container/25 text-xs font-black text-primary">{row.fullName.trim().charAt(0).toUpperCase()}</button><span className="min-w-0"><span className="flex items-center gap-0.5"><button type="button" onClick={() => onSelect?.(row.studentId)} className="max-w-[220px] truncate font-bold hover:text-primary hover:underline">{row.fullName}</button><button type="button" disabled={!enrollment} onClick={() => enrollment && onEditNote(enrollment)} aria-label={`${hasNote ? "Xem hoặc sửa" : "Thêm"} ghi chú dùng chung cho ${row.fullName}`} title={hasNote ? enrollment?.attendanceNote ?? undefined : "Thêm ghi chú dùng chung"} className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl transition-colors disabled:opacity-30 ${hasNote ? "bg-primary-container/30 text-primary" : "text-outline hover:bg-surface-container hover:text-primary"}`}><NotePencil size={17} weight={hasNote ? "fill" : "regular"}/></button></span><small className="block text-on-surface-variant">{row.studentCode} · {row.source === "ZOOM_FILE" ? "File Zoom" : row.source === "ZOOM" ? "Zoom" : "Thủ công"}</small></span></div>;
 }
 
 function StudentNoteModal({ courseId, target, onClose, onSaved }: {
@@ -218,7 +252,7 @@ function StudentNoteModal({ courseId, target, onClose, onSaved }: {
 
 function AttendanceStatsModal({ sessions, recordedSessions, sheets, loading, error, averageAttendance, totalAbsences, onClose, onSelectStudent }: {
   sessions: AttendanceSessionSummary[]; recordedSessions: AttendanceSessionSummary[]; sheets: AttendanceSheet[];
-  loading: boolean; error: string; averageAttendance: number; totalAbsences: number;
+  loading: boolean; error: string; averageAttendance: number | null; totalAbsences: number;
   onClose: () => void; onSelectStudent?: (studentId: string) => void;
 }) {
   const [view, setView] = useState<"overview" | "students">("overview");
@@ -227,16 +261,16 @@ function AttendanceStatsModal({ sessions, recordedSessions, sheets, loading, err
     sheets.flatMap(item => item.students).forEach(row => {
       if (row.status === "PENDING") return;
       const current = values.get(row.studentId) ?? { studentId: row.studentId, fullName: row.fullName, studentCode: row.studentCode, marked: 0, attended: 0, absent: 0, late: 0, interactionCount: 0 };
-      current.marked += 1;
+      if (row.status !== "EXCUSED") current.marked += 1;
       if (["PRESENT", "LATE", "LEFT_EARLY"].includes(row.status)) current.attended += 1;
       if (["ABSENT", "EXCUSED"].includes(row.status)) current.absent += 1;
       if (row.status === "LATE") current.late += 1;
       current.interactionCount += row.interactionCount ?? 0;
       values.set(row.studentId, current);
     });
-    return [...values.values()].map(item => ({ ...item, rate: item.marked ? Math.round(item.attended * 100 / item.marked) : 0 })).sort((a, b) => a.rate - b.rate || a.fullName.localeCompare(b.fullName, "vi"));
+    return [...values.values()].map(item => ({ ...item, rate: item.marked ? Math.round(item.attended * 100 / item.marked) : null })).sort((a, b) => (a.rate ?? 101) - (b.rate ?? 101) || a.fullName.localeCompare(b.fullName, "vi"));
   }, [sheets]);
-  const attentionStudents = studentStats.filter(item => item.rate < 80);
+  const attentionStudents = studentStats.filter(item => (item.rate != null && item.rate < 80));
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
@@ -263,7 +297,7 @@ function AttendanceStatsModal({ sessions, recordedSessions, sheets, loading, err
           <section className="grid overflow-hidden rounded-2xl border border-outline-variant/35 bg-surface-container-low/35 lg:grid-cols-[1.15fr_1fr]">
             <div className="flex flex-col items-center gap-5 p-5 sm:flex-row sm:p-6">
               <AttendanceRateRing rate={averageAttendance}/>
-              <div className="text-center sm:text-left"><p className="text-xs font-bold uppercase tracking-[0.16em] text-primary">Mức chuyên cần lớp</p><h3 className="mt-2 font-display text-2xl font-bold text-on-surface">{averageAttendance >= 90 ? "Duy trì rất tốt" : averageAttendance >= 80 ? "Đang ở mức ổn định" : "Cần cải thiện"}</h3><p className="mt-2 max-w-sm text-sm leading-6 text-on-surface-variant">Tỷ lệ được tính từ {recordedSessions.length} buổi đã điểm danh. Mục tiêu khuyến nghị là từ 80% trở lên.</p></div>
+              <div className="text-center sm:text-left"><p className="text-xs font-bold uppercase tracking-[0.16em] text-primary">Mức chuyên cần lớp</p><h3 className="mt-2 font-display text-2xl font-bold text-on-surface">{averageAttendance == null ? "Chưa có dữ liệu tính tỷ lệ" : averageAttendance >= 90 ? "Duy trì rất tốt" : averageAttendance >= 80 ? "Đang ở mức ổn định" : "Cần cải thiện"}</h3><p className="mt-2 max-w-sm text-sm leading-6 text-on-surface-variant">Tỷ lệ bỏ qua lượt chưa đánh dấu và vắng có phép; buổi chưa có mẫu số không tính trung bình. Mục tiêu khuyến nghị là từ 80% trở lên.</p></div>
             </div>
             <dl className="grid grid-cols-3 border-t border-outline-variant/30 bg-surface lg:border-l lg:border-t-0">
               <SummaryMetric icon={<CalendarCheck size={20}/>} label="Đã điểm danh" value={`${recordedSessions.length}/${sessions.length}`}/>
@@ -273,7 +307,7 @@ function AttendanceStatsModal({ sessions, recordedSessions, sheets, loading, err
           </section>
 
           <div className="grid gap-6 lg:grid-cols-[0.9fr_1.1fr]">
-            <section aria-labelledby="attention-heading"><div className="mb-3 flex items-center justify-between gap-3"><h3 id="attention-heading" className="font-display text-lg font-bold">Học viên cần chú ý</h3><span className="rounded-full bg-error-container/25 px-2.5 py-1 text-xs font-bold text-error">Dưới 80%</span></div>{attentionStudents.length ? <div className="overflow-hidden rounded-xl border border-outline-variant/35 bg-surface">{attentionStudents.slice(0, 6).map(item => <button type="button" key={item.studentId} onClick={() => { onClose(); onSelectStudent?.(item.studentId); }} className="flex w-full items-center gap-3 border-b border-outline-variant/25 px-4 py-3 text-left last:border-0 hover:bg-surface-container-low"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-error-container/30 text-sm font-black text-error">{item.fullName.trim().charAt(0).toUpperCase()}</span><span className="min-w-0 flex-1"><strong className="block truncate text-sm">{item.fullName}</strong><small className="text-on-surface-variant">{item.absent} vắng · {item.late} đi muộn</small></span><span className="min-w-12 text-right"><strong className="block tabular-nums text-error">{item.rate}%</strong><span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-error-container/35"><span className="block h-full rounded-full bg-error" style={{ width: `${item.rate}%` }}/></span></span></button>)}</div> : <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-semibold text-emerald-800"><CheckCircle size={22}/> Tất cả học viên đều đạt ngưỡng chuyên cần.</div>}</section>
+            <section aria-labelledby="attention-heading"><div className="mb-3 flex items-center justify-between gap-3"><h3 id="attention-heading" className="font-display text-lg font-bold">Học viên cần chú ý</h3><span className="rounded-full bg-error-container/25 px-2.5 py-1 text-xs font-bold text-error">Dưới 80%</span></div>{attentionStudents.length ? <div className="overflow-hidden rounded-xl border border-outline-variant/35 bg-surface">{attentionStudents.slice(0, 6).map(item => <button type="button" key={item.studentId} onClick={() => { onClose(); onSelectStudent?.(item.studentId); }} className="flex w-full items-center gap-3 border-b border-outline-variant/25 px-4 py-3 text-left last:border-0 hover:bg-surface-container-low"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-error-container/30 text-sm font-black text-error">{item.fullName.trim().charAt(0).toUpperCase()}</span><span className="min-w-0 flex-1"><strong className="block truncate text-sm">{item.fullName}</strong><small className="text-on-surface-variant">{item.absent} vắng · {item.late} đi muộn</small></span><span className="min-w-12 text-right"><strong className="block tabular-nums text-error">{item.rate == null ? "—" : `${item.rate}%`}</strong><span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-error-container/35"><span className="block h-full rounded-full bg-error" style={{ width: `${item.rate ?? 0}%` }}/></span></span></button>)}</div> : <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-semibold text-emerald-800"><CheckCircle size={22}/> Chưa ghi nhận học viên dưới ngưỡng; học viên chưa có tỷ lệ không được xếp cảnh báo.</div>}</section>
 
             <section aria-labelledby="session-heading"><div className="mb-3 flex items-center justify-between gap-3"><h3 id="session-heading" className="font-display text-lg font-bold">Tỷ lệ theo buổi</h3><span className="text-xs font-semibold text-on-surface-variant">{recordedSessions.length} buổi có dữ liệu</span></div><div className="max-h-[286px] space-y-1 overflow-y-auto rounded-xl border border-outline-variant/35 bg-surface p-2">{recordedSessions.map(item => <SessionRateRow key={item.sessionId} item={item}/>)}{!recordedSessions.length && <p className="p-8 text-center text-sm text-on-surface-variant">Chưa có buổi học đã điểm danh.</p>}</div></section>
           </div>
@@ -290,11 +324,11 @@ function StatsTab({ active, onClick, children }: { active: boolean; onClick: () 
   return <button type="button" role="tab" aria-selected={active} onClick={onClick} className={`inline-flex min-h-12 items-center gap-2 border-b-2 px-4 text-sm font-bold transition-colors ${active ? "border-primary text-primary" : "border-transparent text-on-surface-variant hover:text-on-surface"}`}>{children}</button>;
 }
 
-function AttendanceRateRing({ rate }: { rate: number }) {
+function AttendanceRateRing({ rate }: { rate: number | null }) {
   const radius = 50;
   const circumference = 2 * Math.PI * radius;
-  const progress = Math.max(0, Math.min(100, rate));
-  return <div className="relative h-36 w-36 shrink-0" role="img" aria-label={`Tỷ lệ tham dự trung bình ${rate}%`}><svg className="h-full w-full -rotate-90" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r={radius} fill="none" stroke="currentColor" strokeWidth="10" className="text-surface-container-high"/><circle cx="60" cy="60" r={radius} fill="none" stroke="currentColor" strokeWidth="10" strokeLinecap="round" strokeDasharray={circumference} strokeDashoffset={circumference * (1 - progress / 100)} className={rate >= 80 ? "text-primary" : "text-error"}/></svg><div className="absolute inset-0 grid place-items-center text-center"><span><strong className="block font-display text-3xl font-black tabular-nums">{rate}%</strong><small className="font-semibold text-on-surface-variant">tham dự</small></span></div></div>;
+  const progress = Math.max(0, Math.min(100, rate ?? 0));
+  return <div className="relative h-36 w-36 shrink-0" role="img" aria-label={rate == null ? "Chưa có dữ liệu tính tỷ lệ" : `Tỷ lệ tham dự trung bình ${rate}%`}><svg className="h-full w-full -rotate-90" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r={radius} fill="none" stroke="currentColor" strokeWidth="10" className="text-surface-container-high"/><circle cx="60" cy="60" r={radius} fill="none" stroke="currentColor" strokeWidth="10" strokeLinecap="round" strokeDasharray={circumference} strokeDashoffset={circumference * (1 - progress / 100)} className={(rate != null && rate >= 80) ? "text-primary" : "text-error"}/></svg><div className="absolute inset-0 grid place-items-center text-center"><span><strong className="block font-display text-3xl font-black tabular-nums">{rate == null ? "—" : `${rate}%`}</strong><small className="font-semibold text-on-surface-variant">tham dự</small></span></div></div>;
 }
 
 function SummaryMetric({ icon, label, value, tone = "text-primary" }: { icon: React.ReactNode; label: string; value: string; tone?: string }) {
@@ -302,13 +336,14 @@ function SummaryMetric({ icon, label, value, tone = "text-primary" }: { icon: Re
 }
 
 function SessionRateRow({ item }: { item: AttendanceSessionSummary }) {
-  const rate = Math.round(item.attendanceRate);
   const attended = item.presentCount + item.lateCount + item.leftEarlyCount;
-  return <div className="rounded-lg px-3 py-2.5 hover:bg-surface-container-low"><div className="flex items-center gap-3 text-sm"><span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-primary-container/20 text-xs font-black text-primary">{item.sessionNo}</span><span className="min-w-0 flex-1 truncate font-semibold">{item.title || `Session ${item.sessionNo}`}</span><span className="text-xs tabular-nums text-on-surface-variant">{attended}/{item.totalStudents}</span><strong className={`w-12 text-right tabular-nums ${rate < 80 ? "text-error" : "text-primary"}`}>{rate}%</strong></div><div className="ml-11 mt-2 h-1.5 overflow-hidden rounded-full bg-surface-container-high"><div className={`h-full rounded-full ${rate < 80 ? "bg-error" : "bg-primary"}`} style={{ width: `${Math.max(0, Math.min(100, rate))}%` }}/></div></div>;
+  const denominator = attended + item.absentCount;
+  const rate = denominator > 0 ? Math.round(item.attendanceRate) : null;
+  return <div className="rounded-lg px-3 py-2.5 hover:bg-surface-container-low"><div className="flex items-center gap-3 text-sm"><span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-primary-container/20 text-xs font-black text-primary">{item.sessionNo}</span><span className="min-w-0 flex-1 truncate font-semibold">{item.title || `Session ${item.sessionNo}`}</span><span className="text-xs tabular-nums text-on-surface-variant">{attended}/{denominator}</span><strong className={`w-12 text-right tabular-nums ${(rate != null && rate < 80) ? "text-error" : "text-primary"}`}>{rate == null ? "—" : `${rate}%`}</strong></div><div className="ml-11 mt-2 h-1.5 overflow-hidden rounded-full bg-surface-container-high"><div className={`h-full rounded-full ${(rate != null && rate < 80) ? "bg-error" : "bg-primary"}`} style={{ width: `${Math.max(0, Math.min(100, rate ?? 0))}%` }}/></div></div>;
 }
 
 function StudentAttendanceTable({ values, onSelectStudent }: { values: StudentAttendanceStat[]; onSelectStudent?: (studentId: string) => void }) {
-  return <div className="overflow-hidden rounded-xl border border-outline-variant/35"><div className="overflow-x-auto"><table className="w-full min-w-[720px] border-collapse text-left text-sm"><thead><tr className="border-b border-outline-variant/35 bg-surface-container-low/60 text-xs font-bold text-on-surface-variant"><th className="px-4 py-3">Học viên</th><th className="px-3 py-3 text-center">Tham dự</th><th className="px-3 py-3 text-center">Vắng</th><th className="px-3 py-3 text-center">Đi muộn</th><th className="px-3 py-3 text-center">Tương tác</th><th className="px-4 py-3">Mức tham gia</th></tr></thead><tbody className="divide-y divide-outline-variant/25">{values.map(item => <tr key={item.studentId} className={item.rate < 80 ? "bg-error-container/10" : "hover:bg-surface-container-low/35"}><td className="px-4 py-3"><button type="button" onClick={() => onSelectStudent?.(item.studentId)} className="flex items-center gap-3 text-left"><span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full text-xs font-black ${item.rate < 80 ? "bg-error-container/30 text-error" : "bg-primary-container/25 text-primary"}`}>{item.fullName.trim().charAt(0).toUpperCase()}</span><span><strong className="block hover:text-primary hover:underline">{item.fullName}</strong><small className="text-on-surface-variant">{item.studentCode}</small></span></button></td><td className="px-3 py-3 text-center font-semibold tabular-nums">{item.attended}/{item.marked}</td><td className="px-3 py-3 text-center tabular-nums">{item.absent}</td><td className="px-3 py-3 text-center tabular-nums">{item.late}</td><td className="px-3 py-3 text-center tabular-nums">{item.interactionCount}</td><td className="w-40 px-4 py-3"><div className="flex items-center gap-3"><span className="h-2 flex-1 overflow-hidden rounded-full bg-surface-container-high"><span className={`block h-full rounded-full ${item.rate < 80 ? "bg-error" : "bg-primary"}`} style={{ width: `${item.rate}%` }}/></span><strong className={`w-10 text-right tabular-nums ${item.rate < 80 ? "text-error" : "text-emerald-700"}`}>{item.rate}%</strong></div></td></tr>)}</tbody></table></div>{!values.length && <p className="py-10 text-center text-sm text-on-surface-variant">Chưa có dữ liệu điểm danh học viên.</p>}</div>;
+  return <div className="overflow-hidden rounded-xl border border-outline-variant/35"><div className="overflow-x-auto"><table className="w-full min-w-[720px] border-collapse text-left text-sm"><thead><tr className="border-b border-outline-variant/35 bg-surface-container-low/60 text-xs font-bold text-on-surface-variant"><th className="px-4 py-3">Học viên</th><th className="px-3 py-3 text-center">Tham dự</th><th className="px-3 py-3 text-center">Vắng</th><th className="px-3 py-3 text-center">Đi muộn</th><th className="px-3 py-3 text-center">Tương tác</th><th className="px-4 py-3">Mức tham gia</th></tr></thead><tbody className="divide-y divide-outline-variant/25">{values.map(item => <tr key={item.studentId} className={(item.rate != null && item.rate < 80) ? "bg-error-container/10" : "hover:bg-surface-container-low/35"}><td className="px-4 py-3"><button type="button" onClick={() => onSelectStudent?.(item.studentId)} className="flex items-center gap-3 text-left"><span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full text-xs font-black ${(item.rate != null && item.rate < 80) ? "bg-error-container/30 text-error" : "bg-primary-container/25 text-primary"}`}>{item.fullName.trim().charAt(0).toUpperCase()}</span><span><strong className="block hover:text-primary hover:underline">{item.fullName}</strong><small className="text-on-surface-variant">{item.studentCode}</small></span></button></td><td className="px-3 py-3 text-center font-semibold tabular-nums">{item.attended}/{item.marked}</td><td className="px-3 py-3 text-center tabular-nums">{item.absent}</td><td className="px-3 py-3 text-center tabular-nums">{item.late}</td><td className="px-3 py-3 text-center tabular-nums">{item.interactionCount}</td><td className="w-40 px-4 py-3"><div className="flex items-center gap-3"><span className="h-2 flex-1 overflow-hidden rounded-full bg-surface-container-high"><span className={`block h-full rounded-full ${(item.rate != null && item.rate < 80) ? "bg-error" : "bg-primary"}`} style={{ width: `${item.rate ?? 0}%` }}/></span><strong className={`w-10 text-right tabular-nums ${(item.rate != null && item.rate < 80) ? "text-error" : "text-emerald-700"}`}>{item.rate == null ? "—" : `${item.rate}%`}</strong></div></td></tr>)}</tbody></table></div>{!values.length && <p className="py-10 text-center text-sm text-on-surface-variant">Chưa có dữ liệu điểm danh học viên.</p>}</div>;
 }
 
 function StatsLoading() {

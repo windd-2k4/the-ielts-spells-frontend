@@ -266,12 +266,12 @@ export function LeadsTable({
                         </span>
                         <div className="min-w-0">
                           <span className="block max-w-[190px] truncate font-medium text-on-surface">
-                            {interestedCourse ? interestedCourse.name : "—"}
+                            {interestedCourse ? interestedCourse.name : lead.interestedProgram || "—"}
                           </span>
                           <span className="block text-[11px] text-on-surface-variant">
                             {lead.currentBand != null
                               ? `Hiện tại ${lead.currentBand} → ${lead.targetBand ?? "?"}${gap ? ` (${gap})` : ""}`
-                              : "Chưa chọn khóa cụ thể"}
+                              : lead.currentLevel ? `Trình độ ${lead.currentLevel}` : "Chưa chọn khóa cụ thể"}
                           </span>
                         </div>
                       </div>
@@ -377,7 +377,7 @@ export function LeadsTable({
                   </p>
                 )}
                 <p className="flex items-center gap-1.5">
-                  <BookOpen size={13} /> {interestedCourse ? interestedCourse.name : "Chưa chọn khóa"}
+                  <BookOpen size={13} /> {interestedCourse ? interestedCourse.name : lead.interestedProgram || "Chưa chọn khóa"}
                 </p>
                 <p className="flex items-center gap-1.5">
                   <Clock size={13} /> {activity.primary}

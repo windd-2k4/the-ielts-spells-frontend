@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import ScrollReveal from "./ScrollReveal";
 import { PaperPlaneRight, CheckCircle, Sparkle, PhoneCall, ShieldCheck, Spinner } from "@phosphor-icons/react";
 import { useLandingSection } from "./LandingContentProvider";
+import { submitConsultation } from "@/lib/consultation";
 
 export default function ConsultationForm() {
   const content = useLandingSection("consultation");
@@ -22,28 +23,24 @@ export default function ConsultationForm() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const submittingRef = useRef(false);
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current) return;
     setErrorMessage("");
-
-    if (!formData.fullName.trim()) {
-      setErrorMessage("Vui lòng nhập họ và tên của bạn.");
-      return;
-    }
-
-    if (!formData.phone.trim() || formData.phone.length < 9) {
-      setErrorMessage("Vui lòng nhập số điện thoại hợp lệ (tối thiểu 9-10 chữ số).");
-      return;
-    }
-
+    submittingRef.current = true;
     setIsSubmitting(true);
-
-    // Simulate async submission call
-    setTimeout(() => {
-      setIsSubmitting(false);
+    try {
+      await submitConsultation(formData);
       setIsSubmitted(true);
-    }, 1000);
+    } catch (error) {
+      setErrorMessage(error instanceof Error && !(error instanceof TypeError)
+        ? error.message : "Chưa gửi được yêu cầu. Vui lòng kiểm tra kết nối và thử lại.");
+    } finally {
+      submittingRef.current = false;
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -103,7 +100,7 @@ export default function ConsultationForm() {
             <div className="lg:col-span-7">
               <ScrollReveal delay={1}>
                 {isSubmitted ? (
-                  <div className="p-8 sm:p-10 bg-[#FEFDF5] rounded-3xl border border-[#F3E8C4] text-center space-y-6 animate-in zoom-in-95">
+                  <div role="status" aria-live="polite" className="p-8 sm:p-10 bg-[#FEFDF5] rounded-3xl border border-[#F3E8C4] text-center space-y-6 animate-in zoom-in-95">
                     <div className="w-20 h-20 rounded-full bg-[#FEF9C3] text-[#894C5B] flex items-center justify-center mx-auto border-4 border-[#F5C842]">
                       <CheckCircle size={48} weight="fill" className="text-[#F5C842]" />
                     </div>
@@ -112,7 +109,7 @@ export default function ConsultationForm() {
                         Đăng Ký Thành Công!
                       </h3>
                       <p className="text-sm text-[#5C5752] max-w-md mx-auto">
-                        Cảm ơn <strong>{formData.fullName}</strong> đã tin tưởng The IELTS Spells. Chuyên viên tư vấn sẽ liên hệ với bạn qua SĐT <strong>{formData.phone}</strong> trong vòng 15 phút tới!
+                        Cảm ơn <strong>{formData.fullName}</strong>. Yêu cầu đã được tiếp nhận. Chuyên viên tư vấn sẽ liên hệ với bạn qua SĐT <strong>{formData.phone}</strong> trong thời gian sớm nhất.
                       </p>
                     </div>
                     <button
@@ -134,7 +131,8 @@ export default function ConsultationForm() {
                     </button>
                   </div>
                 ) : (
-                  <form onSubmit={handleSubmit} className="p-6 sm:p-8 bg-[#FEFDF5] rounded-3xl border border-[#F3E8C4] space-y-4">
+                  <form onSubmit={handleSubmit} aria-busy={isSubmitting} className="p-6 sm:p-8 bg-[#FEFDF5] rounded-3xl border border-[#F3E8C4] space-y-4">
+                    <fieldset disabled={isSubmitting} className="min-w-0 space-y-4">
                     <div className="border-b border-[#F3E8C4] pb-3 mb-2">
                       <h3 className="font-display text-xl font-bold text-[#1E1B18]">
                         {cmsItem("form-heading")?.title || "Điền Thông Tin Tiếp Nhận Tư Vấn"}
@@ -143,17 +141,20 @@ export default function ConsultationForm() {
                     </div>
 
                     {errorMessage && (
-                      <div className="p-3 rounded-xl bg-red-50 text-red-600 border border-red-200 text-xs font-semibold">
+                      <div role="alert" className="p-3 rounded-xl bg-red-50 text-red-600 border border-red-200 text-xs font-semibold">
                         {errorMessage}
                       </div>
                     )}
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div className="space-y-1">
-                        <label className="text-xs font-bold text-[#1E1B18]">{cmsItem("field-fullName")?.title || "Họ và tên *"}</label>
+                        <label htmlFor="consultation-fullName" className="text-xs font-bold text-[#1E1B18]">{cmsItem("field-fullName")?.title || "Họ và tên *"}</label>
                         <input
+                          id="consultation-fullName"
+                          autoComplete="name"
                           type="text"
                           required
+                          maxLength={150}
                           placeholder={cmsItem("field-fullName")?.subtitle || "Ví dụ: Nguyễn Văn An"}
                           value={formData.fullName}
                           onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
@@ -162,8 +163,11 @@ export default function ConsultationForm() {
                       </div>
 
                       <div className="space-y-1">
-                        <label className="text-xs font-bold text-[#1E1B18]">{cmsItem("field-phone")?.title || "Số điện thoại (Zalo) *"}</label>
+                        <label htmlFor="consultation-phone" className="text-xs font-bold text-[#1E1B18]">{cmsItem("field-phone")?.title || "Số điện thoại (Zalo) *"}</label>
                         <input
+                          id="consultation-phone"
+                          autoComplete="tel"
+                          maxLength={30}
                           type="tel"
                           required
                           placeholder={cmsItem("field-phone")?.subtitle || "Ví dụ: 0988123456"}
@@ -175,9 +179,12 @@ export default function ConsultationForm() {
                     </div>
 
                     <div className="space-y-1">
-                      <label className="text-xs font-bold text-[#1E1B18]">{cmsItem("field-email")?.title || "Địa chỉ Email"}</label>
+                      <label htmlFor="consultation-email" className="text-xs font-bold text-[#1E1B18]">{cmsItem("field-email")?.title || "Địa chỉ Email"}</label>
                       <input
+                        id="consultation-email"
+                        autoComplete="email"
                         type="email"
+                        maxLength={254}
                         placeholder={cmsItem("field-email")?.subtitle || "email@example.com"}
                         value={formData.email}
                         onChange={(e) => setFormData({ ...formData, email: e.target.value })}
@@ -187,8 +194,9 @@ export default function ConsultationForm() {
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div className="space-y-1">
-                        <label className="text-xs font-bold text-[#1E1B18]">{cmsItem("field-currentBand")?.title || "Trình độ hiện tại"}</label>
+                        <label htmlFor="consultation-currentBand" className="text-xs font-bold text-[#1E1B18]">{cmsItem("field-currentBand")?.title || "Trình độ hiện tại"}</label>
                         <select
+                          id="consultation-currentBand"
                           value={formData.currentBand}
                           onChange={(e) => setFormData({ ...formData, currentBand: e.target.value })}
                           className="w-full px-4 py-3 rounded-xl border border-[#F3E8C4] bg-white text-sm text-[#1E1B18] focus:outline-none focus:border-[#F5C842] focus:ring-2 focus:ring-[#F5C842]/20 transition-all"
@@ -201,8 +209,9 @@ export default function ConsultationForm() {
                       </div>
 
                       <div className="space-y-1">
-                        <label className="text-xs font-bold text-[#1E1B18]">{cmsItem("field-targetBand")?.title || "Mục tiêu Band điểm"}</label>
+                        <label htmlFor="consultation-targetBand" className="text-xs font-bold text-[#1E1B18]">{cmsItem("field-targetBand")?.title || "Mục tiêu Band điểm"}</label>
                         <select
+                          id="consultation-targetBand"
                           value={formData.targetBand}
                           onChange={(e) => setFormData({ ...formData, targetBand: e.target.value })}
                           className="w-full px-4 py-3 rounded-xl border border-[#F3E8C4] bg-white text-sm text-[#1E1B18] focus:outline-none focus:border-[#F5C842] focus:ring-2 focus:ring-[#F5C842]/20 transition-all"
@@ -216,8 +225,9 @@ export default function ConsultationForm() {
                     </div>
 
                     <div className="space-y-1">
-                      <label className="text-xs font-bold text-[#1E1B18]">{cmsItem("field-course")?.title || "Khóa học quan tâm"}</label>
+                      <label htmlFor="consultation-course" className="text-xs font-bold text-[#1E1B18]">{cmsItem("field-course")?.title || "Khóa học quan tâm"}</label>
                       <select
+                        id="consultation-course"
                         value={formData.course}
                         onChange={(e) => setFormData({ ...formData, course: e.target.value })}
                         className="w-full px-4 py-3 rounded-xl border border-[#F3E8C4] bg-white text-sm text-[#1E1B18] focus:outline-none focus:border-[#F5C842] focus:ring-2 focus:ring-[#F5C842]/20 transition-all"
@@ -230,9 +240,11 @@ export default function ConsultationForm() {
                     </div>
 
                     <div className="space-y-1">
-                      <label className="text-xs font-bold text-[#1E1B18]">{cmsItem("field-notes")?.title || "Ghi chú thêm (Không bắt buộc)"}</label>
+                      <label htmlFor="consultation-notes" className="text-xs font-bold text-[#1E1B18]">{cmsItem("field-notes")?.title || "Ghi chú thêm (Không bắt buộc)"}</label>
                       <textarea
+                        id="consultation-notes"
                         rows={2}
+                        maxLength={2000}
                         placeholder={cmsItem("field-notes")?.subtitle || "Thời gian rảnh, mong muốn riêng..."}
                         value={formData.notes}
                         onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
@@ -257,6 +269,7 @@ export default function ConsultationForm() {
                         </>
                       )}
                     </button>
+                    </fieldset>
                   </form>
                 )}
               </ScrollReveal>

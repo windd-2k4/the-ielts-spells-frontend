@@ -903,8 +903,8 @@ export function SpeakingAttemptPlayer({ attemptId }: SpeakingAttemptPlayerProps)
 
   if (loading) {
     return (
-      <div className="grid min-h-screen place-items-center bg-[#F8F5F2]">
-        <div className="flex flex-col items-center gap-3 text-sm font-semibold text-[#6F676C]">
+      <div className="grid min-h-screen place-items-center bg-[var(--student-canvas)]">
+        <div className="flex flex-col items-center gap-3 text-sm font-semibold text-[var(--student-text-muted)]">
           <SpinnerGap size={32} className="animate-spin text-[#FF6636]" />
           <span>Đang tải đề thi IELTS Speaking...</span>
         </div>
@@ -914,11 +914,11 @@ export function SpeakingAttemptPlayer({ attemptId }: SpeakingAttemptPlayerProps)
 
   if (error || !attempt) {
     return (
-      <div className="grid min-h-screen place-items-center bg-[#F8F5F2] p-6 text-center">
-        <div className="max-w-md rounded-2xl border border-[#DED7DA] bg-white p-8 shadow-sm">
+      <div className="grid min-h-screen place-items-center bg-[var(--student-canvas)] p-6 text-center">
+        <div className="max-w-md rounded-2xl border border-[var(--student-border)] bg-[var(--student-surface)] p-8 shadow-sm">
           <WarningCircle size={40} className="mx-auto text-[#B42335]" />
           <h1 className="mt-3 text-xl font-bold">Không thể mở phòng thi</h1>
-          <p className="mt-2 text-sm text-[#6F676C]">{error || "Dữ liệu đề thi không khả dụng."}</p>
+          <p className="mt-2 text-sm text-[var(--student-text-muted)]">{error || "Dữ liệu đề thi không khả dụng."}</p>
           <Link
             href="/student/practice"
             className="mt-6 inline-flex min-h-11 items-center rounded-full bg-[#FF6636] px-6 text-sm font-bold text-white hover:bg-[#F05524] transition"
@@ -1066,7 +1066,7 @@ export function SpeakingAttemptPlayer({ attemptId }: SpeakingAttemptPlayerProps)
             <div className={styles.centerCard}>
               <h1 className={styles.cardTitleUppercase}>TEST YOUR MICROPHONE</h1>
 
-              <div className="text-left text-sm text-[#374151] space-y-3 max-w-lg mb-8 leading-relaxed">
+              <div className="text-left text-sm text-[var(--student-text)] space-y-3 max-w-lg mb-8 leading-relaxed">
                 <p>• You have 20 seconds to speak.</p>
                 <p>• To complete this activity, you must allow access to your system's microphone.</p>
                 <p>• Click the button "Test microphone" below to Start.</p>
@@ -1102,7 +1102,7 @@ export function SpeakingAttemptPlayer({ attemptId }: SpeakingAttemptPlayerProps)
           {stage === "INTRO_RECORDING_MIC" && (
             <div className={styles.centerCard}>
               <h1 className={styles.cardTitleUppercase}>TEST YOUR MICROPHONE</h1>
-              <p className="text-sm text-[#6B7280] mb-4">Đang ghi âm thử microphone ({20 - micTestSeconds}s còn lại)...</p>
+              <p className="text-sm text-[var(--student-text-muted)] mb-4">Đang ghi âm thử microphone ({20 - micTestSeconds}s còn lại)...</p>
 
               <div className={styles.waveformContainer}>
                 {waveformBars.map((h, i) => (
@@ -1126,7 +1126,7 @@ export function SpeakingAttemptPlayer({ attemptId }: SpeakingAttemptPlayerProps)
             <div className={styles.centerCard}>
               <h1 className={styles.cardTitleUppercase}>TEST YOUR MICROPHONE</h1>
 
-              <div className="text-left text-sm text-[#374151] space-y-2 max-w-lg mb-4">
+              <div className="text-left text-sm text-[var(--student-text)] space-y-2 max-w-lg mb-4">
                 <p>• You have 20 seconds to speak.</p>
                 <p>• To complete this activity, you must allow access to your system's microphone.</p>
                 <p>• Click the button "Test microphone" below to Start.</p>
@@ -1247,7 +1247,7 @@ export function SpeakingAttemptPlayer({ attemptId }: SpeakingAttemptPlayerProps)
                   : "Part 3: Two-way Discussion"}
               </h1>
 
-              <div className="max-w-xl text-left text-sm text-[#5C5752] space-y-3 leading-relaxed mb-8">
+              <div className="max-w-xl text-left text-sm text-[var(--student-text-muted)] space-y-3 leading-relaxed mb-8">
                 {activePartIndex === 0 && (
                   <>
                     <p>Part 1 will take about 4 to 5 minutes.</p>
@@ -1341,7 +1341,7 @@ export function SpeakingAttemptPlayer({ attemptId }: SpeakingAttemptPlayerProps)
                     ))}
                   </div>
 
-                  <div className="mt-3 flex flex-col items-center gap-1 text-xs text-[#6F676C]" aria-live="polite">
+                  <div className="mt-3 flex flex-col items-center gap-1 text-xs text-[var(--student-text-muted)]" aria-live="polite">
                     <span>
                       {vadStatus === "INITIALIZING" && "Đang khởi tạo nhận biết giọng nói…"}
                       {vadStatus === "LISTENING" &&
@@ -1349,7 +1349,7 @@ export function SpeakingAttemptPlayer({ attemptId }: SpeakingAttemptPlayerProps)
                       {vadStatus === "UNAVAILABLE" && "VAD tạm thời không khả dụng · dùng nút Dừng trả lời"}
                       {vadStatus === "IDLE" && "Nhận biết kết thúc câu trả lời đang tắt"}
                     </span>
-                    {vadNotice && <span className="text-[#9A5B00]">{vadNotice}</span>}
+                    {vadNotice && <span className="text-[var(--student-warning)]">{vadNotice}</span>}
                   </div>
 
                   <div className={styles.timeLimitButtonWrapper}>
@@ -1465,7 +1465,7 @@ export function SpeakingAttemptPlayer({ attemptId }: SpeakingAttemptPlayerProps)
                   ))}
                 </div>
 
-                <div className="mt-3 flex flex-col items-center gap-1 text-xs text-[#6F676C]" aria-live="polite">
+                <div className="mt-3 flex flex-col items-center gap-1 text-xs text-[var(--student-text-muted)]" aria-live="polite">
                   <span>
                     {vadStatus === "INITIALIZING" && "Đang khởi tạo nhận biết giọng nói…"}
                     {vadStatus === "LISTENING" &&
@@ -1473,7 +1473,7 @@ export function SpeakingAttemptPlayer({ attemptId }: SpeakingAttemptPlayerProps)
                     {vadStatus === "UNAVAILABLE" && "VAD tạm thời không khả dụng · dùng nút Dừng trả lời"}
                     {vadStatus === "IDLE" && "Nhận biết kết thúc câu trả lời đang tắt"}
                   </span>
-                  {vadNotice && <span className="text-[#9A5B00]">{vadNotice}</span>}
+                  {vadNotice && <span className="text-[var(--student-warning)]">{vadNotice}</span>}
                 </div>
 
                 <div className={styles.timeLimitButtonWrapper}>
@@ -1787,7 +1787,7 @@ export function SpeakingAttemptPlayer({ attemptId }: SpeakingAttemptPlayerProps)
                   const targetItem = allQuestionItems.find((i) => i.question.questionKey === retakeTargetKey);
                   return (
                     <div className="w-full text-left mb-6">
-                      <h3 className="text-base font-bold text-[#1F2937]">
+                      <h3 className="text-base font-bold text-[var(--student-text)]">
                         {targetItem?.question.promptText || targetItem?.part.topicTitle || "Câu hỏi luyện nói"}
                       </h3>
                     </div>

@@ -49,7 +49,8 @@ const groups = [
   ] },
   { title: "Hành trình", items: [
     { href: "/student/roadmap", label: "Mục tiêu & lộ trình", icon: MapTrifold },
-    { href: "/student/history", label: "Tiến độ & Lịch sử làm bài", icon: ChartLineUp },
+    { href: "/student/journey", label: "Hành trình học tập cùng Spellie", icon: ChartLineUp },
+    { href: "/student/history", label: "Lịch sử làm bài", icon: ClockCounterClockwise },
   ] },
   { title: "Cá nhân", items: [
     { href: "/student/ai-tutor", label: "AI Tutor · đang phát triển", icon: Robot },

@@ -1,5 +1,7 @@
 "use client";
 
+import { PlanFeatureLink } from "@/features/student-plans/PlanFeatureLink";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -255,12 +257,15 @@ function SpeakingResultContent({ attemptId }: { attemptId: string }) {
   const answerUpgrades = getAnswerUpgrades(evaluation);
 
   const aiCompleted = result.resultVisible && evaluation?.status === "AI_COMPLETED";
+  const insufficientData = evaluation?.status === "INSUFFICIENT_DATA";
   const aiStatusInfo = !result.resultVisible
     ? { label: "Chưa mở", className: styles.aiStatusLocked }
     : pending
       ? { label: "Đang chấm", className: styles.aiStatusPending }
       : aiCompleted
         ? { label: "Đã chấm AI", className: styles.aiStatusDone }
+        : insufficientData
+          ? { label: "Chưa đủ dữ liệu", className: styles.aiStatusLocked }
         : result.aiEligible
           ? { label: "Sẵn sàng", className: styles.aiStatusReady }
           : { label: "Chưa mở khóa", className: styles.aiStatusLocked };
@@ -747,6 +752,8 @@ function SpeakingResultContent({ attemptId }: { attemptId: string }) {
                         ? "Kết quả chưa được mở"
                         : pending
                           ? "TIS đang nghe và chấm phần đã luyện"
+                          : insufficientData
+                            ? "Chưa đủ dữ liệu để ước lượng band"
                           : evaluation?.status === "FAILED"
                             ? "TIS chưa thể hoàn tất lần chấm"
                             : result.aiEligible
@@ -760,14 +767,16 @@ function SpeakingResultContent({ attemptId }: { attemptId: string }) {
                       ? "Giáo viên hoặc khóa học sẽ mở kết quả khi đến thời điểm phù hợp."
                       : pending
                         ? "Bạn có thể rời trang; kết quả sẽ tự cập nhật khi bốn tiêu chí IELTS được xử lý xong."
+                        : insufficientData
+                          ? "Hệ thống chưa nhận được đủ lời nói rõ ràng. Kết quả không bị gán điểm 0; hãy thực hiện lại bài nói khi thuận tiện."
                         : evaluation?.status === "FAILED"
                           ? "File ghi âm hoặc dịch vụ AI gặp lỗi. Bạn có thể gửi lại mà không tạo điểm giả."
                           : result.aiEligible
                             ? "TIS nghe toàn bộ audio và chấm bốn tiêu chí IELTS kèm gợi ý nâng Band 7.5+."
-                            : "Liên hệ giáo viên để được cấp ngân sách AI. Bản ghi âm và transcript của bạn vẫn được lưu an toàn bên trái."}
+                            : "AI Speaking dành cho gói Pro và có hạn mức mỗi tuần. Xem gói học tập để kiểm tra quyền AI, số lượt còn lại hoặc yêu cầu nâng cấp. Bản ghi âm và transcript vẫn được giữ nguyên."}
                   </p>
 
-                  {result.resultVisible && !pending && result.aiEligible ? (
+                  {result.resultVisible && !pending && !insufficientData && result.aiEligible ? (
                     <button
                       type="button"
                       onClick={() => void requestAi()}
@@ -785,6 +794,8 @@ function SpeakingResultContent({ attemptId }: { attemptId: string }) {
                 </div>
               )}
             </div>
+
+            {result.resultVisible && !pending && !result.aiEligible && <PlanFeatureLink feature="speaking" />}
 
             <section className={styles.teacherSection}>
               <span className={styles.teacherLabel}>Giáo viên chấm bài</span>

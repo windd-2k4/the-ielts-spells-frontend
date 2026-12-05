@@ -964,7 +964,6 @@ function CourseDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () =
           skillPair: form.skillPair,
           targetBand: form.targetBand ? Number(form.targetBand) : null,
           totalSessions: Number(form.totalSessions),
-          tuitionAmount: form.tuitionAmount ? Number(form.tuitionAmount) : null,
           capacity: Number(form.capacity),
           startsOn: form.startsOn,
           status: form.status,
@@ -1025,7 +1024,6 @@ function CourseDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () =
           <Field label="Số session"><input required min="1" type="number" value={form.totalSessions} onChange={e => field("totalSessions")(e.target.value)} /></Field>
           <Field label="Sĩ số tối đa"><input required min="1" type="number" value={form.capacity} onChange={e => field("capacity")(e.target.value)} /></Field>
           <Field label="Band mục tiêu"><input min="0" max="9" step="0.5" type="number" value={form.targetBand} onChange={e => field("targetBand")(e.target.value)} /></Field>
-          <Field label="Học phí"><input min="0" type="number" value={form.tuitionAmount} onChange={e => field("tuitionAmount")(e.target.value)} /></Field>
           <Field label="Link Zoom mặc định"><input value={form.defaultZoomUrl} onChange={e => field("defaultZoomUrl")(e.target.value)} /></Field>
           <Field label="Trình độ"><input value={form.level} onChange={e => field("level")(e.target.value)} /></Field>
           <label className="sm:col-span-2 text-sm font-bold text-on-surface-variant">

@@ -769,3 +769,8 @@ button.navLink {
   background: #392630;
   color: #E17A9B;
 }
+
+.planMenuItem span { display: flex; flex: 1; flex-direction: column; gap: 3px; }
+.planMenuItem strong { font-size: 13px; font-weight: 600; }
+.planMenuItem small { font-size: 11px; color: var(--text-muted); }
+:global(.dark) .planMenuItem small { color: #BDB3B8; }

@@ -144,7 +144,7 @@
   height: 30px;
   border-radius: 9px;
   background: rgba(22, 163, 74, 0.12);
-  color: #16A34A;
+  color: var(--student-success);
   flex-shrink: 0;
 }
 
@@ -168,7 +168,7 @@
   background: rgba(22, 163, 74, 0.1);
   font-size: 11px;
   font-weight: 700;
-  color: #15803D;
+  color: var(--student-success);
   white-space: nowrap;
 }
 
@@ -504,12 +504,12 @@
 
 .aiStatusDone {
   background: rgba(22, 163, 74, 0.12);
-  color: #15803D;
+  color: var(--student-success);
 }
 
 .aiStatusPending {
   background: rgba(245, 158, 11, 0.14);
-  color: #B45309;
+  color: var(--student-warning);
 }
 
 .aiStatusReady {
@@ -528,8 +528,8 @@
   gap: 8px;
   padding: 10px 12px;
   border-radius: 10px;
-  background: #FEF2F2;
-  color: #991B1B;
+  background: var(--student-danger-soft);
+  color: var(--student-danger);
   font-size: 12px;
   font-weight: 700;
 }
@@ -904,9 +904,9 @@
   gap: 4px;
   padding: 3px 8px;
   border-radius: 7px;
-  background: #FEF2F2;
+  background: var(--student-danger-soft);
   border: 1px solid #FECACA;
-  color: #B91C1C;
+  color: var(--student-danger);
   font-size: 11px;
   font-weight: 700;
 }
@@ -961,8 +961,8 @@
 .ipaExpected {
   padding: 2px 6px;
   border-radius: 6px;
-  background: #ECFDF5;
-  color: #065F46;
+  background: var(--student-success-soft);
+  color: var(--student-success);
   border: 1px solid #A7F3D0;
   font-weight: 700;
 }
@@ -998,7 +998,7 @@
   font-size: 11px;
   font-weight: 800;
   color: #7C3AED;
-  background: #EDE9FE;
+  background: var(--student-info-soft);
   border: none;
   border-radius: 7px;
   padding: 4px 9px;
@@ -1076,7 +1076,7 @@
   gap: 4px;
   padding: 4px 8px;
   border-radius: 7px;
-  background: #EDE9FE;
+  background: var(--student-info-soft);
   border: 1px solid #DDD6FE;
   color: #5B21B6;
   font-size: 11px;
@@ -1086,13 +1086,13 @@
 }
 
 .collocationPill:hover {
-  background: #DDD6FE;
+  background: var(--student-info-soft);
 }
 
 .collocationPillSaved {
-  background: #ECFDF5 !important;
+  background: var(--student-success-soft) !important;
   border-color: #A7F3D0 !important;
-  color: #065F46 !important;
+  color: var(--student-success) !important;
 }
 
 .upgradeExplanation {

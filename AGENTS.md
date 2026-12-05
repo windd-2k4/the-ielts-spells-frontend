@@ -24,6 +24,10 @@ This file is the operating contract for AI agents working in this repository. Re
 
 ## 2. Work safely in the existing repository
 
+### Protected real business finance
+
+Never change finance, billing, invoices, payments, SePay/e-invoice integrations or their shared behavior unless the user explicitly requests that financial change. Course/enrollment/Basic-Pro/AI/upgrade requests do not grant that authorization. Keep manual access plans and upgrade requests independent of payment flows; preserve financial data. Read-only inspection and existing tests are permitted. See `../AGENTS.md` for the workspace-wide rule.
+
 Before editing:
 
 1. Read this file, the root `README.md`, `DESIGN.md`, the affected app/package files, and the sibling backend `AGENTS.md` for contract work.

@@ -1,6 +1,6 @@
 "use client";
 
-import type { StudentReadingAssignment } from "@ielts/contracts";
+import type { PracticeCoverImage, StudentReadingAssignment } from "@ielts/contracts";
 import { apiFetch, apiUpload } from "@/lib/api";
 import { syncCachedStudentPreferences } from "./studentPortalPreferences";
 
@@ -114,6 +114,7 @@ export interface StudentPortalSession {
 }
 
 export interface StudentPortalAttempt {
+  coverImage?: PracticeCoverImage | null;
   attemptId: string;
   assignmentId: string | null;
   attemptOrigin: "ASSIGNMENT" | "SELF_PRACTICE";

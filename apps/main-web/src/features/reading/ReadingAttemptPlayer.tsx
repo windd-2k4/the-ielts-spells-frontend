@@ -1,5 +1,7 @@
 "use client";
 
+import { useTheme } from "@/features/theme/ThemeContext";
+
 import type { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 import type { ReadingAnnotation, ReadingAnswer, ReadingQuestion, ReadingSection, SaveReadingResponseItem, StudentReadingAttempt } from "@ielts/contracts";
 import {
@@ -112,6 +114,8 @@ function ReadingAttemptContent({ attemptId }: { attemptId: string }) {
   const [autoSaveEnabled, setAutoSaveEnabled] = useState(true);
   const [countdownWarningEnabled, setCountdownWarningEnabled] = useState(true);
   const [colorTheme, setColorTheme] = useState<ColorTheme>("standard");
+  const { theme: workspaceTheme, setTheme: setWorkspaceTheme } = useTheme();
+  const effectiveColorTheme = workspaceTheme === "dark" ? "dark" : colorTheme === "dark" ? "standard" : colorTheme;
   const [controlLayout, setControlLayout] = useState<ControlLayout>("bottom");
   const [annotations, setAnnotations] = useState<ReadingAnnotation[]>([]);
   const [notesOpen, setNotesOpen] = useState(false);
@@ -147,11 +151,10 @@ function ReadingAttemptContent({ attemptId }: { attemptId: string }) {
   }
 
   function cycleTheme() {
-    setColorTheme((current) => {
-      const next = current === "standard" ? "eye-care" : current === "eye-care" ? "dark" : "standard";
-      try { localStorage.setItem("ielts_exam_color_theme", next); } catch {}
-      return next;
-    });
+    const next = effectiveColorTheme === "standard" ? "eye-care" : effectiveColorTheme === "eye-care" ? "dark" : "standard";
+    setColorTheme(next);
+    setWorkspaceTheme(next === "dark" ? "dark" : "light");
+    try { localStorage.setItem("ielts_exam_color_theme", next); } catch {}
   }
 
   function toggleControlLayout() {
@@ -559,9 +562,9 @@ function ReadingAttemptContent({ attemptId }: { attemptId: string }) {
   } as CSSProperties;
   const workspaceStyle = { "--left-pane": `${leftPanePercent}%` } as CSSProperties;
   const fontClass = fontScale === "standard" ? styles.fontStandard : fontScale === "large" ? styles.fontLarge : styles.fontExtraLarge;
-  const themeClass = colorTheme === "eye-care" ? styles.themeEyeCare : colorTheme === "dark" ? styles.themeDark : styles.themeStandard;
-  const themeLabel = colorTheme === "eye-care" ? "Chế độ Bảo vệ mắt (Giấy vàng dịu)" : colorTheme === "dark" ? "Chế độ Ban đêm (Tối)" : "Chế độ Chuẩn (Nền trắng)";
-  const themeShortLabel = colorTheme === "eye-care" ? "Bảo vệ mắt" : colorTheme === "dark" ? "Chế độ tối" : "Màu chuẩn";
+  const themeClass = effectiveColorTheme === "eye-care" ? styles.themeEyeCare : effectiveColorTheme === "dark" ? styles.themeDark : styles.themeStandard;
+  const themeLabel = effectiveColorTheme === "eye-care" ? "Chế độ Bảo vệ mắt (Giấy vàng dịu)" : effectiveColorTheme === "dark" ? "Chế độ Ban đêm (Tối)" : "Chế độ Chuẩn (Nền trắng)";
+  const themeShortLabel = effectiveColorTheme === "eye-care" ? "Bảo vệ mắt" : effectiveColorTheme === "dark" ? "Chế độ tối" : "Màu chuẩn";
 
   const activeSectionQuestions = activeSection.questionGroups.flatMap((group) => group.questions);
   const firstQ = activeSectionQuestions[0]?.number;
@@ -606,7 +609,7 @@ function ReadingAttemptContent({ attemptId }: { attemptId: string }) {
           {READING_FONT_SCALE_OPTIONS.map((option) => <button key={option.value} type="button" onClick={() => changeFontScale(option.value)} aria-pressed={fontScale === option.value} aria-label={`Cỡ chữ ${option.label}, ${option.pixels} pixel`} title={`${option.label}: ${option.pixels} px (${option.points} pt)`}><span className={styles.fontGlyph} data-size={option.value} aria-hidden="true">{option.glyph}</span></button>)}
         </div>
         <span className="sr-only" aria-live="polite">Cỡ chữ {activeFontScale.label}, {activeFontScale.pixels} pixel</span>
-        <button type="button" onClick={cycleTheme} className={`${styles.themeButton} ${colorTheme !== "standard" ? styles.themeButtonActive : ""}`} title={`Chuyển chế độ màn hình: ${themeLabel}`} aria-label={themeLabel}>
+        <button type="button" onClick={cycleTheme} className={`${styles.themeButton} ${effectiveColorTheme !== "standard" ? styles.themeButtonActive : ""}`} title={`Chuyển chế độ màn hình: ${themeLabel}`} aria-label={themeLabel}>
           <Eye size={18} aria-hidden="true" />
           <span>{themeShortLabel}</span>
         </button>

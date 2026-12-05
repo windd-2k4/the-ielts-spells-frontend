@@ -42,6 +42,7 @@ import {
   markSpeakingExamPartTwoReady,
   startOrResumeSpeakingSelfPractice,
   submitSpeakingExaminerTurn,
+  requestSpeakingSupportPrompt,
   uploadSpeakingAudio,
 } from "./speakingApi";
 import {
@@ -50,7 +51,10 @@ import {
   deriveSpellieExaminerState,
   evaluateVadSpeechEnd,
   getVadTurnPolicy,
+  classifyInterimTurnSignal,
+  interimTurnSilenceMs,
   isAutomaticExamTurn,
+  type InterimTurnSignal,
 } from "./spellieExaminerState";
 import {
   DEFAULT_EXAMINER_MODEL_ID,
@@ -84,8 +88,21 @@ const VAD_ASSET_PATH = (process.env.NEXT_PUBLIC_VAD_ASSET_BASE_PATH
   || "https://cdn.jsdelivr.net/npm/@ricky0123/vad-web@0.0.31/dist/").replace(/\/?$/, "/");
 const VAD_WASM_PATH = (process.env.NEXT_PUBLIC_VAD_ONNX_WASM_BASE_PATH
   || "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/").replace(/\/?$/, "/");
-const VAD_SILENCE_MS = Math.max(1_500,
-  Number(process.env.NEXT_PUBLIC_SPEAKING_VAD_SILENCE_MS || 1_800) || 1_800);
+const VAD_SILENCE_MS = Math.max(1_800,
+  Number(process.env.NEXT_PUBLIC_SPEAKING_VAD_SILENCE_MS || 2_200) || 2_200);
+
+type BrowserSpeechRecognition = {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  onresult: ((event: {
+    results: ArrayLike<{ [index: number]: { transcript: string } }>;
+  }) => void) | null;
+  onerror: ((event: { error?: string }) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  abort: () => void;
+};
 
 function sessionSteps(partsIncluded: number[]) {
   return ["Kiểm tra", ...partsIncluded.map((part) => `Part ${part}`), "Hoàn tất"];
@@ -233,6 +250,18 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
   const closeInFlightRef = useRef(false);
   const vadSpeechActiveRef = useRef(false);
   const shortSpeechStopRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const noSpeechTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const explicitEndStopRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const speechRecognitionRestartRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const speechRecognitionRef = useRef<BrowserSpeechRecognition | null>(null);
+  const interimTurnSignalRef = useRef<InterimTurnSignal>("NONE");
+  const heardSpeechRef = useRef(false);
+  const discardRecordingRef = useRef(false);
+  const afterDiscardRef = useRef<(() => void) | null>(null);
+  const supportRequestInFlightRef = useRef(false);
+  const requestSupportWhileRecordingRef = useRef<(type: "SILENCE_REMINDER" | "REPEAT_REQUEST") => void>(
+    () => undefined,
+  );
   const endReasonRef = useRef<SpeakingTurnEndReason>("MANUAL_STOP");
   const endReasonLockedRef = useRef(false);
   const speechSegmentsCountRef = useRef(0);
@@ -241,10 +270,12 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
   const cachedPromptUrlsRef = useRef<Set<string>>(new Set());
 
   const currentTurn = session?.currentTurn ?? null;
+  const activePromptAudioUrl = currentTurn?.supportAudioUrl || currentTurn?.audioUrl || null;
+  const activePromptText = currentTurn?.supportPromptText || currentTurn?.promptText || "";
   const promptUrl =
     currentTurn
     && promptMedia?.turnId === currentTurn.turnId
-    && promptMedia.audioUrl === currentTurn.audioUrl
+    && promptMedia.audioUrl === activePromptAudioUrl
       ? promptMedia.objectUrl
       : "";
   sessionRef.current = session;
@@ -299,11 +330,33 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
     setCameraEnabled(false);
   }, []);
 
+  const stopInterimRecognition = useCallback(() => {
+    if (explicitEndStopRef.current) clearTimeout(explicitEndStopRef.current);
+    explicitEndStopRef.current = null;
+    if (speechRecognitionRestartRef.current) clearTimeout(speechRecognitionRestartRef.current);
+    speechRecognitionRestartRef.current = null;
+    interimTurnSignalRef.current = "NONE";
+    const recognition = speechRecognitionRef.current;
+    speechRecognitionRef.current = null;
+    if (!recognition) return;
+    recognition.onend = null;
+    recognition.onresult = null;
+    recognition.onerror = null;
+    try {
+      recognition.abort();
+    } catch {
+      // Best-effort cleanup for browsers that already ended recognition.
+    }
+  }, []);
+
   const stopTurnCapture = useCallback(() => {
     if (timerRef.current) clearInterval(timerRef.current);
     timerRef.current = null;
     if (shortSpeechStopRef.current) clearTimeout(shortSpeechStopRef.current);
     shortSpeechStopRef.current = null;
+    if (noSpeechTimerRef.current) clearTimeout(noSpeechTimerRef.current);
+    noSpeechTimerRef.current = null;
+    stopInterimRecognition();
     vadSpeechActiveRef.current = false;
     if (animationRef.current) cancelAnimationFrame(animationRef.current);
     animationRef.current = null;
@@ -315,6 +368,17 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
     void audioContextRef.current?.close().catch(() => undefined);
     audioContextRef.current = null;
     setVadActivity("SILENT");
+  }, [stopInterimRecognition]);
+
+  const discardRecording = useCallback((afterDiscard?: () => void) => {
+    const recorder = recorderRef.current;
+    if (!recorder || recorder.state === "inactive") {
+      afterDiscard?.();
+      return;
+    }
+    discardRecordingRef.current = true;
+    afterDiscardRef.current = afterDiscard ?? null;
+    recorder.stop();
   }, []);
 
   const cleanupCapture = useCallback(() => {
@@ -463,12 +527,12 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
     let active = true;
     setPromptPlaying(false);
     setPlaybackBlocked(false);
-    if (!currentTurn?.turnId || !currentTurn.audioUrl) {
+    if (!currentTurn?.turnId || !activePromptAudioUrl) {
       setPromptMedia(null);
       return undefined;
     }
     const targetTurnId = currentTurn.turnId;
-    const targetAudioUrl = currentTurn.audioUrl;
+    const targetAudioUrl = activePromptAudioUrl;
     void preloadPromptAudio(targetAudioUrl)
       .then((objectUrl) => {
         if (!active) return;
@@ -481,7 +545,7 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
     return () => {
       active = false;
     };
-  }, [currentTurn?.audioUrl, currentTurn?.turnId, preloadPromptAudio]);
+  }, [activePromptAudioUrl, currentTurn?.turnId, preloadPromptAudio]);
 
   useEffect(() => {
     if (session?.state !== "PART_2_PREPARATION" || prepDeadlineMsRef.current == null || prepRemaining === 0) {
@@ -566,6 +630,120 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
     draw();
   }, []);
 
+  const requestSupportPrompt = useCallback(async (type: "SILENCE_REMINDER" | "REPEAT_REQUEST") => {
+    const activeSession = sessionRef.current;
+    const activeTurn = activeSession?.currentTurn;
+    if (!activeSession || !activeTurn || supportRequestInFlightRef.current) return;
+    supportRequestInFlightRef.current = true;
+    setError("");
+    try {
+      const updated = await requestSpeakingSupportPrompt(activeSession.sessionId, {
+        clientPromptId: crypto.randomUUID(),
+        examinerTurnId: activeTurn.turnId,
+        stateVersion: activeSession.stateVersion,
+        type,
+      });
+      setSession(updated);
+    } catch (reason) {
+      if (reason instanceof ApiClientError && reason.status === 409) {
+        const refreshed = await getSpeakingExaminerSession(activeSession.sessionId);
+        setSession(refreshed);
+      } else {
+        setError(reason instanceof Error ? reason.message : "Không thể phát lời nhắc. Hãy thử trả lời lại.");
+      }
+    } finally {
+      supportRequestInFlightRef.current = false;
+    }
+  }, []);
+
+  const requestSupportWhileRecording = useCallback((type: "SILENCE_REMINDER" | "REPEAT_REQUEST") => {
+    const activeTurn = sessionRef.current?.currentTurn;
+    if (activeTurn?.supportPromptType) {
+      if (type === "SILENCE_REMINDER") stopRecordingRef.current("NO_RESPONSE");
+      return;
+    }
+    discardRecording(() => void requestSupportPrompt(type));
+  }, [discardRecording, requestSupportPrompt]);
+  requestSupportWhileRecordingRef.current = requestSupportWhileRecording;
+
+  const startInterimRecognition = useCallback(() => {
+    const speechWindow = window as typeof window & {
+      SpeechRecognition?: new () => BrowserSpeechRecognition;
+      webkitSpeechRecognition?: new () => BrowserSpeechRecognition;
+    };
+    const SpeechRecognition = speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      console.info("[speaking-examiner-turn-signal] browser interim transcript unavailable");
+      return;
+    }
+
+    stopInterimRecognition();
+    const recognition = new SpeechRecognition();
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.lang = "en-US";
+    recognition.onresult = (event) => {
+      let transcript = "";
+      for (let index = 0; index < event.results.length; index += 1) {
+        transcript += ` ${event.results[index]?.[0]?.transcript ?? ""}`;
+      }
+      if (transcript.trim()) {
+        heardSpeechRef.current = true;
+        if (noSpeechTimerRef.current) clearTimeout(noSpeechTimerRef.current);
+        noSpeechTimerRef.current = null;
+      }
+      const signal = classifyInterimTurnSignal(transcript);
+      interimTurnSignalRef.current = signal;
+      if (explicitEndStopRef.current) clearTimeout(explicitEndStopRef.current);
+      explicitEndStopRef.current = null;
+
+      if (signal === "EXPLICIT_END") {
+        explicitEndStopRef.current = setTimeout(() => {
+          explicitEndStopRef.current = null;
+          if (interimTurnSignalRef.current !== "EXPLICIT_END"
+            || recorderRef.current?.state !== "recording") return;
+          console.info("[speaking-examiner-turn-signal] explicit ending confirmed", {
+            state: sessionRef.current?.state,
+            confirmationMs: 700,
+          });
+          stopRecordingRef.current("EXPLICIT_END_SIGNAL");
+        }, 700);
+      } else if (signal === "REPEAT_REQUEST") {
+        explicitEndStopRef.current = setTimeout(() => {
+          explicitEndStopRef.current = null;
+          if (interimTurnSignalRef.current !== "REPEAT_REQUEST"
+            || recorderRef.current?.state !== "recording") return;
+          requestSupportWhileRecordingRef.current("REPEAT_REQUEST");
+        }, 700);
+      }
+    };
+    recognition.onerror = (event) => {
+      if (event.error !== "aborted" && event.error !== "no-speech") {
+        console.info("[speaking-examiner-turn-signal] interim transcript paused", { error: event.error });
+      }
+    };
+    recognition.onend = () => {
+      if (speechRecognitionRef.current !== recognition
+        || recorderRef.current?.state !== "recording") return;
+      speechRecognitionRestartRef.current = setTimeout(() => {
+        speechRecognitionRestartRef.current = null;
+        if (speechRecognitionRef.current !== recognition
+          || recorderRef.current?.state !== "recording") return;
+        try {
+          recognition.start();
+        } catch {
+          // VAD/manual stop remains available if the browser refuses a restart.
+        }
+      }, 100);
+    };
+    speechRecognitionRef.current = recognition;
+    try {
+      recognition.start();
+    } catch {
+      speechRecognitionRef.current = null;
+    }
+  }, [stopInterimRecognition]);
+
   const startVad = useCallback(async (stream: MediaStream) => {
     const vadPolicy = getVadTurnPolicy(session?.state, VAD_SILENCE_MS);
     if (!vadPolicy.enabled) return;
@@ -589,9 +767,15 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
         submitUserSpeechOnPause: false,
         onSpeechStart: () => {
           vadSpeechActiveRef.current = true;
+          heardSpeechRef.current = true;
           speechSegmentsCountRef.current += 1;
+          if (noSpeechTimerRef.current) clearTimeout(noSpeechTimerRef.current);
+          noSpeechTimerRef.current = null;
           if (shortSpeechStopRef.current) clearTimeout(shortSpeechStopRef.current);
           shortSpeechStopRef.current = null;
+          if (explicitEndStopRef.current) clearTimeout(explicitEndStopRef.current);
+          explicitEndStopRef.current = null;
+          interimTurnSignalRef.current = "NONE";
           setVadActivity("SPEAKING");
         },
         onSpeechEnd: () => {
@@ -605,12 +789,20 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
             policy: vadPolicy,
           });
           if (decision.action === "ignore") return;
-          if (decision.action === "delay") {
+          const signalSilenceMs = interimTurnSilenceMs(
+            interimTurnSignalRef.current,
+            session?.state,
+            vadPolicy.silenceMs,
+          );
+          const signalDelayMs = Math.max(0, signalSilenceMs - vadPolicy.silenceMs);
+          const delayMs = Math.max(decision.action === "delay" ? decision.delayMs : 0, signalDelayMs);
+          if (delayMs > 0) {
             console.info("[speaking-examiner-vad] thinking-guard-delay", {
               state: session?.state,
               elapsedMs,
-              delayMs: decision.delayMs,
+              delayMs,
               silenceMs: vadPolicy.silenceMs,
+              interimSignal: interimTurnSignalRef.current,
               speechSegmentsCount: speechSegmentsCountRef.current,
             });
             shortSpeechStopRef.current = setTimeout(() => {
@@ -618,7 +810,7 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
               if (!vadSpeechActiveRef.current && !micMutedRef.current) {
                 stopRecordingRef.current("VAD_SILENCE");
               }
-            }, decision.delayMs);
+            }, delayMs);
             return;
           }
           stopRecordingRef.current("VAD_SILENCE");
@@ -648,15 +840,39 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
       endReasonRef.current = "MANUAL_STOP";
       endReasonLockedRef.current = false;
       speechSegmentsCountRef.current = 0;
+      heardSpeechRef.current = false;
+      discardRecordingRef.current = false;
+      afterDiscardRef.current = null;
+      const audioTracks = stream.getAudioTracks();
+      const handleTrackEnded = () => {
+        if (recorderRef.current !== recorder || recorder.state !== "recording") return;
+        discardRecording(() => {
+          setError("Microphone đã mất kết nối. Hãy khôi phục thiết bị rồi trả lời lại.");
+        });
+      };
+      audioTracks.forEach((track) => track.addEventListener("ended", handleTrackEnded));
       recorder.ondataavailable = (event) => {
         if (event.data.size) chunksRef.current.push(event.data);
       };
       recorder.onstop = () => {
+        audioTracks.forEach((track) => track.removeEventListener("ended", handleTrackEnded));
         const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
         const durationMs = Math.max(1, Date.now() - recordingStartedRef.current);
         const endReason = endReasonRef.current;
         const stoppedAtMs = performance.now();
         stopTurnCapture();
+        if (discardRecordingRef.current) {
+          discardRecordingRef.current = false;
+          chunksRef.current = [];
+          setRecording(null);
+          setRecordingSeconds(0);
+          setWaveform(new Array(20).fill(12));
+          setCaptureStatus("READY");
+          const afterDiscard = afterDiscardRef.current;
+          afterDiscardRef.current = null;
+          queueMicrotask(() => afterDiscard?.());
+          return;
+        }
         setRecording({
           blob,
           durationMs,
@@ -670,14 +886,28 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
       };
       recordingStartedRef.current = Date.now();
       recorder.start(250);
+      startInterimRecognition();
       setCaptureStatus("RECORDING");
       setRecordingSeconds(0);
       startWaveform(stream);
       void startVad(stream);
+      noSpeechTimerRef.current = setTimeout(() => {
+        noSpeechTimerRef.current = null;
+        if (heardSpeechRef.current || recorderRef.current?.state !== "recording") return;
+        const hasLiveMicrophone = streamRef.current?.getAudioTracks()
+          .some((track) => track.readyState === "live" && track.enabled);
+        if (micMutedRef.current || !hasLiveMicrophone) {
+          discardRecording(() => {
+            setError("Microphone đang tắt hoặc mất kết nối. Hãy khôi phục thiết bị rồi thử lại.");
+          });
+          return;
+        }
+        requestSupportWhileRecordingRef.current("SILENCE_REMINDER");
+      }, 9_000);
       timerRef.current = setInterval(() => {
         const elapsed = Math.floor((Date.now() - recordingStartedRef.current) / 1_000);
         setRecordingSeconds(elapsed);
-        if (elapsed >= maxAnswerSeconds) stopRecordingRef.current("MAX_DURATION");
+        if (elapsed >= maxAnswerSeconds && !micMutedRef.current) stopRecordingRef.current("MAX_DURATION");
       }, 250);
     } catch (reason) {
       stopTurnCapture();
@@ -687,7 +917,8 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
         ? "Microphone đang bị chặn. Hãy cho phép truy cập rồi thử lại."
         : "Không thể mở microphone. Hãy kiểm tra thiết bị và thử lại.");
     }
-  }, [ensureMicrophone, maxAnswerSeconds, startVad, startWaveform, stopTurnCapture]);
+  }, [discardRecording, ensureMicrophone, maxAnswerSeconds, startInterimRecognition, startVad,
+    startWaveform, stopTurnCapture]);
 
   const handlePromptEnded = useCallback(() => {
     setPromptPlaying(false);
@@ -767,7 +998,7 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
   useEffect(() => {
     if (!entered || !promptUrl || !promptAudioRef.current || !session || !currentTurn) return;
     if (session.state === "PART_2_PREPARATION") return;
-    const playKey = `${session.state}:${currentTurn.turnId}`;
+    const playKey = `${session.state}:${currentTurn.turnId}:${currentTurn.supportPromptType ?? "QUESTION"}:${session.stateVersion}`;
     if (autoPlayedTurnKeyRef.current === playKey) return;
     autoPlayedTurnKeyRef.current = playKey;
     promptAudioRef.current.currentTime = 0;
@@ -780,7 +1011,8 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
       .catch(() => {
         setPlaybackBlocked(true);
       });
-  }, [currentTurn?.turnId, entered, promptUrl, session?.state]);
+  }, [currentTurn?.supportPromptType, currentTurn?.turnId, entered, promptUrl, session?.state,
+    session?.stateVersion, speakerMuted]);
 
   async function refreshAfterConflict(message = "Phiên đã được cập nhật. Nội dung mới nhất đã được tải lại.") {
     if (!session) return;
@@ -834,8 +1066,9 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
         totalSinceStopMs,
         serverLatency: result.latency ?? null,
       });
-      if (result.nextTurn?.audioUrl) {
-        void preloadPromptAudio(result.nextTurn.audioUrl).catch(() => undefined);
+      const nextPromptAudio = result.nextTurn?.supportAudioUrl || result.nextTurn?.audioUrl;
+      if (nextPromptAudio) {
+        void preloadPromptAudio(nextPromptAudio).catch(() => undefined);
       }
       const nextSession: SpeakingExaminerSession = {
         ...session,
@@ -1461,7 +1694,7 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
 
                 {showCaptions ? (
                   <div className={styles.captionsBar} role="region" aria-label="Phụ đề câu hỏi của Spellie">
-                    <p>{currentTurn.promptText}</p>
+                    <p>{activePromptText}</p>
                   </div>
                 ) : null}
 

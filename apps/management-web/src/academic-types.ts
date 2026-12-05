@@ -99,7 +99,7 @@ export type AttendanceSessionSummary = {
 export type AttendanceStudentRow = {
   recordId: string; studentId: string; studentCode: string; fullName: string; email: string | null;
   avatarPath: string | null; status: AttendanceStatus; joinedAt: string | null; leftAt: string | null;
-  durationSeconds: number | null; interactionCount: number; source: "MANUAL" | "ZOOM"; note: string | null;
+  durationSeconds: number | null; interactionCount: number; source: "MANUAL" | "ZOOM" | "ZOOM_FILE"; note: string | null; importEligible?: boolean;
 };
 export type AttendanceSheet = { session: AttendanceSessionSummary; students: AttendanceStudentRow[] };
 export type ActivityChecklistItem = { id: string; label: string; description: string | null; displayOrder: number; required: boolean };

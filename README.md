@@ -1,5 +1,29 @@
 # The IELTS Spells Frontend
 
+## Zoom Basic: vào/ra và tự gửi chat
+
+Trong Điểm danh → Nhập file Zoom → Dữ liệu Zoom tự động, khi backend trả `mode=BASIC`, giao diện hiển thị trạng thái đang ghi nhận vào/ra hoặc chờ file chat, hướng dẫn cài/chạy chương trình Python, tải chương trình và mã kết nối 12 giờ cho đúng lần họp. Giáo viên chọn đúng folder Zoom một lần, chương trình tự gửi số tin công khai sau khi họp kết thúc; không cần Cloud Recording. Có nút thu hồi mã; cấp lại mã tự thu hồi mã cũ. File mã là thông tin riêng, không đưa vào Git/chat.
+
+Khi máy giáo viên gửi xong, các dòng khớp duy nhất được backend tự điền nháp; màn hình đang mở tải lại bảng sau tối đa 15 giây. Tên trùng, thiếu thời gian, dòng đã sửa và bảng đã khóa được bảo vệ. Giáo viên vẫn duyệt và khóa cuối. Mỗi lần họp có UUID và folder riêng, chương trình không đoán file theo tên lớp. Chưa tự cộng nhiều lần họp Basic vào dòng điểm danh đã nhập trước.
+
+Cần backend migration V115, `ZOOM_MODE=BASIC`, bốn webhook meeting.started/ended/participant_joined/participant_left và hai quyền meeting:read:meeting:admin, meeting:read:participant:admin. Không thêm biến môi trường hoặc khóa bí mật vào frontend. Hợp đồng bổ sung trong `packages/contracts`; chương trình tải từ `/public/zoom-basic/sync.py` và mã được cấp qua `/admin/courses/{courseId}/attendance/sessions/{sessionId}/zoom/jobs/{id}/local-chat-ticket` bằng quyền attendance.mark theo khóa.
+
+## Đồng bộ Zoom tự động (giai đoạn 4)
+
+Trong Điểm danh → Nhập file Zoom có phần **Dữ liệu Zoom tự động**: gắn mã cuộc họp/UUID của lần họp, xem tiến trình đồng bộ, thử lại lỗi và mở dữ liệu đã sẵn sàng vào cùng bảng xem trước. Khi xem dữ liệu API, màn hình ghi rõ nguồn tự động và không sử dụng file trên máy. Xác nhận vẫn lưu nháp; không tự chốt.
+
+Backend cần migration V114 và cấu hình ứng dụng Zoom Server-to-Server OAuth + webhook, theo README backend. Không có secret hoặc biến frontend mới. Trạng thái “đã có cấu hình” chỉ cho biết máy chủ có đủ cấu hình, chưa xác nhận kết nối Zoom thành công. Mặc định Zoom tắt thì vẫn dùng upload file.
+
+Admin có thể đối chiếu các sự kiện chưa gắn theo mã cuộc họp/ngày giờ và điền UUID vào đúng buổi. Giáo viên chỉ đọc/duyệt dữ liệu thuộc khóa có quyền. Sau khi gắn, chờ worker xử lý; trạng thái được tải lại mỗi 15 giây khi tab đang mở. Dữ liệu đã khóa/chỉnh sửa tiếp tục được bảo vệ.
+
+## Nhập điểm danh từ file Zoom
+
+Trong khóa → Điểm danh → chọn buổi → **Nhập file Zoom**. Tải chat TXT và/hoặc báo cáo participant CSV, đối chiếu tên với học viên, chọn trạng thái hoặc Bỏ qua, kiểm tra đúng buổi rồi xác nhận nhập nháp. Các tên khác nhau của cùng học viên có thể gán về cùng một người; chọn cùng trạng thái cho các tên đó. Hệ thống không ghi đè dòng đã chỉnh sửa và không cộng lại bộ file đã nhập.
+
+Mỗi tin nhắn công khai có nội dung tính một lượt. Chưa có ngưỡng thời lượng mặc định nên trạng thái giữ Chưa đánh dấu, giáo viên duyệt. Admin cấu hình/xác nhận ngưỡng trong phần Quy tắc của khóa; không suy ra vắng từ việc không chat. Vắng có phép không nằm trong mẫu số chuyên cần.
+
+Bảng đã khóa chỉ đọc; quản lý mở lại với lý do. Nhập file luôn lưu nháp; khi tất cả đã đánh dấu, bấm **Xác nhận và khóa**. Lưu thủ công vẫn giữ hành vi tự khóa khi đủ trạng thái. Cần backend có migration V112, V113 và các endpoint rules/imports; không có biến môi trường mới. Kết nối Zoom tự động dùng cấu hình riêng của giai đoạn 4 ở trên. File gốc từ tài khoản doanh nghiệp vẫn cần được kiểm chứng; giao diện nêu rõ định dạng hỗ trợ, lỗi không được thay bằng dữ liệu giả.
+
 Frontend monorepo của **The IELTS Spells** — nền tảng quản lý, giảng dạy và học tập IELTS. Repository chứa hai ứng dụng triển khai độc lập nhưng dùng chung design system, kiểu dữ liệu và API client:
 
 - **Main Web:** landing page, nội dung công khai và không gian học tập của học viên.
@@ -291,3 +315,15 @@ Thêm `http://localhost:3000` và `http://localhost:5174` vào `CORS_ALLOWED_ORI
 5. Ghi rõ thay đổi API, UI, quyền truy cập và cách kiểm thử trong Pull Request.
 
 Xem [AGENTS.md](./AGENTS.md) để nắm workflow phối hợp giữa các agent AI và thành viên dự án.
+
+## Adaptive Learning Studio
+
+Management mở `/adaptive-learning/overview` cho Admin/Admissions; chỉnh sửa mô hình, ánh xạ, sandbox và audit dành cho Admin. Hồ sơ học viên chỉ giữ tóm tắt và liên kết mở Studio theo học viên. Main web giữ mục “Spellie & Lỗi sai” trong nhóm bộ lọc của Bài tập.
+
+Studio sử dụng API thật dưới `/admin/adaptive-learning/studio`, cần backend có migration V125. Không đổi thuật toán Reading `weighted-average-v1`, không quy mastery sang IELTS Band. Xem [khảo sát và đối chiếu thiết kế](docs/adaptive-studio-audit.md) và [báo cáo triển khai/kiểm chứng](docs/adaptive-studio-acceptance.md) để biết contract, quyền, cách chạy QA và giới hạn dữ liệu.
+
+## Hành trình học tập cùng Spellie
+
+Giữ nguyên mục Tiến độ và `/student/progress` mở lịch sử làm bài tại `/student/history`. Hành trình Spellie ở `/student/journey`, mở từ mục “Spellie & Lỗi sai” trong Bài tập, gồm Hôm nay, Bản đồ kỹ năng, Bài luyện đề xuất, Sổ tay lỗi sai và Tiến bộ thích ứng. Không thay thế lịch sử hoặc thay đổi luồng giao/nộp bài.
+
+Phase B dùng Spellie 2D hiện hữu và lời hướng dẫn theo dữ kiện; không gọi LLM để suy đoán lỗi sai. Cần backend có các endpoint `/student/adaptive-learning/journey/refresh`, `/mistakes`, `/mistakes/items`, `/mistakes/review`, `/decisions`. Xem [báo cáo Phase B và cách chạy QA](docs/spellie-learning-journey.md). `scripts/qa-adaptive-learning.mjs` chuyển sang bộ regression student mới; auth/HMR Management vẫn kiểm tra bằng `scripts/qa-adaptive-studio.mjs`.

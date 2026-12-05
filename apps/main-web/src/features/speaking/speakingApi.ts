@@ -6,6 +6,7 @@ import type {
   SpeakingSessionVariant,
   SpeakingExaminerTurnSubmission,
   SpeakingExamPartTwoReadyRequest,
+  SpeakingSupportPromptRequest,
   AbortSpeakingExamSessionRequest,
   SubmitSpeakingExaminerTurnRequest,
   SpeakingVocabLookupRequest,
@@ -97,6 +98,13 @@ export function getSpeakingExaminerSession(sessionId: string) {
 
 export function submitSpeakingExaminerTurn(sessionId: string, request: SubmitSpeakingExaminerTurnRequest) {
   return apiFetch<SpeakingExaminerTurnSubmission>(`${speakingPath}/exam-sessions/${sessionId}/turns`, {
+    method: "POST",
+    body: JSON.stringify(request),
+  });
+}
+
+export function requestSpeakingSupportPrompt(sessionId: string, request: SpeakingSupportPromptRequest) {
+  return apiFetch<SpeakingExaminerSession>(`${speakingPath}/exam-sessions/${sessionId}/support-prompts`, {
     method: "POST",
     body: JSON.stringify(request),
   });

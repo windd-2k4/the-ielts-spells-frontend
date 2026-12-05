@@ -1,1 +1,1 @@
-{"name":"@ielts/contracts","version":"0.1.0","private":true,"type":"module","exports":{".":"./src/index.ts","./landing-cms":"./src/landing-cms.ts"}}
+{"name":"@ielts/contracts","version":"0.1.0","private":true,"type":"module","exports":{".":"./src/index.ts","./landing-cms":"./src/landing-cms.ts","./adaptive-learning":"./src/adaptive-learning.ts"}}

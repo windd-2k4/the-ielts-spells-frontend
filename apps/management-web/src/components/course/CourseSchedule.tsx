@@ -128,9 +128,8 @@ export default function CourseSchedule({ courseId, skillPair, initialSessions }:
     setLoading(true);
     setError("");
     try {
-      const sessionRequest = initialSessions?.length
-        ? Promise.resolve(initialSessions)
-        : apiFetch<ClassSession[]>(`/admin/courses/${courseId}/sessions`);
+      // Attendance can change Zoom bindings while this tab is unmounted.
+      const sessionRequest = apiFetch<ClassSession[]>(`/admin/courses/${courseId}/sessions`);
       const [values, teacherAssignments] = await Promise.all([
         sessionRequest,
         apiFetch<CourseTeacherAssignment[]>(`/admin/courses/${courseId}/teachers`),

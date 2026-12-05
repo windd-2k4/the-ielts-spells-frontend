@@ -9,6 +9,8 @@ out/
 .env
 .env*.local
 *.log
+test-results/
+playwright-report/
 *.tsbuildinfo
 next-env.d.ts
 .DS_Store

@@ -75,7 +75,7 @@ const targetLabels: Record<TargetType, string> = {
 
 const fieldClass = "mt-2 min-h-11 w-full rounded-xl border border-outline-variant/60 bg-surface px-3 text-sm text-on-surface focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20";
 
-export function AdaptiveContentMappingsPage() {
+export function AdaptiveContentMappingsPage({ embedded = false }: { embedded?: boolean }) {
   const [data, setData] = useState<ContentMappingsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -168,7 +168,7 @@ export function AdaptiveContentMappingsPage() {
 
   return (
     <section className="mx-auto w-full max-w-[1440px] space-y-6">
-      <PageHeader
+      {embedded ? <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-on-surface-variant">Cấu hình dùng chung cho mọi học viên. Thay đổi học liệu không tự đổi đề xuất đã gửi.</p><button type="button" onClick={openCreate} disabled={!data?.components.length} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-bold text-on-primary disabled:opacity-50"><Plus size={17} />Thêm học liệu</button></div> : <PageHeader
         eyebrow="AI & CÁ NHÂN HÓA"
         title="Học liệu cho AI"
         description="Liên kết knowledge component với hoạt động mà engine có thể đề xuất cho học viên."
@@ -182,18 +182,18 @@ export function AdaptiveContentMappingsPage() {
             </button>
           </div>
         )}
-      />
+      />}
 
       {error ? <ErrorState message={error} retry={() => void load()} /> : null}
       {loading ? <Skeleton /> : null}
 
       {data ? (
         <>
-          <div className="grid gap-4 sm:grid-cols-3">
+          {!embedded && <div className="grid gap-4 sm:grid-cols-3">
             <Summary label="Tổng mapping" value={data.mappings.length} />
             <Summary label="Đang hoạt động" value={data.mappings.filter((item) => item.active).length} />
             <Summary label="Component chưa có học liệu" value={data.components.filter((component) => !data.mappings.some((mapping) => mapping.active && mapping.componentCode === component.code)).length} warning />
-          </div>
+          </div>}
 
           {formOpen ? (
             <MappingEditor

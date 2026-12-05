@@ -1,5 +1,7 @@
 "use client";
 
+import { PlanFeatureLink } from "@/features/student-plans/PlanFeatureLink";
+
 import type {
   SavedWritingResponse,
   WritingAttemptResult,
@@ -408,7 +410,7 @@ function WritingResultContent({ attemptId }: { attemptId: string }) {
                 <p>
                   {result.aiEligible
                     ? "TIS sử dụng AI đánh giá theo chuẩn 4 tiêu chí IELTS, phân tích điểm mạnh, lỗi ngữ pháp và đề xuất cách cải thiện diễn đạt."
-                    : "Liên hệ giáo viên để được cấp thêm ngân sách AI. Toàn bộ bài viết của bạn đã được lưu trữ an toàn."}
+                    : "Writing Evaluation dành cho gói Pro và có hạn mức mỗi tuần. Xem gói học tập để kiểm tra quyền AI, số lượt còn lại hoặc yêu cầu nâng cấp. Bài viết của bạn được giữ nguyên."}
                 </p>
               </div>
               {result.aiEligible ? (
@@ -421,7 +423,7 @@ function WritingResultContent({ attemptId }: { attemptId: string }) {
                   {requesting ? <CircleNotch size={16} className={styles.spin} /> : <Sparkle size={16} weight="fill" />}
                   <span>{requesting ? "Đang gửi bài..." : aiFailed ? "Thử chấm lại" : "Nhờ TIS sửa bài ngay"}</span>
                 </button>
-              ) : null}
+              ) : <PlanFeatureLink feature="writing" />}
             </section>
           ) : null}
 

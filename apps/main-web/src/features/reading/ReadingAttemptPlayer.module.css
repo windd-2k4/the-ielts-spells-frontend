@@ -1,23 +1,23 @@
 .examShell {
-  --exam-ink: #1e293b;
-  --exam-muted: #64748b;
-  --exam-line: #cbd5e1;
-  --exam-soft: #f8fafc;
+  --exam-ink: var(--student-text);
+  --exam-muted: var(--student-text-muted);
+  --exam-line: var(--student-border);
+  --exam-soft: var(--student-surface-raised);
   --exam-accent: #8f4458;
   --exam-accent-dark: #743447;
   --exam-accent-soft: #fdf2f4;
   --exam-accent-border: #f4c4d0;
-  --exam-navy: #0f172a;
+  --exam-navy: var(--student-text);
   --exam-gold: #d97706;
   --exam-gold-soft: #fef3c7;
 
-  --exam-bg-main: #ffffff;
-  --exam-bg-pane: #ffffff;
-  --exam-bg-questions: #f8fafc;
-  --exam-card-bg: #ffffff;
-  --exam-header-bg: #ffffff;
-  --exam-bar-bg: #f1f5f9;
-  --exam-footer-bg: #ffffff;
+  --exam-bg-main: var(--student-surface);
+  --exam-bg-pane: var(--student-surface);
+  --exam-bg-questions: var(--student-surface-raised);
+  --exam-card-bg: var(--student-surface);
+  --exam-header-bg: var(--student-surface);
+  --exam-bar-bg: var(--student-surface-raised);
+  --exam-footer-bg: var(--student-surface);
 
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr) auto;
@@ -157,7 +157,7 @@
   font-size: 14px;
   font-weight: 800;
   line-height: 1.2;
-  color: var(--exam-navy);
+  color: var(--exam-ink);
 }
 .brandBlock span {
   display: block;
@@ -203,8 +203,8 @@
   font-weight: 700;
   white-space: nowrap;
 }
-.saveStatus.saved { color: #166534; }
-.saveStatus.failed { color: #b91c1c; }
+.saveStatus.saved { color: var(--student-success); }
+.saveStatus.failed { color: var(--student-danger); }
 .headerStatus .iconButton { width: 36px; height: 36px; }
 
 .headerActions {
@@ -237,8 +237,8 @@
   transition: color 150ms ease, background 150ms ease;
 }
 .fontControls button:hover {
-  color: #166534;
-  background: #dcfce7;
+  color: var(--student-success);
+  background: var(--student-success-soft);
 }
 .fontControls button[aria-pressed="true"] {
   color: #ffffff;
@@ -323,7 +323,7 @@
   padding: 0 12px;
   border: 1px solid var(--exam-line);
   border-radius: 9px;
-  color: var(--exam-navy);
+  color: var(--exam-ink);
   background: var(--exam-soft);
 }
 .timer span {
@@ -341,8 +341,8 @@
 }
 .timerWarning {
   border-color: #fca5a5;
-  color: #991b1b;
-  background: #fef2f2;
+  color: var(--student-danger);
+  background: var(--student-danger-soft);
   animation: timerPulse 1.8s ease-in-out infinite;
 }
 
@@ -392,7 +392,7 @@
   letter-spacing: 0.05em;
 }
 .sectionBar strong {
-  color: var(--exam-navy);
+  color: var(--exam-ink);
   font-size: 14px;
   font-weight: 800;
 }
@@ -420,15 +420,15 @@
   padding: 10px 14px;
   border: 1px solid #fca5a5;
   border-radius: 10px;
-  color: #991b1b;
-  background: #fef2f2;
+  color: var(--student-danger);
+  background: var(--student-danger-soft);
   box-shadow: 0 12px 36px rgba(153, 27, 27, 0.16);
   font-size: 13px;
   transform: translateX(-50%);
 }
 .saveError button {
   margin-left: auto;
-  color: #991b1b;
+  color: var(--student-danger);
   font-weight: 800;
   text-decoration: underline;
 }
@@ -530,7 +530,7 @@
   font-size: calc(var(--exam-content-size) + 8px);
   font-weight: 800;
   line-height: 1.25;
-  color: var(--exam-navy);
+  color: var(--exam-ink);
   letter-spacing: -0.03em;
 }
 .passageContent {
@@ -545,7 +545,7 @@
   margin: 1.3em 0 0.5em;
   font-family: var(--font-display), system-ui, sans-serif;
   line-height: 1.3;
-  color: var(--exam-navy);
+  color: var(--exam-ink);
 }
 .passageContent :where(ul, ol) { padding-left: 1.5em; }
 .passageContent ul { list-style: disc; }
@@ -594,7 +594,7 @@
   font-size: calc(var(--exam-content-size) + 4px);
   font-weight: 800;
   line-height: 1.3;
-  color: var(--exam-navy);
+  color: var(--exam-ink);
   letter-spacing: -0.02em;
 }
 .instructions {
@@ -625,7 +625,7 @@
 }
 .sharedOptions > p {
   gap: 8px;
-  color: var(--exam-navy);
+  color: var(--exam-ink);
   font-size: 13px;
   font-weight: 800;
 }
@@ -698,7 +698,7 @@
 }
 .questionBody { margin-top: 8px; }
 .questionPrompt {
-  color: var(--exam-navy);
+  color: var(--exam-ink);
   font-size: var(--exam-content-size);
   font-weight: 700;
   line-height: 1.45;
@@ -733,7 +733,7 @@
 }
 .answerOptionChecked {
   border-color: var(--exam-accent);
-  color: var(--exam-navy);
+  color: var(--exam-ink);
   background: var(--exam-accent-soft);
   font-weight: 700;
 }
@@ -755,7 +755,7 @@
   padding: 0 12px;
   border: 1px solid var(--exam-line);
   border-radius: 8px;
-  color: var(--exam-navy);
+  color: var(--exam-ink);
   background: var(--exam-card-bg);
   font-size: var(--exam-content-size);
   font-weight: 600;
@@ -880,7 +880,7 @@
   margin: 0;
   font-size: 11px;
   line-height: 1.45;
-  color: #d97706;
+  color: var(--student-warning);
 }
 
 .sidebarSectionsList {
@@ -1065,7 +1065,7 @@
   background: var(--exam-soft);
 }
 .questionNav button.answered {
-  border-color: var(--exam-navy);
+  border-color: var(--exam-ink);
   color: #ffffff;
   background: var(--exam-navy);
 }
@@ -1158,7 +1158,7 @@
   font-family: var(--font-display), system-ui, sans-serif;
   font-size: 22px;
   font-weight: 800;
-  color: var(--exam-navy);
+  color: var(--exam-ink);
   letter-spacing: -0.02em;
 }
 .submitDialog > p:not(.eyebrow) {
@@ -1172,7 +1172,7 @@
   margin-top: 16px;
   padding: 10px 12px;
   border-radius: 8px;
-  color: #b45309;
+  color: var(--student-warning);
   background: var(--exam-gold-soft);
   font-size: 12px;
   font-weight: 700;
@@ -1210,7 +1210,7 @@
   min-height: 100dvh;
   place-items: center;
   padding: 20px;
-  background: #f8fafc;
+  background: var(--student-surface-raised);
 }
 .statePage > span {
   display: flex;
@@ -1264,7 +1264,7 @@
   height: 28px;
   min-width: 28px;
   border-radius: 9999px;
-  background: #e8f7ee;
+  background: var(--student-surface-raised);
   color: #137348;
   font-size: 13px;
   font-weight: 800;
@@ -1272,7 +1272,7 @@
   margin-top: 1px;
 }
 .tfngPrompt {
-  color: var(--exam-navy);
+  color: var(--exam-ink);
   font-size: var(--exam-content-size);
   font-weight: 600;
   line-height: 1.5;
@@ -1306,7 +1306,7 @@
   -webkit-appearance: none;
   width: 18px;
   height: 18px;
-  border: 2px solid #64748b;
+  border: 2px solid var(--student-border);
   border-radius: 50%;
   outline: none;
   cursor: pointer;
@@ -1318,27 +1318,27 @@
   background: var(--exam-card-bg);
 }
 .circularRadio:hover {
-  border-color: #334155;
+  border-color: var(--student-surface-soft);
 }
 .circularRadio:checked {
-  border-color: var(--exam-navy);
+  border-color: var(--exam-ink);
 }
 .circularRadio:checked::before {
   content: "";
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background-color: var(--exam-navy);
+  background-color: var(--exam-ink);
 }
 .radioLabelText {
-  color: var(--exam-navy);
+  color: var(--exam-ink);
   font-size: var(--exam-content-size);
   font-weight: 500;
   line-height: 1.4;
 }
 .radioOptionRowChecked .radioLabelText {
   font-weight: 700;
-  color: var(--exam-navy);
+  color: var(--exam-ink);
 }
 
 /* 3: Multiple Choice */
@@ -1369,12 +1369,12 @@
 .mcNumber {
   font-size: var(--exam-content-size);
   font-weight: 800;
-  color: var(--exam-navy);
+  color: var(--exam-ink);
   min-width: 24px;
   flex-shrink: 0;
 }
 .mcPromptText {
-  color: var(--exam-navy);
+  color: var(--exam-ink);
   font-size: var(--exam-content-size);
   font-weight: 600;
   line-height: 1.5;
@@ -1404,7 +1404,7 @@
 }
 .mcOptionRowChecked .radioLabelText {
   font-weight: 700;
-  color: var(--exam-navy);
+  color: var(--exam-ink);
 }
 
 /* 4 & 5: Matching Headings, Information, Sentence Endings, Features */
@@ -1423,7 +1423,7 @@
 .matchingBankTitle {
   font-size: 15px;
   font-weight: 800;
-  color: var(--exam-navy);
+  color: var(--exam-ink);
   margin-bottom: 4px;
 }
 .matchingBankHint {
@@ -1448,7 +1448,7 @@
   border-radius: 8px;
   border: 1px solid var(--exam-line);
   background: var(--exam-card-bg);
-  color: var(--exam-navy);
+  color: var(--exam-ink);
   font-size: 13px;
   font-weight: 600;
   cursor: grab;
@@ -1502,13 +1502,13 @@
 .matchingQuestionNum {
   font-size: var(--exam-content-size);
   font-weight: 800;
-  color: var(--exam-navy);
+  color: var(--exam-ink);
   min-width: 24px;
   flex-shrink: 0;
 }
 .matchingQuestionPrompt {
   font-size: var(--exam-content-size);
-  color: var(--exam-navy);
+  color: var(--exam-ink);
   font-weight: 600;
   line-height: 1.45;
 }
@@ -1528,7 +1528,7 @@
   user-select: none;
 }
 .matchingTargetSlotEmpty {
-  border: 1.5px dashed #94a3b8;
+  border: 1.5px dashed var(--student-border);
   background: var(--exam-card-bg);
   color: var(--exam-muted);
 }
@@ -1541,7 +1541,7 @@
 .matchingTargetSlotFilled {
   border: 1.5px solid var(--exam-navy);
   background: var(--exam-card-bg);
-  color: var(--exam-navy);
+  color: var(--exam-ink);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
 }
 .matchingSlotClearBtn {
@@ -1558,7 +1558,7 @@
   transition: all 120ms ease;
 }
 .matchingSlotClearBtn:hover {
-  background: #fee2e2;
+  background: var(--student-danger-soft);
   color: #ef4444;
 }
 
@@ -1575,7 +1575,7 @@
   font-family: var(--font-display), system-ui, sans-serif;
   font-size: calc(var(--exam-content-size) + 4px);
   font-weight: 800;
-  color: var(--exam-navy);
+  color: var(--exam-ink);
   text-align: center;
   margin-bottom: 16px;
   padding-bottom: 10px;
@@ -1592,7 +1592,7 @@
 }
 .gapFillHeadingLine {
   font-weight: 800;
-  color: var(--exam-navy);
+  color: var(--exam-ink);
   margin-top: 14px;
   margin-bottom: 6px;
 }
@@ -1610,10 +1610,10 @@
   max-width: 200px;
   height: 32px;
   padding: 0 10px;
-  border: 1.5px solid #94a3b8;
+  border: 1.5px solid var(--student-border);
   border-radius: 6px;
   background: var(--exam-card-bg);
-  color: var(--exam-navy);
+  color: var(--exam-ink);
   font-size: calc(var(--exam-content-size) - 1px);
   font-weight: 700;
   text-align: center;
@@ -1630,7 +1630,7 @@
   box-shadow: 0 0 0 2px rgba(143, 68, 88, 0.15);
 }
 .gapInlineInputFilled {
-  border-color: var(--exam-navy);
+  border-color: var(--exam-ink);
   background: var(--exam-card-bg);
 }
 .gapInlineFlagBtn {
@@ -1650,7 +1650,7 @@
   background: var(--exam-soft);
 }
 .gapInlineFlagBtnActive {
-  color: #b45309;
+  color: var(--student-warning);
 }
 .gapFillWordLimit {
   display: inline-flex;
@@ -1706,7 +1706,7 @@
   overflow: hidden;
   border: 1.5px solid var(--exam-line);
   border-radius: 7px;
-  color: #16a34a;
+  color: var(--student-success);
   background: var(--exam-soft);
   font: inherit;
   font-size: calc(var(--exam-content-size) - 1px);
@@ -1729,7 +1729,7 @@
   box-shadow: 0 0 0 2px var(--exam-accent-soft), inset 0 2px 0 rgba(15, 23, 42, 0.08);
 }
 .gapOptionSlotFilled {
-  color: var(--exam-navy);
+  color: var(--exam-ink);
   background: var(--exam-card-bg);
 }
 .gapOptionSlotClear {
@@ -1746,7 +1746,7 @@
   cursor: pointer;
 }
 .gapOptionSlotClear:hover {
-  color: #b42335;
+  color: var(--student-danger);
   background: var(--exam-soft);
 }
 .gapOptionBank {
@@ -1811,19 +1811,19 @@
   font-size: 12px;
   font-weight: 750;
   background: var(--exam-soft);
-  color: var(--exam-navy);
+  color: var(--exam-ink);
   border: 1px solid var(--exam-line);
 }
 .mcCounterBadgeDone {
-  background: #dcfce7;
-  color: #15803d;
+  background: var(--student-success-soft);
+  color: var(--student-success);
   border-color: #86efac;
 }
 .customCheckbox {
   appearance: none;
   width: 18px;
   height: 18px;
-  border: 1.8px solid #94a3b8;
+  border: 1.8px solid var(--student-border);
   border-radius: 4px;
   outline: none;
   cursor: pointer;
@@ -1842,8 +1842,8 @@
   content: "";
   width: 10px;
   height: 6px;
-  border-left: 2px solid #ffffff;
-  border-bottom: 2px solid #ffffff;
+  border-left: 2px solid var(--student-surface);
+  border-bottom: 2px solid var(--student-surface);
   transform: rotate(-45deg) translate(1px, -1px);
 }
 
@@ -1870,7 +1870,7 @@
   height: 28px;
   padding: 0 4px;
   border-radius: 9999px;
-  background-color: #e6f4ea;
+  background-color: var(--student-surface-raised);
   color: #137333;
   font-size: 13px;
   font-weight: 800;
@@ -1913,7 +1913,7 @@
 }
 .cdIeltsTable th {
   background: var(--exam-soft);
-  color: var(--exam-navy);
+  color: var(--exam-ink);
   font-weight: 800;
   padding: 12px 16px;
   border-bottom: 1.5px solid var(--exam-line);
@@ -1929,7 +1929,7 @@
   padding: 14px 16px;
   border-bottom: 1px solid var(--exam-line);
   border-right: 1px solid var(--exam-line);
-  color: var(--exam-navy);
+  color: var(--exam-ink);
   vertical-align: middle;
 }
 .cdIeltsTable td:last-child {
@@ -1976,18 +1976,18 @@
   padding: 2px 8px;
   border-radius: 4px;
   background: var(--exam-soft);
-  color: var(--exam-navy);
+  color: var(--exam-ink);
   font-size: 11px;
   font-weight: 800;
   text-transform: uppercase;
 }
 .flowStepTitle {
   font-weight: 800;
-  color: var(--exam-navy);
+  color: var(--exam-ink);
   font-size: calc(var(--exam-content-size) + 1px);
 }
 .flowStepContent {
-  color: var(--exam-navy);
+  color: var(--exam-ink);
   font-size: var(--exam-content-size);
   line-height: calc(var(--exam-content-line-height) * 1.55);
 }
@@ -2016,7 +2016,7 @@
   justify-content: center;
   align-items: center;
   padding: 16px;
-  background: #f8fafc;
+  background: var(--student-surface-raised);
   border-radius: 8px;
   border: 1px dashed var(--exam-line);
   margin-bottom: 18px;
@@ -2050,7 +2050,7 @@
   transition: all 150ms ease;
 }
 .diagramLabelRow:hover {
-  background: #f1f5f9;
+  background: var(--student-surface-raised);
   border-color: var(--exam-line);
 }
 .diagramLabelIndex {
@@ -2069,7 +2069,7 @@
   flex: 1;
   font-size: var(--exam-content-size);
   font-weight: 600;
-  color: var(--exam-navy);
+  color: var(--exam-ink);
 }
 
 /* Diagram Radio Grid (CD-IELTS Standard) */
@@ -2091,13 +2091,13 @@
   font-weight: 700;
   border-bottom: 2px solid var(--exam-line);
   background: var(--exam-soft);
-  color: var(--exam-navy);
+  color: var(--exam-ink);
 }
 .diagramGridOptionHeader {
   text-align: center;
   min-width: 44px;
   font-weight: 800;
-  color: #8f4458;
+  color: var(--student-accent);
   border-left: 1px solid var(--exam-line);
 }
 .diagramGridRow {
@@ -2147,7 +2147,7 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: #746a6e;
+  color: var(--student-text-muted);
   margin-bottom: 6px;
 }
 .diagramGridLegendList {
@@ -2191,13 +2191,13 @@
 .shortAnswerNum {
   font-size: var(--exam-content-size);
   font-weight: 800;
-  color: var(--exam-navy);
+  color: var(--exam-ink);
   min-width: 24px;
 }
 .shortAnswerPrompt {
   font-size: var(--exam-content-size);
   font-weight: 600;
-  color: var(--exam-navy);
+  color: var(--exam-ink);
   line-height: 1.5;
 }
 .shortAnswerInputWrapper {
@@ -2214,7 +2214,7 @@
   border: 1.5px solid var(--exam-line);
   border-radius: 6px;
   background: var(--exam-card-bg);
-  color: var(--exam-navy);
+  color: var(--exam-ink);
   font-size: calc(var(--exam-content-size) - 1px);
   font-weight: 700;
   outline: none;
@@ -2231,8 +2231,8 @@
   font-size: 12px;
   font-style: italic;
   font-weight: 700;
-  color: #b45309;
-  background: #fef3c7;
+  color: var(--student-warning);
+  background: var(--student-warning-soft);
   padding: 3px 10px;
   border-radius: 6px;
   margin-bottom: 10px;
@@ -2332,7 +2332,7 @@
 .matchingListeningPrompt {
   font-size: var(--exam-content-size);
   font-weight: 600;
-  color: var(--exam-navy);
+  color: var(--exam-ink);
   flex: 1;
   line-height: 1.4;
 }
@@ -2356,8 +2356,8 @@
 }
 
 .matchingListeningSlotEmpty {
-  background: #f8fafc;
-  border: 1.5px solid #cbd5e1;
+  background: var(--student-surface-raised);
+  border: 1.5px solid var(--student-border);
   color: #0284c7;
   box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.04);
 }
@@ -2365,20 +2365,20 @@
 .matchingListeningSlotEmpty:hover,
 .matchingListeningSlotActive {
   border-color: #894C5B;
-  color: #894C5B;
-  background: #fdf2f4;
+  color: var(--student-text-muted);
+  background: var(--student-surface-raised);
   box-shadow: 0 0 0 3px rgba(137, 76, 91, 0.18);
 }
 
 .matchingListeningSlotFilled {
   border: 1.5px solid #894C5B;
-  background: #ffffff;
-  color: #211A1D;
+  background: var(--student-surface);
+  color: var(--student-text);
   box-shadow: 0 2px 6px rgba(137, 76, 91, 0.08);
 }
 
 .matchingListeningBankCol {
-  background: #ffffff;
+  background: var(--student-surface);
   border: 1px solid var(--exam-line);
   border-radius: 14px;
   padding: 16px 18px;
@@ -2398,9 +2398,9 @@
   gap: 10px;
   padding: 10px 14px;
   border-radius: 8px;
-  border: 1px solid #e2e8f0;
-  background: #ffffff;
-  color: var(--exam-navy);
+  border: 1px solid var(--student-border);
+  background: var(--student-surface);
+  color: var(--exam-ink);
   font-size: 13.5px;
   font-weight: 500;
   text-align: left;
@@ -2411,26 +2411,26 @@
 
 .matchingListeningOptionCard:hover:not(.matchingListeningOptionCardUsed) {
   border-color: #894C5B;
-  background: #faf7f8;
+  background: var(--student-surface-raised);
   box-shadow: 0 3px 8px rgba(137, 76, 91, 0.1);
   transform: translateY(-1px);
 }
 
 .matchingListeningOptionCardActive {
   border-color: #894C5B !important;
-  background: #fbf1f4 !important;
-  color: #894C5B !important;
+  background: var(--student-surface-raised) !important;
+  color: var(--student-text-muted) !important;
   box-shadow: 0 0 0 2px rgba(137, 76, 91, 0.25) !important;
   font-weight: 700;
 }
 
 .matchingListeningOptionCardUsed {
   opacity: 0.42;
-  background: #f1f5f9;
-  border-color: #e2e8f0;
+  background: var(--student-surface-raised);
+  border-color: var(--student-border);
   cursor: not-allowed;
   text-decoration: line-through;
-  text-decoration-color: #94a3b8;
+  text-decoration-color: var(--student-border);
 }
 
 /* ========================================================
@@ -2445,10 +2445,10 @@
   max-width: 220px;
   height: 30px;
   padding: 0 8px;
-  border: 1.5px solid #475569;
+  border: 1.5px solid var(--student-border);
   border-radius: 3px;
-  background: #ffffff;
-  color: #0f172a;
+  background: var(--student-surface);
+  color: var(--student-text);
   font-size: 14.5px;
   font-weight: 600;
   font-family: inherit;
@@ -2460,7 +2460,7 @@
 }
 
 .examInputBox::placeholder {
-  color: #64748b;
+  color: var(--student-text-muted);
   font-weight: 500;
   font-size: 13.5px;
 }
@@ -2468,7 +2468,7 @@
 .examInputBox:focus {
   border-color: #0284c7;
   box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.25);
-  background: #ffffff;
+  background: var(--student-surface);
 }
 
 .examInputBoxActive {
@@ -2477,9 +2477,9 @@
 }
 
 .examInputBoxFilled {
-  border-color: #1e293b;
-  color: #0f172a;
-  background: #ffffff;
+  border-color: var(--student-surface-soft);
+  color: var(--student-text);
+  background: var(--student-surface);
 }
 
 /* 2. Real Exam Table Completion */
@@ -2487,8 +2487,8 @@
   width: 100%;
   overflow-x: auto;
   margin-top: 14px;
-  border: 1px solid #475569;
-  background: #ffffff;
+  border: 1px solid var(--student-border);
+  background: var(--student-surface);
 }
 
 .examTable {
@@ -2497,28 +2497,28 @@
   text-align: left;
   font-size: 14.5px;
   line-height: 1.5;
-  color: #0f172a;
+  color: var(--student-text);
 }
 
 .examTable th {
-  background: #f1f5f9;
-  color: #0f172a;
+  background: var(--student-surface-raised);
+  color: var(--student-text);
   font-weight: 700;
   padding: 10px 14px;
-  border: 1px solid #475569;
+  border: 1px solid var(--student-border);
   text-transform: none;
   font-size: 14px;
 }
 
 .examTable td {
   padding: 10px 14px;
-  border: 1px solid #475569;
+  border: 1px solid var(--student-border);
   vertical-align: middle;
-  color: #1e293b;
+  color: var(--student-text);
 }
 
 .examTable tr:hover td {
-  background: #f8fafc;
+  background: var(--student-surface-raised);
 }
 
 /* 3. Real Exam Diagram Labeling (Side-by-Side Split) */
@@ -2541,10 +2541,10 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  border: 1px solid #cbd5e1;
+  border: 1px solid var(--student-border);
   border-radius: 6px;
   padding: 14px;
-  background: #ffffff;
+  background: var(--student-surface);
 }
 
 .examDiagramQuestionsCol {
@@ -2563,8 +2563,8 @@
 }
 
 .examMcQuestionActive {
-  background: #f8fafc;
-  border-color: #cbd5e1;
+  background: var(--student-surface-raised);
+  border-color: var(--student-border);
 }
 
 .examMcTopline {
@@ -2589,12 +2589,12 @@
   min-width: 28px;
   height: 28px;
   padding: 0 6px;
-  border: 1.5px solid #475569;
+  border: 1.5px solid var(--student-border);
   border-radius: 3px;
   font-size: 13.5px;
   font-weight: 700;
-  color: #0f172a;
-  background: #ffffff;
+  color: var(--student-text);
+  background: var(--student-surface);
   flex-shrink: 0;
 }
 
@@ -2608,27 +2608,27 @@
   align-items: center;
   gap: 5px;
   padding: 4px 9px;
-  border: 1px solid #cbd5e1;
+  border: 1px solid var(--student-border);
   border-radius: 3px;
   font-size: 12px;
   font-weight: 600;
-  color: #475569;
-  background: #ffffff;
+  color: var(--student-text-muted);
+  background: var(--student-surface);
   cursor: pointer;
   flex-shrink: 0;
   transition: all 120ms ease;
 }
 
 .examBookmarkBtn:hover {
-  border-color: #94a3b8;
-  background: #f1f5f9;
-  color: #1e293b;
+  border-color: var(--student-border);
+  background: var(--student-surface-raised);
+  color: var(--student-text);
 }
 
 .examBookmarkBtnActive {
   border-color: #f59e0b;
-  background: #fef3c7;
-  color: #b45309;
+  background: var(--student-warning-soft);
+  color: var(--student-warning);
 }
 
 .examOptionRow {
@@ -2640,17 +2640,17 @@
   border-radius: 4px;
   cursor: pointer;
   font-size: 14.5px;
-  color: #1e293b;
+  color: var(--student-text);
   transition: background 100ms ease;
 }
 
 .examOptionRow:hover {
-  background: #f1f5f9;
+  background: var(--student-surface-raised);
 }
 
 .examOptionRowChecked {
   font-weight: 600;
-  color: #0f172a;
+  color: var(--student-text);
 }
 
 /* 5. Real Exam Matching Information (Dashed Target Slot & Minimalist Options Bank) */
@@ -2661,10 +2661,10 @@
   min-width: 130px;
   height: 36px;
   padding: 0 12px;
-  border: 1.5px dashed #475569;
+  border: 1.5px dashed var(--student-border);
   border-radius: 4px;
-  background: #ffffff;
-  color: #334155;
+  background: var(--student-surface);
+  color: var(--student-text);
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
@@ -2675,20 +2675,20 @@
 .examMatchingDashedSlot:hover,
 .examMatchingDashedSlotActive {
   border-color: #0284c7;
-  background: #f0f9ff;
+  background: var(--student-info-soft);
   color: #0284c7;
 }
 
 .examMatchingDashedSlotFilled {
-  border: 1.5px solid #1e293b;
+  border: 1.5px solid var(--student-surface-soft);
   border-style: solid;
-  background: #ffffff;
-  color: #0f172a;
+  background: var(--student-surface);
+  color: var(--student-text);
 }
 
 .examMatchingBankCol {
-  border: 1px solid #475569;
-  background: #ffffff;
+  border: 1px solid var(--student-border);
+  background: var(--student-surface);
   border-radius: 4px;
   padding: 14px 16px;
 }
@@ -2696,10 +2696,10 @@
 .examMatchingBankTitle {
   font-size: 14px;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--student-text);
   margin: 0 0 10px 0;
   padding-bottom: 6px;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid var(--student-border);
 }
 
 .examMatchingBankCard {
@@ -2708,10 +2708,10 @@
   gap: 8px;
   padding: 8px 12px;
   margin-bottom: 6px;
-  border: 1px solid #cbd5e1;
+  border: 1px solid var(--student-border);
   border-radius: 3px;
-  background: #ffffff;
-  color: #0f172a;
+  background: var(--student-surface);
+  color: var(--student-text);
   font-size: 13.5px;
   font-weight: 500;
   cursor: grab;
@@ -2719,20 +2719,20 @@
 }
 
 .examMatchingBankCard:hover:not(.examMatchingBankCardUsed) {
-  border-color: #475569;
-  background: #f8fafc;
+  border-color: var(--student-border);
+  background: var(--student-surface-raised);
 }
 
 .examMatchingBankCardActive {
   border-color: #0284c7 !important;
-  background: #f0f9ff !important;
+  background: var(--student-info-soft) !important;
   color: #0284c7 !important;
   font-weight: 700;
 }
 
 .examMatchingBankCardUsed {
   opacity: 0.35;
-  background: #f1f5f9;
+  background: var(--student-surface-raised);
   cursor: not-allowed;
   text-decoration: line-through;
 }
@@ -2746,22 +2746,22 @@
   flex-direction: column;
   gap: 2px;
   padding: 8px 24px;
-  background: #f1f5f9;
-  border-bottom: 1px solid #cbd5e1;
+  background: var(--student-surface-raised);
+  border-bottom: 1px solid var(--student-border);
   flex-shrink: 0;
 }
 
 .examTopBannerPart {
   font-size: 15px;
   font-weight: 800;
-  color: #0f172a;
+  color: var(--student-text);
   margin: 0;
   letter-spacing: -0.01em;
 }
 
 .examTopBannerInstruction {
   font-size: 13.5px;
-  color: #475569;
+  color: var(--student-text-muted);
   margin: 0;
   font-weight: 500;
 }
@@ -2772,8 +2772,8 @@
   justify-content: space-between;
   gap: 16px;
   padding: 8px 20px;
-  background: #ffffff;
-  border-top: 1.5px solid #cbd5e1;
+  background: var(--student-surface);
+  border-top: 1.5px solid var(--student-border);
   box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.04);
   z-index: 20;
   flex-shrink: 0;
@@ -2793,7 +2793,7 @@
   border-radius: 4px;
   border: 1px solid transparent;
   background: transparent;
-  color: #475569;
+  color: var(--student-text-muted);
   font-size: 13.5px;
   font-weight: 700;
   cursor: pointer;
@@ -2801,12 +2801,12 @@
 }
 
 .examBottomPartTab:hover {
-  background: #f1f5f9;
-  color: #0f172a;
+  background: var(--student-surface-raised);
+  color: var(--student-text);
 }
 
 .examBottomPartTabActive {
-  background: #0f172a !important;
+  background: var(--student-surface-soft) !important;
   color: #ffffff !important;
 }
 
@@ -2842,7 +2842,7 @@
   border: 1px solid transparent;
   border-radius: 3px;
   background: transparent;
-  color: #334155;
+  color: var(--student-text);
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
@@ -2851,29 +2851,29 @@
 }
 
 .examBottomQBtn:hover {
-  background: #f1f5f9;
-  color: #0f172a;
+  background: var(--student-surface-raised);
+  color: var(--student-text);
 }
 
 .examBottomQBtnActive {
   border: 2px solid #0284c7 !important;
   color: #0284c7 !important;
   font-weight: 800;
-  background: #f0f9ff;
+  background: var(--student-info-soft);
 }
 
 .examBottomQBtnAnswered {
   text-decoration: underline;
   text-underline-offset: 3px;
   text-decoration-thickness: 2px;
-  color: #0f172a;
+  color: var(--student-text);
   font-weight: 700;
 }
 
 .examBottomQBtnFlagged {
   border-color: #d97706 !important;
-  background: #fef3c7 !important;
-  color: #92400e !important;
+  background: var(--student-warning-soft) !important;
+  color: var(--student-warning) !important;
 }
 
 .examBottomRight {
@@ -2890,14 +2890,14 @@
   justify-content: center;
   border-radius: 4px;
   border: none;
-  background: #0f172a;
+  background: var(--student-surface-soft);
   color: #ffffff;
   cursor: pointer;
   transition: background 120ms ease;
 }
 
 .examBottomNavArrow:hover:not(:disabled) {
-  background: #1e293b;
+  background: var(--student-surface-soft);
 }
 
 .examBottomNavArrow:disabled {
@@ -2927,8 +2927,8 @@
 .examPartTransitionCard {
   margin-top: 32px;
   padding: 24px;
-  background: #f8fafc;
-  border: 1.5px solid #cbd5e1;
+  background: var(--student-surface-raised);
+  border: 1.5px solid var(--student-border);
   border-radius: 8px;
   text-align: center;
 }
@@ -2936,13 +2936,13 @@
 .examPartTransitionTitle {
   font-size: 16px;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--student-text);
   margin: 0 0 8px;
 }
 
 .examPartTransitionNotice {
   font-size: 14px;
-  color: #475569;
+  color: var(--student-text-muted);
   margin: 0 0 16px;
 }
 
@@ -2953,7 +2953,7 @@
   padding: 10px 20px;
   border-radius: 6px;
   border: none;
-  background: #0f172a;
+  background: var(--student-surface-soft);
   color: #ffffff;
   font-size: 14px;
   font-weight: 700;
@@ -2962,7 +2962,7 @@
 }
 
 .examPartTransitionBtn:hover {
-  background: #1e293b;
+  background: var(--student-surface-soft);
 }
 
 
@@ -3013,4 +3013,32 @@
   background: #221E24;
   border-color: #403640;
   color: #F5F0F3;
+}
+
+:global(.dark) .submitButton {
+  background: var(--student-primary-action);
+  color: var(--student-on-primary);
+}
+
+@media (max-width: 560px) {
+  .examHeader { grid-template-columns: 40px minmax(0, 1fr); }
+  .headerActions { min-width: 0; flex-wrap: wrap; }
+  .fontControls { order: 2; }
+  .workspace, .paneInner { min-width: 0; overflow-wrap: anywhere; }
+}
+
+.themeDark {
+  --student-canvas: #171418;
+  --student-surface: #221E24;
+  --student-surface-raised: #2C2630;
+  --student-surface-soft: #342B35;
+  --student-border: #403640;
+  --student-text: #F5F0F3;
+  --student-text-muted: #BEB2BC;
+  --student-accent: #E17A9B;
+  --student-accent-soft: #392630;
+  --student-success: #6EE7B7;
+  --student-danger: #FDA4AF;
+  --student-warning: #FCD34D;
+  --student-info: #93C5FD;
 }

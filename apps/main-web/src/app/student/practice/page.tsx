@@ -1,5 +1,7 @@
 "use client";
 
+import { PlanFeatureLink } from "@/features/student-plans/PlanFeatureLink";
+
 import type {
   IeltsSkill,
   PageResponse,
@@ -46,6 +48,8 @@ import { getReadingAttempt, startOrResumeSelfPractice } from "@/features/reading
 import { getWritingAttempt, startOrResumeWritingSelfPractice } from "@/features/writing/writingApi";
 import { getSpeakingAttempt, startOrResumeSpeakingSelfPractice } from "@/features/speaking/speakingApi";
 import styles from "./StudentPracticePage.module.css";
+import { apiFetch } from "@/lib/api";
+import type { StudentAccessPlan } from "@ielts/contracts";
 
 const skills = [
   { id: "READING", label: "Reading", icon: BookOpenText },
@@ -423,6 +427,11 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
     setStartingId(item.testVersionId);
     setError("");
     try {
+      if (mode === "AI_EXAMINER") {
+        const access = await apiFetch<StudentAccessPlan>("/student/access-plan");
+        if (access.plan !== "PRO") { router.push("/student/plans?feature=examiner"); return; }
+        if (!access.features.SPEAKING_EXAMINER.available && !item.activeAttemptId) throw new Error("Bạn đã dùng hết lượt AI Speaking Examiner trong tuần. Xem quỹ lượt tại Gói học tập.");
+      }
       if (item.activeAttemptId) {
         if (item.skill === "SPEAKING" && mode === "AI_EXAMINER") {
           localStorage.setItem(`ielts_speaking_mode_${item.activeAttemptId}`, "ai_examiner");
@@ -673,6 +682,7 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
         </section>
       </div>
 
+      {aiExaminerCatalog && <PlanFeatureLink feature="examiner" />}
       <div className={styles.workspace}>
         <aside className={styles.filters} aria-label={`Bộ lọc ${currentSkill.label}`}>
                     <button type="button" className={styles.filterHeading} aria-expanded={filtersOpen}
@@ -1097,7 +1107,7 @@ function ModeSelectionDialog({
           onClick={() => onSelectMode("AI_EXAMINER")}
           onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") onSelectMode("AI_EXAMINER"); }}
         >
-          <span className={styles.modeBadgeAi}>AI mới</span>
+          <span className={styles.modeBadgeAi}>Pro</span>
           <div className={styles.modeCardPreview}>
             <AiExaminerPreviewMockup />
           </div>
@@ -1106,6 +1116,7 @@ function ModeSelectionDialog({
         </div> : null}
       </div>
 
+      {selectedMode === "AI_EXAMINER" && <PlanFeatureLink feature="examiner" />}
       <button
         type="button"
         className={styles.modeSubmitBtn}

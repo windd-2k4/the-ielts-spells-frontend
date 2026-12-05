@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { Link } from "react-router-dom";
 import { PageHeader } from "../components/AdminUi";
 import { apiFetch } from "../lib/api";
+import type { AdaptiveKnowledgeState } from "@ielts/contracts";
 
 interface KnowledgeGraph {
   enabled: boolean;
@@ -35,7 +36,7 @@ interface KnowledgeRelation {
   relationType: "PREREQUISITE" | "SUPPORTS";
 }
 
-export function AdaptiveKnowledgeMapPage() {
+export function AdaptiveKnowledgeMapPage({ embedded = false, learnerStates = [] }: { embedded?: boolean; learnerStates?: AdaptiveKnowledgeState[] }) {
   const [graph, setGraph] = useState<KnowledgeGraph | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -63,7 +64,7 @@ export function AdaptiveKnowledgeMapPage() {
 
   return (
     <section className="mx-auto w-full max-w-[1440px] space-y-6">
-      <PageHeader
+      {!embedded && <PageHeader
         eyebrow="AI & CÁ NHÂN HÓA"
         title="Bản đồ kiến thức"
         description="Kiểm tra kỹ năng con, quan hệ hỗ trợ và độ phủ dữ liệu trước khi engine dùng chúng để suy luận."
@@ -75,7 +76,7 @@ export function AdaptiveKnowledgeMapPage() {
             <ArrowLeft size={17} /> Tổng quan
           </Link>
         )}
-      />
+      />}
 
       {error ? (
         <div role="alert" className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-error/20 bg-error-container/10 p-4 text-error">
@@ -88,7 +89,7 @@ export function AdaptiveKnowledgeMapPage() {
 
       {graph ? (
         <>
-          <div className="grid gap-4 md:grid-cols-3">
+          {!embedded && <div className="grid gap-4 md:grid-cols-3">
             <Summary label="Knowledge components" value={graph.components.length} icon={<Database size={20} />} />
             <Summary label="Quan hệ kiến thức" value={graph.relations.length} icon={<LinkSimple size={20} />} />
             <Summary
@@ -96,12 +97,12 @@ export function AdaptiveKnowledgeMapPage() {
               value={graph.components.filter((component) => component.contentMappings === 0).length}
               icon={<BookOpenText size={20} />}
             />
-          </div>
+          </div>}
 
           {graph.components.length === 0 ? (
             <div className="rounded-2xl border border-outline-variant/40 bg-surface p-10 text-center">
               <h2 className="font-display text-lg font-bold text-on-surface">Chưa có knowledge component</h2>
-              <p className="mt-2 text-sm text-on-surface-variant">Chạy migration V086 để tạo cấu trúc Reading ban đầu.</p>
+              <p className="mt-2 text-sm text-on-surface-variant">Chưa có kỹ năng được cấu hình để theo dõi.</p>
             </div>
           ) : (
             <div className="grid gap-4 lg:grid-cols-2">
@@ -118,6 +119,7 @@ export function AdaptiveKnowledgeMapPage() {
                     <span className="rounded-full bg-primary-container/15 px-3 py-1 text-xs font-bold text-primary">{component.skill}</span>
                   </div>
                   <p className="mt-4 min-h-10 text-sm leading-6 text-on-surface-variant">{component.description ?? "Chưa có mô tả."}</p>
+                  {embedded && <p className="mt-2 text-sm font-semibold text-primary">{learnerStates.some(state => state.componentCode === component.code) ? `Học viên: ${Math.round(learnerStates.find(state => state.componentCode === component.code)!.masteryProbability * 100)}% thành thạo ước lượng` : "Học viên chưa có bằng chứng cho kỹ năng này"}</p>}
                   <dl className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
                     <Count label="Dạng câu" value={component.questionTypeMappings} warning={component.questionTypeMappings === 0} />
                     <Count label="Câu hỏi" value={component.questionMappings} />

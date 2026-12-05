@@ -10,6 +10,7 @@ import {
   type StudentPortalPreferences,
 } from "@/features/student-hub/studentPortalApi";
 import { DEFAULT_STUDENT_PREFERENCES } from "@/features/student-hub/studentPortalPreferences";
+import { AccessPlanCard } from "@/features/student-settings/AccessPlanCard";
 import { CoursesTab } from "@/features/student-settings/CoursesTab";
 import {
   NotificationsTab,
@@ -254,11 +255,11 @@ function StudentSettingsContent() {
       ) : null}
 
       {activeTab === "subscriptions" ? (
-        <CoursesTab
+        <><AccessPlanCard /><CoursesTab
           enrollments={data.enrollments}
           error={portalError}
           onRetry={refresh}
-        />
+        /></>
       ) : null}
 
       {activeTab === "security" ? (
