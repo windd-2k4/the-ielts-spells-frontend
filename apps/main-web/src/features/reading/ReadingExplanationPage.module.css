@@ -12,6 +12,41 @@
   transition: background-color 150ms ease, color 150ms ease;
 }
 
+.reviewAudioTop {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  padding: 10px 0;
+  background: var(--student-surface);
+  border-bottom: 1px solid var(--student-border);
+}
+
+.reviewAudioCaption {
+  margin-bottom: 6px;
+  color: var(--student-accent);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.listeningShell .workspaceContainer { grid-template-columns: minmax(0, 1fr); }
+.listeningShell .reviewSidebar { display: none; }
+.listeningShell .footer { display: flex !important; }
+.sectionNavButton {
+  min-height: 40px;
+  flex-shrink: 0;
+  padding: 6px 12px;
+  border: 1px solid var(--student-border);
+  border-radius: 8px;
+  color: var(--student-text-muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+.sectionNavButton[aria-pressed="true"] { color: var(--student-accent); background: var(--student-accent-soft); border-color: var(--student-accent); }
+.listeningShell .audioOrangePlayBtn { background: var(--student-accent); }
+.listeningShell .audioRange { accent-color: var(--student-accent); }
+.listeningShell .audioSpeedPill { flex-shrink: 0; white-space: nowrap; }
+.listeningShell .audioRightGroup { flex-shrink: 0; }
+
 /* Header Bar */
 .header {
   position: relative;

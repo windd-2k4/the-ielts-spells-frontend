@@ -453,7 +453,8 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
         });
         return;
       }
-      const isExam = mode === "EXAM";
+      const effectiveMode = item.skill === "LISTENING" && item.audioMode === "FULL_AUDIO" ? "EXAM" : mode;
+      const isExam = effectiveMode === "EXAM";
       const querySuffix = isExam ? "?mode=exam" : "";
       if (item.skill === "WRITING") {
         const attempt = await startOrResumeWritingSelfPractice(item.testVersionId);
@@ -465,10 +466,10 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
       } else if (item.skill === "SPEAKING") {
         const attempt = await startOrResumeSpeakingSelfPractice(item.testVersionId);
         if (typeof window !== "undefined") {
-          localStorage.setItem(`ielts_speaking_mode_${attempt.attemptId}`, mode === "AI_EXAMINER" ? "ai_examiner" : "fixed_practice");
-          if (mode === "AI_EXAMINER") localStorage.setItem(`ielts_speaking_variant_${attempt.attemptId}`, selectedVariant);
+          localStorage.setItem(`ielts_speaking_mode_${attempt.attemptId}`, effectiveMode === "AI_EXAMINER" ? "ai_examiner" : "fixed_practice");
+          if (effectiveMode === "AI_EXAMINER") localStorage.setItem(`ielts_speaking_variant_${attempt.attemptId}`, selectedVariant);
         }
-        router.push(mode === "AI_EXAMINER"
+        router.push(effectiveMode === "AI_EXAMINER"
           ? `/student/speaking/attempts/${attempt.attemptId}/examiner?variant=${selectedVariant}`
           : `/student/speaking/attempts/${attempt.attemptId}`);
       } else {
@@ -499,7 +500,7 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
       const speakingMode = typeof window !== "undefined"
         ? localStorage.getItem(`ielts_speaking_mode_${resumePrompt.attemptId}`)
         : null;
-      const isExam = savedMode === "exam";
+      const isExam = (item.skill === "LISTENING" && item.audioMode === "FULL_AUDIO") || savedMode === "exam";
       const attempt = item.skill === "WRITING"
         ? await startOrResumeWritingSelfPractice(item.testVersionId, true)
         : item.skill === "SPEAKING"
@@ -800,9 +801,9 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
                       return;
                     }
                     if (clickedItem.activeAttemptId && clickedItem.skill !== "SPEAKING") {
-                      void start(clickedItem, "PRACTICE");
+                      void start(clickedItem, clickedItem.skill === "LISTENING" && clickedItem.audioMode === "FULL_AUDIO" ? "EXAM" : "PRACTICE");
                     } else {
-                      setSelectedMode("PRACTICE");
+                      setSelectedMode(clickedItem.skill === "LISTENING" && clickedItem.audioMode === "FULL_AUDIO" ? "EXAM" : "PRACTICE");
                       setModePrompt({ item: clickedItem });
                     }
                   }}
@@ -838,7 +839,8 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
             let modeSuffix = "";
             if (typeof window !== "undefined") {
               const savedMode = localStorage.getItem(`ielts_attempt_mode_${resumePrompt.attemptId}`) || localStorage.getItem(`ielts_test_mode_${resumePrompt.item.testVersionId}`);
-              if (savedMode === "exam") {
+              const isFullAudioExamOnly = resumePrompt.item.skill === "LISTENING" && resumePrompt.item.audioMode === "FULL_AUDIO";
+              if (savedMode === "exam" || isFullAudioExamOnly) {
                 modeSuffix = "?mode=exam";
               }
             }
@@ -1026,6 +1028,13 @@ function ModeSelectionDialog({
   busy: boolean;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const examOnly = prompt.item.skill === "LISTENING" && prompt.item.audioMode === "FULL_AUDIO";
+
+  useEffect(() => {
+    if (examOnly && selectedMode !== "EXAM") {
+      onSelectMode("EXAM");
+    }
+  }, [examOnly, onSelectMode, selectedMode]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -1064,10 +1073,12 @@ function ModeSelectionDialog({
         {/* Option 1: Giao diện Luyện tập */}
         <div
           role="button"
-          tabIndex={0}
-          className={`${styles.modeCard} ${selectedMode === "PRACTICE" ? styles.modeCardSelected : ""}`}
-          onClick={() => onSelectMode("PRACTICE")}
-          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") onSelectMode("PRACTICE"); }}
+          tabIndex={examOnly ? -1 : 0}
+          aria-disabled={examOnly || undefined}
+          className={`${styles.modeCard} ${selectedMode === "PRACTICE" && !examOnly ? styles.modeCardSelected : ""}`}
+          style={examOnly ? { opacity: 0.48, cursor: "not-allowed", filter: "grayscale(0.3)" } : undefined}
+          onClick={() => { if (!examOnly) onSelectMode("PRACTICE"); }}
+          onKeyDown={(e) => { if (!examOnly && (e.key === "Enter" || e.key === " ")) onSelectMode("PRACTICE"); }}
         >
           <div className={styles.modeCardPreview}>
             <PracticePreviewMockup />
@@ -1076,7 +1087,9 @@ function ModeSelectionDialog({
             Luyện tập có hướng dẫn
           </h4>
           <p className={styles.modeCardDesc}>
-            Công cụ hỗ trợ để bạn tự luyện theo từng câu.
+            {examOnly
+              ? "Không khả dụng cho đề dùng 1 audio full cả bài (chỉ hỗ trợ Thi thật)."
+              : "Công cụ hỗ trợ để bạn tự luyện theo từng câu."}
           </p>
         </div>
 

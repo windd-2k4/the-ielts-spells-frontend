@@ -264,10 +264,17 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
       const res = await resumeReadingAttempt(attemptId, "listening");
       setAttempt(res);
       setAnnotations(res.annotations ?? []);
+      const fullAudioOnly = res.sections.some((sec) => sec.audioMode === "FULL_AUDIO");
       if (typeof window !== "undefined") {
         const savedMode = localStorage.getItem(`ielts_attempt_mode_${attemptId}`) || localStorage.getItem(`ielts_test_mode_${res.testVersionId}`);
-        if (savedMode === "exam") {
+        if (savedMode === "exam" || fullAudioOnly) {
           setIsExamMode(true);
+          if (fullAudioOnly) {
+            try {
+              localStorage.setItem(`ielts_attempt_mode_${attemptId}`, "exam");
+              localStorage.setItem(`ielts_test_mode_${res.testVersionId}`, "exam");
+            } catch {}
+          }
         }
       }
 
@@ -334,15 +341,26 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
     return attempt.sections.find((sec) => sec.key === activeSectionKey) ?? attempt.sections[0];
   }, [attempt, activeSectionKey]);
 
-  // Audio object URL management
+  const isFullAudioOnly = useMemo(
+    () => Boolean(attempt?.sections.some((sec) => sec.audioMode === "FULL_AUDIO")),
+    [attempt],
+  );
+  useEffect(() => {
+    if (isFullAudioOnly && !isExamMode) {
+      setIsExamMode(true);
+    }
+  }, [isExamMode, isFullAudioOnly]);
+  const activeAudioUrl = activeSection?.audioUrl ?? "";
+
+  // Audio object URL management: only reload when the audio URL actually changes so
+  // switching between sections sharing a single full audio track plays continuously.
   useEffect(() => {
     setCurrentTime(0);
     setIsPlaying(false);
     setAudioError("");
     setAudioDuration(0);
 
-    const url = activeSection?.audioUrl;
-    if (!url) {
+    if (!activeAudioUrl) {
       setAudioObjectUrl("");
       return undefined;
     }
@@ -351,7 +369,7 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
     let objectUrl = "";
     setAudioLoading(true);
 
-    void apiMediaUrl(url)
+    void apiMediaUrl(activeAudioUrl)
       .then((resolvedUrl) => {
         if (!disposed) {
           objectUrl = resolvedUrl;
@@ -371,7 +389,7 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
       disposed = true;
       if (objectUrl) revokeMediaUrl(objectUrl);
     };
-  }, [activeSection?.audioUrl, activeSection?.key]);
+  }, [activeAudioUrl]);
 
   // Playback speed sync
   useEffect(() => {
@@ -657,6 +675,7 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
   }, [attempt?.testVersionId, attemptId]);
 
   const switchToPracticeMode = useCallback(() => {
+    if (isFullAudioOnly) return;
     setIsExamMode(false);
     if (typeof window !== "undefined") {
       try {
@@ -666,7 +685,7 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
         }
       } catch {}
     }
-  }, [attempt?.testVersionId, attemptId]);
+  }, [attempt?.testVersionId, attemptId, isFullAudioOnly]);
 
   const handleSelectSection = useCallback((section: ReadingSection) => {
     setActiveSectionKey(section.key);
@@ -901,6 +920,7 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
             onChangeFontScale={changeFontScale}
             isFullscreen={isFullscreen}
             onToggleFullscreen={() => void toggleFullscreen()}
+            allowPracticeMode={!isFullAudioOnly}
             onSwitchToPracticeMode={switchToPracticeMode}
             onRequestExit={() => setShowExitConfirm(true)}
             onRequestSubmit={() => setShowSubmitModal(true)}
@@ -932,7 +952,7 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
                     onQuestionFocus={setActiveQuestionKey}
                     onToggleFlag={handleToggleFlag}
                     skill="LISTENING"
-                    onSeekAudio={seekTo}
+                    onSeekAudio={undefined}
                     isExamMode={true}
                     renderQuestionPrompt={(question, displayedText) => {
                       const text = displayedText ?? question.prompt;

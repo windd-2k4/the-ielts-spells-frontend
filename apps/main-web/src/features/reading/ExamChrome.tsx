@@ -48,6 +48,7 @@ export interface ExamTopBarProps {
   onChangeFontScale: (scale: ReadingFontScale) => void;
   isFullscreen: boolean;
   onToggleFullscreen: () => void;
+  allowPracticeMode?: boolean;
   onSwitchToPracticeMode: () => void;
   onRequestExit: (event: ReactMouseEvent<HTMLButtonElement>) => void;
   onRequestSubmit: () => void;
@@ -79,6 +80,7 @@ export function ExamTopBar({
   onChangeFontScale,
   isFullscreen,
   onToggleFullscreen,
+  allowPracticeMode = true,
   onSwitchToPracticeMode,
   onRequestExit,
   onRequestSubmit,
@@ -323,17 +325,19 @@ export function ExamTopBar({
                     <FloppyDisk size={15} />
                   </button>
                 ) : null}
-                <button
-                  type="button"
-                  className={styles.popoverActionBtn}
-                  onClick={() => {
-                    setSettingsOpen(false);
-                    onSwitchToPracticeMode();
-                  }}
-                >
-                  <span>Chuyển sang Luyện tập</span>
-                  <ArrowLeft size={14} />
-                </button>
+                {allowPracticeMode ? (
+                  <button
+                    type="button"
+                    className={styles.popoverActionBtn}
+                    onClick={() => {
+                      setSettingsOpen(false);
+                      onSwitchToPracticeMode();
+                    }}
+                  >
+                    <span>Chuyển sang Luyện tập</span>
+                    <ArrowLeft size={14} />
+                  </button>
+                ) : null}
               </div>
             </div>
           ) : null}

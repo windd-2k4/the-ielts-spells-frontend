@@ -9,7 +9,7 @@ import type {
   ListeningPartSection, MediaAsset, QuestionCardItem, QuestionGroupIllustration, QuestionGroupItem, QuestionOption,
   QuestionTypeFormat, TestBankItem,
 } from "../../library-types";
-import { apiFetch, apiMediaUrl, apiUpload, revokeMediaUrl } from "../../lib/api";
+import { apiFetch, apiMediaUrl, apiUploadWithProgress, revokeMediaUrl, type ApiUploadTask } from "../../lib/api";
 import ListeningQuestionGroupDialog, { type ListeningQuestionGroupDraft } from "./ListeningQuestionGroupDialog";
 import GapFillGroupEditor, { gapFillPrompt, gapFillTemplateFromQuestions, inspectGapFillTemplate } from "./GapFillGroupEditor";
 import PublishValidationModal from "./PublishValidationModal";
@@ -64,6 +64,7 @@ function normalizeQuestion(question: Partial<QuestionCardItem>, number: number, 
     correctAnswers: answers,
     acceptableAnswers: Array.isArray(question.acceptableAnswers) ? question.acceptableAnswers.map(String) : [],
     linkedAudioTimestamp: typeof question.linkedAudioTimestamp === "string" ? question.linkedAudioTimestamp : undefined,
+    reviewAudioTimestamp: typeof question.reviewAudioTimestamp === "string" ? question.reviewAudioTimestamp : undefined,
     evidenceQuote: typeof question.evidenceQuote === "string" ? question.evidenceQuote : undefined,
     explanation: typeof question.explanation === "string" ? question.explanation : "",
     teacherNote: typeof question.teacherNote === "string" ? question.teacherNote : "",
@@ -117,6 +118,9 @@ function normalizeGroups(value: unknown): QuestionGroupItem[] {
           if (!q.evidenceQuote && qQuotes) {
             q.evidenceQuote = qQuotes[String(q.number)] || qQuotes[q.id];
           }
+          if (!q.reviewAudioTimestamp && group.questionReviewTimestamps) {
+            q.reviewAudioTimestamp = group.questionReviewTimestamps[String(q.number)] || group.questionReviewTimestamps[q.id];
+          }
           return q;
         })
       : [];
@@ -148,6 +152,7 @@ function normalizeGroups(value: unknown): QuestionGroupItem[] {
       illustration: readGroupIllustration(group.illustration),
       linkedAudioTimestamp: group.linkedAudioTimestamp,
       questionTimestamps: typeof group.questionTimestamps === "object" && group.questionTimestamps ? (group.questionTimestamps as Record<string, string>) : undefined,
+      questionReviewTimestamps: group.questionReviewTimestamps,
       questionEvidenceQuotes: typeof group.questionEvidenceQuotes === "object" && group.questionEvidenceQuotes ? (group.questionEvidenceQuotes as Record<string, string>) : undefined,
       questions,
       isCollapsed: Boolean(group.isCollapsed),
@@ -194,6 +199,7 @@ function normalizeParts(content: Record<string, unknown>, test?: TestBankItem | 
       audioUrl: typeof part.audioUrl === "string" ? part.audioUrl : undefined,
       audioFilename: typeof part.audioFilename === "string" ? part.audioFilename : undefined,
       audioDurationSeconds: typeof part.audioDurationSeconds === "number" ? part.audioDurationSeconds : undefined,
+      reviewAudio: part.reviewAudio && typeof part.reviewAudio === "object" && "url" in part.reviewAudio && typeof part.reviewAudio.url === "string" ? part.reviewAudio as ListeningPartSection["reviewAudio"] : undefined,
       transcriptHtml: typeof part.transcriptHtml === "string" ? part.transcriptHtml : "",
       questionGroups: normalizeGroups(part.questionGroups),
     }));
@@ -675,6 +681,11 @@ export function ListeningTestBuilder() {
   const [testRecord, setTestRecord] = useState<TestBankItem | null>(null);
   const [testTitle, setTestTitle] = useState("");
   const [coverImage, setCoverImage] = useState<QuestionGroupIllustration>();
+  const [audioMode, setAudioMode] = useState<"PER_PART" | "FULL_AUDIO">("PER_PART");
+  const [fullAudioUrl, setFullAudioUrl] = useState<string | undefined>();
+  const [fullAudioFilename, setFullAudioFilename] = useState<string | undefined>();
+  const [fullAudioDurationSeconds, setFullAudioDurationSeconds] = useState<number | undefined>();
+  const [editingReviewAudio, setEditingReviewAudio] = useState(false);
   const [parts, setParts] = useState<ListeningPartSection[]>(() => [1, 2, 3, 4].map(emptyPart));
   const [activePartNo, setActivePartNo] = useState(1);
   const [loaded, setLoaded] = useState(false);
@@ -682,6 +693,13 @@ export function ListeningTestBuilder() {
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("SAVED");
   const [lastSavedTime, setLastSavedTime] = useState("—");
   const [uploadingAudio, setUploadingAudio] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+  const uploadTaskRef = useRef<ApiUploadTask<MediaAsset> | null>(null);
+  const saveInFlightRef = useRef<Promise<TestBankItem | null> | null>(null);
+  const [showAudioLibrary, setShowAudioLibrary] = useState(false);
+  const [loadingAudioLibrary, setLoadingAudioLibrary] = useState(false);
+  const [audioLibraryItems, setAudioLibraryItems] = useState<MediaAsset[]>([]);
+  const [audioLibraryError, setAudioLibraryError] = useState("");
   const [audioError, setAudioError] = useState("");
   const [audioObjectUrl, setAudioObjectUrl] = useState("");
   const [isPlaying, setIsPlaying] = useState(false);
@@ -698,8 +716,17 @@ export function ListeningTestBuilder() {
   const activePart = parts.find((part) => part.partNo === activePartNo) ?? parts[0];
   const allQuestions = parts.flatMap((part) => part.questionGroups).flatMap((group) => group.questions);
   const nextQuestionNo = Math.max(0, ...allQuestions.map((question) => question.number)) + 1;
+  const detectedFormat = useMemo(() => detectListeningFormat(testRecord?.builderContent ?? {}, testRecord), [testRecord]);
+  const isFull = detectedFormat === "FULL";
+  const effectiveAudioMode: "PER_PART" | "FULL_AUDIO" = isFull ? audioMode : "PER_PART";
+  const isFullAudioMode = effectiveAudioMode === "FULL_AUDIO";
+  const expectedQuestions = isFull ? 40 : detectedFormat === "DICTATION" ? 20 : 10;
+  const activeAudioUrl = editingReviewAudio ? activePart?.reviewAudio?.url : isFullAudioMode ? fullAudioUrl : activePart?.audioUrl;
+  const activeAudioFilename = editingReviewAudio ? activePart?.reviewAudio?.filename : isFullAudioMode ? fullAudioFilename : activePart?.audioFilename;
+  const activeAudioDurationSeconds = editingReviewAudio ? activePart?.reviewAudio?.durationSeconds : isFullAudioMode ? fullAudioDurationSeconds : activePart?.audioDurationSeconds;
+
   const validationCount = useMemo(() => parts.reduce((sum, part) => sum
-    + (!part.audioUrl ? 1 : 0)
+    + (isFullAudioMode ? 0 : !part.audioUrl ? 1 : 0)
     + (!plainText(part.transcriptHtml) ? 1 : 0)
     + part.questionGroups.reduce((groupSum, group) => {
       const templateIssues = questionTypeUsesGapTemplate(group.typeFormat, group.answerSource)
@@ -710,10 +737,7 @@ export function ListeningTestBuilder() {
       return groupSum + (invalidTemplate ? 1 : 0) + group.questions.reduce((questionSum, question) => questionSum
         + (!question.prompt.trim() ? 1 : 0)
         + (!question.correctAnswers.length ? 1 : 0), 0);
-    }, 0), testTitle.trim() ? 0 : 1), [parts, testTitle]);
-  const detectedFormat = useMemo(() => detectListeningFormat(testRecord?.builderContent ?? {}, testRecord), [testRecord]);
-  const isFull = detectedFormat === "FULL";
-  const expectedQuestions = isFull ? 40 : detectedFormat === "DICTATION" ? 20 : 10;
+    }, 0), (testTitle.trim() ? 0 : 1) + (isFullAudioMode && !fullAudioUrl ? 1 : 0)), [fullAudioUrl, isFullAudioMode, parts, testTitle]);
   const builderTest = useMemo<TestBankItem | null>(() => testRecord ? {
     ...testRecord,
     title: testTitle,
@@ -723,9 +747,13 @@ export function ListeningTestBuilder() {
       ...(testRecord.builderContent ?? {}),
       format: detectedFormat,
       sectionsPreset: detectedFormat,
+      audioMode: effectiveAudioMode,
+      fullAudioUrl,
+      fullAudioFilename,
+      fullAudioDurationSeconds,
       parts,
     }, coverImage),
-  } : null, [allQuestions.length, coverImage, detectedFormat, parts, testRecord, testTitle]);
+  } : null, [allQuestions.length, coverImage, detectedFormat, effectiveAudioMode, fullAudioDurationSeconds, fullAudioFilename, fullAudioUrl, parts, testRecord, testTitle]);
 
   useEffect(() => { recordRef.current = testRecord; }, [testRecord]);
   useEffect(() => {
@@ -734,9 +762,14 @@ export function ListeningTestBuilder() {
     void apiFetch<TestBankItem>(`/admin/test-bank/${testId}`).then((test) => {
       setTestRecord(test);
       setTestTitle(test.title);
-      const normalized = renumberParts(normalizeParts(test.builderContent ?? {}, test));
+      const content = test.builderContent ?? {};
+      const normalized = renumberParts(normalizeParts(content, test));
       setParts(normalized);
-      setCoverImage(testCoverImageOf(test.builderContent));
+      setCoverImage(testCoverImageOf(content));
+      setAudioMode(content.audioMode === "FULL_AUDIO" ? "FULL_AUDIO" : "PER_PART");
+      setFullAudioUrl(typeof content.fullAudioUrl === "string" ? content.fullAudioUrl : undefined);
+      setFullAudioFilename(typeof content.fullAudioFilename === "string" ? content.fullAudioFilename : undefined);
+      setFullAudioDurationSeconds(typeof content.fullAudioDurationSeconds === "number" ? content.fullAudioDurationSeconds : undefined);
       if (normalized.length > 0) {
         setActivePartNo((curr) => normalized.some((p) => p.partNo === curr) ? curr : normalized[0].partNo);
       }
@@ -748,82 +781,131 @@ export function ListeningTestBuilder() {
     });
   }, [testId]);
 
-  const saveDraft = useCallback(async (silent = false) => {
-    const record = recordRef.current;
-    if (!testId || !record || record.status !== "DRAFT") return null;
-    if (!silent) setSaveStatus("SAVING");
+  const latestDraftRef = useRef({
+    testTitle,
+    coverImage,
+    audioMode,
+    fullAudioUrl,
+    fullAudioFilename,
+    fullAudioDurationSeconds,
+    parts,
+  });
+  latestDraftRef.current = {
+    testTitle,
+    coverImage,
+    audioMode,
+    fullAudioUrl,
+    fullAudioFilename,
+    fullAudioDurationSeconds,
+    parts,
+  };
+
+  const saveDraft = useCallback(async (silent = false): Promise<TestBankItem | null> => {
+    const runSave = async (): Promise<TestBankItem | null> => {
+      const record = recordRef.current;
+      if (!testId || !record || record.status !== "DRAFT") return null;
+      if (!silent) setSaveStatus("SAVING");
+
+      const sendPut = async (targetRecord: TestBankItem) => {
+        const snapshot = latestDraftRef.current;
+        const currentFormat = detectListeningFormat(targetRecord.builderContent ?? {}, targetRecord);
+        const defaultDuration = currentFormat === "FULL" ? 40 : currentFormat === "DICTATION" ? 20 : 10;
+        const partsToSave = snapshot.parts.map((part) => ({
+          ...part,
+          questionGroups: part.questionGroups.map((group) => {
+            const questionTimestamps: Record<string, string> = {
+              ...(group.questionTimestamps ?? {}),
+            };
+            const questionEvidenceQuotes: Record<string, string> = {
+              ...(group.questionEvidenceQuotes ?? {}),
+            };
+            const questionReviewTimestamps: Record<string, string> = {};
+            group.questions.forEach((q) => {
+              if (q.reviewAudioTimestamp?.trim()) {
+                questionReviewTimestamps[String(q.number)] = q.reviewAudioTimestamp.trim();
+                questionReviewTimestamps[q.id] = q.reviewAudioTimestamp.trim();
+              }
+              if (q.linkedAudioTimestamp?.trim()) {
+                questionTimestamps[String(q.number)] = q.linkedAudioTimestamp.trim();
+                questionTimestamps[q.id] = q.linkedAudioTimestamp.trim();
+              }
+              if (q.evidenceQuote?.trim()) {
+                questionEvidenceQuotes[String(q.number)] = q.evidenceQuote.trim();
+                questionEvidenceQuotes[q.id] = q.evidenceQuote.trim();
+              }
+            });
+            return {
+              ...group,
+              questionTimestamps,
+              questionEvidenceQuotes,
+              questionReviewTimestamps,
+            };
+          }),
+        }));
+        return apiFetch<TestBankItem>(`/admin/test-bank/${testId}`, {
+          method: "PUT",
+          body: JSON.stringify({
+            title: snapshot.testTitle,
+            description: null,
+            skill: "LISTENING",
+            testType: targetRecord.testType,
+            durationMinutes: targetRecord.durationMinutes || defaultDuration,
+            version: targetRecord.version,
+            tags: targetRecord.tags,
+            draftRevision: targetRecord.draftRevision,
+            builderContent: withTestCoverImage({
+              ...(targetRecord.builderContent ?? {}),
+              format: currentFormat,
+              sectionsPreset: currentFormat,
+              audioMode: currentFormat === "FULL" ? snapshot.audioMode : "PER_PART",
+              fullAudioUrl: snapshot.fullAudioUrl,
+              fullAudioFilename: snapshot.fullAudioFilename,
+              fullAudioDurationSeconds: snapshot.fullAudioDurationSeconds,
+              parts: partsToSave,
+            }, snapshot.coverImage),
+          }),
+        });
+      };
+
+      try {
+        // A conflict must never retry stale local content against a newer revision.
+        const saved = await sendPut(record);
+        setTestRecord(saved);
+        recordRef.current = saved;
+        setSaveStatus("SAVED");
+        setLastSavedTime(new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }));
+        return saved;
+      } catch {
+        setSaveStatus("ERROR");
+        return null;
+      }
+    };
+
+    const previous = saveInFlightRef.current;
+    const next = (previous ? previous.catch(() => null) : Promise.resolve(null)).then(() => runSave());
+    saveInFlightRef.current = next;
     try {
-      const currentFormat = detectListeningFormat(record.builderContent ?? {}, record);
-      const defaultDuration = currentFormat === "FULL" ? 40 : currentFormat === "DICTATION" ? 20 : 10;
-      const partsToSave = parts.map((part) => ({
-        ...part,
-        questionGroups: part.questionGroups.map((group) => {
-          const questionTimestamps: Record<string, string> = {
-            ...(group.questionTimestamps ?? {}),
-          };
-          const questionEvidenceQuotes: Record<string, string> = {
-            ...(group.questionEvidenceQuotes ?? {}),
-          };
-          group.questions.forEach((q) => {
-            if (q.linkedAudioTimestamp?.trim()) {
-              questionTimestamps[String(q.number)] = q.linkedAudioTimestamp.trim();
-              questionTimestamps[q.id] = q.linkedAudioTimestamp.trim();
-            }
-            if (q.evidenceQuote?.trim()) {
-              questionEvidenceQuotes[String(q.number)] = q.evidenceQuote.trim();
-              questionEvidenceQuotes[q.id] = q.evidenceQuote.trim();
-            }
-          });
-          return {
-            ...group,
-            questionTimestamps,
-            questionEvidenceQuotes,
-          };
-        }),
-      }));
-      const saved = await apiFetch<TestBankItem>(`/admin/test-bank/${testId}`, {
-        method: "PUT",
-        body: JSON.stringify({
-          title: testTitle,
-          description: null,
-          skill: "LISTENING",
-          testType: record.testType,
-          durationMinutes: record.durationMinutes || defaultDuration,
-          version: record.version,
-          tags: record.tags,
-          draftRevision: record.draftRevision,
-          builderContent: withTestCoverImage({
-            ...(record.builderContent ?? {}),
-            format: currentFormat,
-            sectionsPreset: currentFormat,
-            parts: partsToSave,
-          }, coverImage),
-        }),
-      });
-      setTestRecord(saved);
-      recordRef.current = saved;
-      setSaveStatus("SAVED");
-      setLastSavedTime(new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }));
-      return saved;
-    } catch {
-      setSaveStatus("ERROR");
-      return null;
+      return await next;
+    } finally {
+      if (saveInFlightRef.current === next) {
+        saveInFlightRef.current = null;
+      }
     }
-  }, [coverImage, parts, testId, testTitle]);
+  }, [testId]);
 
   useEffect(() => {
     if (!loaded || !recordRef.current || recordRef.current.status !== "DRAFT") return undefined;
     const timer = window.setTimeout(() => void saveDraft(true), 1600);
     return () => window.clearTimeout(timer);
-  }, [coverImage, loaded, parts, saveDraft, testTitle]);
+  }, [audioMode, coverImage, fullAudioDurationSeconds, fullAudioFilename, fullAudioUrl, loaded, parts, saveDraft, testTitle]);
 
   useEffect(() => {
     setCurrentTime(0); setIsPlaying(false); setAudioError("");
-    if (!activePart?.audioUrl) { setAudioObjectUrl(""); return undefined; }
+    if (!activeAudioUrl) { setAudioObjectUrl(""); return undefined; }
     let disposed = false; let url = "";
-    void apiMediaUrl(activePart.audioUrl).then((resolvedUrl) => { if (!disposed) { url = resolvedUrl; setAudioObjectUrl(url); } }).catch((reason) => setAudioError(reason instanceof Error ? reason.message : "Không thể tải audio."));
+    void apiMediaUrl(activeAudioUrl).then((resolvedUrl) => { if (!disposed) { url = resolvedUrl; setAudioObjectUrl(url); } }).catch((reason) => setAudioError(reason instanceof Error ? reason.message : "Không thể tải audio."));
     return () => { disposed = true; if (url) revokeMediaUrl(url); };
-  }, [activePart?.audioUrl, activePartNo]);
+  }, [activeAudioUrl]);
   useEffect(() => { if (audioRef.current) audioRef.current.playbackRate = playbackSpeed; }, [playbackSpeed]);
 
   function updateActivePart(updater: (part: ListeningPartSection) => ListeningPartSection) {
@@ -836,15 +918,68 @@ export function ListeningTestBuilder() {
     updateGroup(groupId, (group) => ({ ...group, questions: group.questions.map((question) => question.id === questionId ? updater(question) : question) }));
   }
 
-  async function uploadAudio(file: File) {
-    if (!file.type.startsWith("audio/")) { setAudioError("Vui lòng chọn đúng tệp audio."); return; }
-    setUploadingAudio(true); setAudioError("");
+  function applySelectedAudioAsset(asset: Pick<MediaAsset, "fileUrl" | "filename" | "durationSeconds">, review = editingReviewAudio, partNo = activePart.partNo) {
+    if (review) {
+      setParts((current) => current.map((part) => part.partNo === partNo ? { ...part, reviewAudio: { url: asset.fileUrl, filename: asset.filename, durationSeconds: asset.durationSeconds } } : part));
+    } else if (isFullAudioMode) {
+      setFullAudioUrl(asset.fileUrl);
+      setFullAudioFilename(asset.filename);
+      setFullAudioDurationSeconds(asset.durationSeconds);
+    } else {
+      updateActivePart((part) => ({
+        ...part,
+        audioUrl: asset.fileUrl,
+        audioFilename: asset.filename,
+        audioDurationSeconds: asset.durationSeconds,
+      }));
+    }
+    setAudioError("");
+  }
+
+  async function openAudioLibrary() {
+    setShowAudioLibrary(true);
+    setLoadingAudioLibrary(true);
+    setAudioLibraryError("");
     try {
-      const form = new FormData(); form.append("file", file);
-      const asset = await apiUpload<MediaAsset>("/admin/library/media", form);
-      updateActivePart((part) => ({ ...part, audioUrl: asset.fileUrl, audioFilename: asset.filename, audioDurationSeconds: asset.durationSeconds }));
-    } catch (reason) { setAudioError(reason instanceof Error ? reason.message : "Không thể tải audio lên."); }
-    finally { setUploadingAudio(false); }
+      const page = await apiFetch<{ content: MediaAsset[] }>("/admin/library/media?type=AUDIO&size=20&sort=createdAt,desc");
+      setAudioLibraryItems(Array.isArray(page.content) ? page.content : []);
+    } catch (reason) {
+      setAudioLibraryError(reason instanceof Error ? reason.message : "Không thể tải danh sách audio.");
+    } finally {
+      setLoadingAudioLibrary(false);
+    }
+  }
+
+  async function uploadAudio(file: File) {
+    const looksLikeAudio = file.type.startsWith("audio/") || /\.(mp3|wav|m4a|ogg|aac|flac|webm)$/i.test(file.name);
+    if (!looksLikeAudio) { setAudioError("Vui lòng chọn đúng tệp audio (.mp3, .wav, .m4a...)."); return; }
+    if (file.size > 50 * 1024 * 1024) {
+      setAudioError(`File quá lớn (${(file.size / 1048576).toFixed(1)} MB). Giới hạn tối đa là 50 MB.`);
+      return;
+    }
+    setUploadingAudio(true);
+    setUploadProgress(0);
+    setAudioError("");
+    const form = new FormData();
+    form.append("file", file);
+    const task = apiUploadWithProgress<MediaAsset>("/admin/library/media", form, (percent) => setUploadProgress(percent));
+    uploadTaskRef.current = task;
+    const targetReview = editingReviewAudio;
+    const targetPartNo = activePart.partNo;
+    try {
+      const asset = await task.promise;
+      applySelectedAudioAsset(asset, targetReview, targetPartNo);
+    } catch (reason) {
+      if (reason instanceof DOMException && reason.name === "AbortError") {
+        setAudioError("Đã hủy tải audio.");
+      } else {
+        setAudioError(reason instanceof Error ? reason.message : "Không thể tải audio lên.");
+      }
+    } finally {
+      if (uploadTaskRef.current === task) uploadTaskRef.current = null;
+      setUploadingAudio(false);
+      setUploadProgress(null);
+    }
   }
 
   function createGroup(draft: ListeningQuestionGroupDraft) {
@@ -921,12 +1056,82 @@ export function ListeningTestBuilder() {
 
     <main className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden lg:grid-cols-2">
       <section className="custom-scrollbar min-w-0 overflow-y-auto border-r border-[#e3dce2] bg-white p-5">
+        <div className="mb-3 rounded-xl border border-[#e3dce2] p-3">
+          <div className="flex gap-2" role="group" aria-label="Mục đích audio">
+            <button type="button" disabled={uploadingAudio} aria-pressed={!editingReviewAudio} onClick={() => setEditingReviewAudio(false)} className="min-h-10 rounded-lg border border-[#e3dce2] px-3 text-xs font-bold aria-pressed:bg-[#f7e7ec]">Audio làm bài</button>
+            <button type="button" disabled={uploadingAudio} aria-pressed={editingReviewAudio} onClick={() => setEditingReviewAudio(true)} className="min-h-10 rounded-lg border border-[#e3dce2] px-3 text-xs font-bold aria-pressed:bg-[#f7e7ec]">Audio sửa bài theo section</button>
+          </div>
+          <p className="mt-2 text-xs text-[#746A6E]">{editingReviewAudio ? `Audio sửa bài của Section ${activePart.partNo}. Mốc bằng chứng tính từ đầu file này; audio làm bài được giữ nguyên.` : "Chọn nguồn nghe khi học viên làm bài. Có thể bổ sung audio sửa bài riêng cho từng section."}</p>
+        </div>
+        {isFull && !editingReviewAudio && (
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#e3dce2] bg-[#f8f6fa] px-3.5 py-2.5">
+            <div>
+              <p className="text-xs font-bold text-[#211A1D]">Nguồn audio Full Listening</p>
+              <p className="text-[11px] text-[#746A6E]">
+                {isFullAudioMode
+                  ? "1 audio xuyên suốt cả 4 Part — học viên chỉ làm theo giao diện thi thật (không tua)."
+                  : "4 file audio tách riêng từng Part — hỗ trợ cả Luyện tập & Thi thật."}
+              </p>
+            </div>
+            <div className="flex rounded-xl border border-[#e3dce2] bg-white p-0.5 text-[11px] font-bold">
+              <button
+                type="button"
+                onClick={() => setAudioMode("PER_PART")}
+                aria-pressed={!isFullAudioMode}
+                className={`min-h-8 rounded-lg px-3 transition ${!isFullAudioMode ? "bg-[#8f4458] text-white" : "text-[#746A6E] hover:text-[#211A1D]"}`}
+              >
+                Riêng từng Part
+              </button>
+              <button
+                type="button"
+                onClick={() => setAudioMode("FULL_AUDIO")}
+                aria-pressed={isFullAudioMode}
+                className={`min-h-8 rounded-lg px-3 transition ${isFullAudioMode ? "bg-[#8f4458] text-white" : "text-[#746A6E] hover:text-[#211A1D]"}`}
+              >
+                1 Audio Full (Thi thật)
+              </button>
+            </div>
+          </div>
+        )}
         <div className="relative rounded-[18px] border border-[#8f4458]/20 bg-[#fff8fa] p-4 shadow-sm">
           <input ref={fileInputRef} type="file" accept="audio/*" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadAudio(file); event.target.value = ""; }} />
-          <audio ref={audioRef} src={audioObjectUrl || undefined} preload="metadata" onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)} onLoadedMetadata={(event) => { const duration = event.currentTarget.duration; if (Number.isFinite(duration)) updateActivePart((part) => ({ ...part, audioDurationSeconds: duration })); }} onPlay={() => setIsPlaying(true)} onPause={() => setIsPlaying(false)} onEnded={() => setIsPlaying(false)} />
-          <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex min-w-0 items-center gap-3"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#8f4458] text-white"><FileAudio size={20} /></span><div className="min-w-0"><h2 className="font-display text-sm font-bold">Audio Part {activePart.partNo}</h2><p className="truncate text-[11px] text-[#746A6E]">{activePart.audioFilename || "Chưa tải file audio"}</p></div></div><button type="button" disabled={uploadingAudio} onClick={() => fileInputRef.current?.click()} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-[#e3dce2] bg-white px-3 text-xs font-bold text-[#8f4458] disabled:opacity-50">{uploadingAudio ? <SpinnerGap size={16} className="animate-spin" /> : <UploadSimple size={16} />} {activePart.audioUrl ? "Đổi audio" : "Tải audio"}</button></div>
+          <audio ref={audioRef} src={audioObjectUrl || undefined} preload="metadata" onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)} onLoadedMetadata={(event) => { const duration = event.currentTarget.duration; if (Number.isFinite(duration)) { if (editingReviewAudio) updateActivePart((part) => ({ ...part, reviewAudio: part.reviewAudio ? { ...part.reviewAudio, durationSeconds: duration } : undefined })); else if (isFullAudioMode) setFullAudioDurationSeconds(duration); else updateActivePart((part) => ({ ...part, audioDurationSeconds: duration })); } }} onPlay={() => setIsPlaying(true)} onPause={() => setIsPlaying(false)} onEnded={() => setIsPlaying(false)} />
+          <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex min-w-0 items-center gap-3"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#8f4458] text-white"><FileAudio size={20} /></span><div className="min-w-0"><h2 className="font-display text-sm font-bold">{editingReviewAudio ? `Audio sửa bài Section ${activePart.partNo}` : isFullAudioMode ? "Audio Full cả bài (Part 1–4)" : `Audio Part ${activePart.partNo}`}</h2><p className="truncate text-[11px] text-[#746A6E]">{uploadingAudio ? (uploadProgress !== null && uploadProgress < 100 ? `Đang tải lên (${uploadProgress}%)...` : "Đang lưu vào kho lưu trữ...") : (activeAudioFilename || "Chưa tải file audio")}</p></div></div><div className="flex flex-wrap items-center gap-2"><button type="button" disabled={uploadingAudio} onClick={() => void openAudioLibrary()} className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[#e3dce2] bg-white px-3 text-xs font-bold text-[#746A6E] hover:text-[#8f4458] disabled:opacity-50">Chọn từ kho</button>{uploadingAudio ? <button type="button" onClick={() => uploadTaskRef.current?.cancel()} className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 text-xs font-bold text-[#b4232d]"><SpinnerGap size={15} className="animate-spin" /> Hủy ({uploadProgress ?? 0}%)</button> : <button type="button" onClick={() => fileInputRef.current?.click()} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-[#e3dce2] bg-white px-3 text-xs font-bold text-[#8f4458]"><UploadSimple size={16} /> {activeAudioUrl ? "Đổi audio" : "Tải audio"}</button>}</div></div>
+          {showAudioLibrary && (
+            <div className="mt-3 rounded-xl border border-[#e3dce2] bg-white p-3 shadow-sm">
+              <div className="flex items-center justify-between border-b border-[#e3dce2] pb-2">
+                <p className="text-xs font-bold text-[#211A1D]">Chọn audio đã tải lên</p>
+                <button type="button" onClick={() => setShowAudioLibrary(false)} className="grid size-7 place-items-center rounded-lg text-[#746A6E] hover:bg-stone-100" aria-label="Đóng kho audio"><X size={14} /></button>
+              </div>
+              {loadingAudioLibrary ? (
+                <p className="py-3 text-center text-xs text-[#746A6E]"><SpinnerGap size={15} className="mr-1.5 inline animate-spin" />Đang tải danh sách...</p>
+              ) : audioLibraryError ? (
+                <p className="py-2 text-xs text-[#b4232d]">{audioLibraryError}</p>
+              ) : audioLibraryItems.length === 0 ? (
+                <p className="py-3 text-center text-xs text-[#746A6E]">Chưa có file audio nào trong kho.</p>
+              ) : (
+                <ul className="mt-2 max-h-48 space-y-1.5 overflow-y-auto">
+                  {audioLibraryItems.map((asset) => (
+                    <li key={asset.id}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          applySelectedAudioAsset(asset);
+                          setShowAudioLibrary(false);
+                        }}
+                        className="flex w-full items-center justify-between gap-2 rounded-lg border border-[#e3dce2] px-3 py-2 text-left text-xs hover:border-[#8f4458] hover:bg-[#fff8fa]"
+                      >
+                        <span className="truncate font-semibold text-[#211A1D]">{asset.filename}</span>
+                        <span className="shrink-0 text-[11px] font-bold text-[#8f4458]">{(asset.sizeBytes / 1048576).toFixed(1)} MB</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
           {audioError && <p role="alert" className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-[#b4232d]">{audioError}</p>}
-          <div className="mt-4"><input type="range" min={0} max={Math.max(1, activePart.audioDurationSeconds ?? 0)} step={0.1} value={Math.min(currentTime, activePart.audioDurationSeconds ?? currentTime)} onChange={(event) => seekTo(Number(event.target.value))} disabled={!audioObjectUrl} aria-label="Vị trí audio" className="w-full accent-[#8f4458] disabled:opacity-40" /><div className="mt-1 flex justify-between text-[10px] font-bold tabular-nums text-[#746A6E]"><span>{formatTime(currentTime)}</span><span>{formatTime(activePart.audioDurationSeconds ?? 0)}</span></div></div>
+          <div className="mt-4"><input type="range" min={0} max={Math.max(1, activeAudioDurationSeconds ?? 0)} step={0.1} value={Math.min(currentTime, activeAudioDurationSeconds ?? currentTime)} onChange={(event) => seekTo(Number(event.target.value))} disabled={!audioObjectUrl} aria-label="Vị trí audio" className="w-full accent-[#8f4458] disabled:opacity-40" /><div className="mt-1 flex justify-between text-[10px] font-bold tabular-nums text-[#746A6E]"><span>{formatTime(currentTime)}</span><span>{formatTime(activeAudioDurationSeconds ?? 0)}</span></div></div>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-2"><button type="button" disabled={!audioObjectUrl} onClick={() => seekTo(currentTime - 5)} aria-label="Tua lùi 5 giây" className="grid size-10 place-items-center rounded-xl border border-[#e3dce2] bg-white disabled:opacity-40"><Rewind size={17} /></button><button type="button" disabled={!audioObjectUrl} onClick={() => { const player = audioRef.current; if (!player) return; if (player.paused) void player.play(); else player.pause(); }} aria-label={isPlaying ? "Tạm dừng" : "Phát"} className="grid size-11 place-items-center rounded-xl bg-[#8f4458] text-white disabled:opacity-40">{isPlaying ? <Pause size={19} /> : <Play size={19} />}</button><button type="button" disabled={!audioObjectUrl} onClick={() => seekTo(currentTime + 5)} aria-label="Tua tới 5 giây" className="grid size-10 place-items-center rounded-xl border border-[#e3dce2] bg-white disabled:opacity-40"><FastForward size={17} /></button></div><div className="flex items-center gap-1.5"><span className="mr-1 text-[11px] font-bold text-[#746A6E]">Tốc độ</span>{[0.8, 1, 1.25, 1.5].map((speed) => <button key={speed} type="button" onClick={() => setPlaybackSpeed(speed)} aria-pressed={playbackSpeed === speed} className={`min-h-9 rounded-lg px-2.5 text-[10px] font-bold ${playbackSpeed === speed ? "bg-[#8f4458] text-white" : "border border-[#e3dce2] bg-white text-[#746A6E]"}`}>{speed}x</button>)}</div></div>
         </div>
         <div className="mt-5"><div className="mb-3 flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-display text-base font-bold">Transcript Editor</h2><p className="mt-1 text-xs text-[#746A6E]">Rich text editor và timestamp tại vị trí con trỏ.</p></div><button type="button" onClick={() => setTimestampRequest({ id: Date.now(), html: `<span style="color:#8f4458;font-weight:700">[${formatTime(currentTime)}]</span>&nbsp;` })} className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[#8f4458] px-3 text-xs font-bold text-[#8f4458]"><Plus size={15} /> Chèn [{formatTime(currentTime)}]</button></div><ReadingRichTextEditor passageId={activePart.id} value={activePart.transcriptHtml} onChange={(html) => updateActivePart((part) => ({ ...part, transcriptHtml: html }))} editorLabel={`Transcript Part ${activePart.partNo}`} placeholder="Nhập hoặc paste transcript tiếng Anh tại đây..." minHeight={440} insertHtmlRequest={timestampRequest} /></div>
@@ -1131,6 +1336,38 @@ export function ListeningTestBuilder() {
                     (question) => ({ ...question, correctAnswers, acceptableAnswers }),
                   )}
                 />
+                <details className="rounded-xl border border-[#e3dce2] bg-white p-4">
+                  <summary className="cursor-pointer text-sm font-bold text-[#8f4458]">Bằng chứng và giải thích ({group.questions.length} câu)</summary>
+                  <div className="mt-4 space-y-4">
+                    {group.questions.map((question) => (
+                      <fieldset key={question.id} className="min-w-0 rounded-xl border border-[#e3dce2] p-3">
+                        <legend className="px-1 text-xs font-bold text-[#8f4458]">Câu {question.number}</legend>
+                        <div className="grid min-w-0 gap-3 md:grid-cols-2">
+                          <label className="min-w-0 text-xs">
+                            <span className="mb-1 block font-bold text-[#746A6E]">Mốc audio</span>
+                            <input aria-label={`Mốc audio câu ${question.number}`} value={question.linkedAudioTimestamp ?? ""} placeholder="00:00" onChange={(event) => updateQuestion(group.id, question.id, (value) => ({ ...value, linkedAudioTimestamp: event.target.value }))} className="min-h-10 w-full rounded-lg border border-[#e3dce2] px-3" />
+                          </label>
+                          <label className="min-w-0 text-xs">
+                            <span className="mb-1 block font-bold text-[#746A6E]">Mốc sửa bài theo section</span>
+                            <input aria-label={`Mốc sửa bài câu ${question.number}`} value={question.reviewAudioTimestamp ?? ""} placeholder="00:00" onChange={(event) => updateQuestion(group.id, question.id, (value) => ({ ...value, reviewAudioTimestamp: event.target.value }))} className="min-h-10 w-full rounded-lg border border-[#e3dce2] px-3" />
+                          </label>
+                          <label className="min-w-0 text-xs">
+                            <span className="mb-1 block font-bold text-[#746A6E]">Bằng chứng trong transcript</span>
+                            <textarea aria-label={`Bằng chứng câu ${question.number}`} rows={3} value={question.evidenceQuote ?? ""} onChange={(event) => updateQuestion(group.id, question.id, (value) => ({ ...value, evidenceQuote: event.target.value }))} className="w-full rounded-lg border border-[#e3dce2] p-3" />
+                          </label>
+                          <label className="min-w-0 text-xs">
+                            <span className="mb-1 block font-bold text-[#746A6E]">Giải thích đáp án</span>
+                            <textarea aria-label={`Giải thích câu ${question.number}`} rows={3} value={question.explanation ?? ""} onChange={(event) => updateQuestion(group.id, question.id, (value) => ({ ...value, explanation: event.target.value }))} className="w-full rounded-lg border border-[#e3dce2] p-3" />
+                          </label>
+                          <label className="min-w-0 text-xs">
+                            <span className="mb-1 block font-bold text-[#746A6E]">Ghi chú nội bộ</span>
+                            <textarea aria-label={`Ghi chú nội bộ câu ${question.number}`} rows={3} value={question.teacherNote ?? ""} onChange={(event) => updateQuestion(group.id, question.id, (value) => ({ ...value, teacherNote: event.target.value }))} className="w-full rounded-lg border border-[#e3dce2] p-3" />
+                          </label>
+                        </div>
+                      </fieldset>
+                    ))}
+                  </div>
+                </details>
               </div>
             ) : (
               <>
@@ -1232,6 +1469,10 @@ export function ListeningTestBuilder() {
                       </div>
 
                       <div className="mt-2.5 grid gap-3 md:grid-cols-2">
+                        <label>
+                          <span className="mb-1 block text-[11px] font-bold text-[#746A6E]">Mốc sửa bài theo section</span>
+                          <input aria-label={`Mốc sửa bài câu ${question.number}`} value={question.reviewAudioTimestamp ?? ""} placeholder="00:00" onChange={(event) => updateQuestion(group.id, question.id, (value) => ({ ...value, reviewAudioTimestamp: event.target.value }))} className="min-h-10 w-full rounded-lg border border-[#e3dce2] px-3 text-xs" />
+                        </label>
                         <label>
                           <span className="mb-1 block text-[11px] font-bold text-[#746A6E]">Giải thích đáp án (Chi tiết / dịch nghĩa)</span>
                           <textarea

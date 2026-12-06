@@ -168,6 +168,7 @@ export type QuestionCardItem = {
   passageSpan?: { start: number; end: number; quote?: string };
   evidenceSpans?: ReadingEvidenceSpan[];
   linkedAudioTimestamp?: string; // "01:23"
+  reviewAudioTimestamp?: string;
   evidenceQuote?: string; // quote from transcript for highlighting
   explanation?: string;
   reasoningSteps?: string[];
@@ -215,6 +216,7 @@ export type QuestionGroupItem = {
   illustration?: QuestionGroupIllustration;
   linkedAudioTimestamp?: string; // "02:15"
   questionTimestamps?: Record<string, string>;
+  questionReviewTimestamps?: Record<string, string>;
   questionEvidenceQuotes?: Record<string, string>;
   questions: QuestionCardItem[];
   isCollapsed?: boolean;
@@ -236,6 +238,7 @@ export type ListeningPartSection = {
   audioUrl?: string;
   audioFilename?: string;
   audioDurationSeconds?: number;
+  reviewAudio?: { url: string; filename?: string; durationSeconds?: number };
   transcriptHtml: string;
   questionGroups: QuestionGroupItem[];
 };

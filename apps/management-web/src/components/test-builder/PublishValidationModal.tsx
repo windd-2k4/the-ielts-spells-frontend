@@ -500,9 +500,12 @@ function deriveValidationIssues(test: TestBankItem): ValidationIssue[] {
     const questions = parts.flatMap((part) => part.questionGroups).flatMap((group) => group.questions);
     const format = detectListeningFormat(content, test);
     const isFullListening = format === "FULL";
+    const isFullAudioMode = isFullListening && content.audioMode === "FULL_AUDIO";
+    const fullAudioUrl = typeof content.fullAudioUrl === "string" ? content.fullAudioUrl.trim() : "";
 
     if (isFullListening) {
       if (parts.length !== 4) issues.push({ id: "listening-parts", severity: "ERROR", sectionTitle: "Cấu trúc Listening", message: "Full Listening cần có đúng 4 Part.", targetId: "listening-question-panel" });
+      if (isFullAudioMode && !fullAudioUrl) issues.push({ id: "listening-full-audio", severity: "ERROR", sectionTitle: "Audio Full Listening", message: "Chưa tải file audio tổng cho cả bài thi.", targetId: "listening-question-panel" });
       if (questions.length !== 40) issues.push({ id: "listening-question-count", severity: "WARNING", sectionTitle: "Cấu trúc Listening", message: `Đề hiện có ${questions.length}/40 câu hỏi.`, targetId: "listening-question-panel" });
     } else {
       if (parts.length === 0) issues.push({ id: "listening-empty", severity: "ERROR", sectionTitle: "Cấu trúc Listening", message: "Đề Listening chưa có Part nào.", targetId: "listening-question-panel" });
@@ -519,7 +522,7 @@ function deriveValidationIssues(test: TestBankItem): ValidationIssue[] {
       }
     }
     parts.forEach((part) => {
-      if (!part.audioUrl) issues.push({ id: `${part.id}-audio`, severity: "ERROR", sectionTitle: `Part ${part.partNo}`, message: "Chưa tải audio cho Part này.", targetId: "listening-question-panel" });
+      if (!isFullAudioMode && !part.audioUrl) issues.push({ id: `${part.id}-audio`, severity: "ERROR", sectionTitle: `Part ${part.partNo}`, message: "Chưa tải audio cho Part này.", targetId: "listening-question-panel" });
       if (!plainTextFromHtml(part.transcriptHtml)) issues.push({ id: `${part.id}-transcript`, severity: "WARNING", sectionTitle: `Part ${part.partNo}`, message: "Chưa nhập transcript.", targetId: "listening-question-panel" });
       if (part.questionGroups.length === 0) issues.push({ id: `${part.id}-groups`, severity: "ERROR", sectionTitle: `Part ${part.partNo}`, message: "Part chưa có Question Group.", targetId: "listening-question-panel" });
       part.questionGroups.forEach((group) => {

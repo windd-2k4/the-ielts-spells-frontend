@@ -38,6 +38,7 @@ import { ReadingStatePanel } from "./ReadingStatePanel";
 import { AuthenticatedDiagramImage } from "./AuthenticatedDiagramImage";
 import { resolveTemplateQuestion, templateUsesRelativeQuestionSlots } from "./readingTemplateSlots";
 import styles from "./ReadingExplanationPage.module.css";
+import { listeningReviewSource, sectionReviewTimestamp } from "./listeningReview";
 
 function hasEvidenceForQuestion(qResult: ReadingQuestionResult | undefined): boolean {
   if (!qResult) return false;
@@ -86,10 +87,12 @@ function ReadingExplanationContent({
   const [activeSectionIndex, setActiveSectionIndex] = useState(0);
   const [focusedEvidenceId, setFocusedEvidenceId] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const pendingSeekRef = useRef<number | null>(null);
 
   const seekAndPlay = useCallback((seconds: number) => {
     const el = audioRef.current;
-    if (!el) return;
+    if (!el) { pendingSeekRef.current = seconds; return; }
+    if (el.readyState < 1) { pendingSeekRef.current = seconds; return; }
     const clamped = Math.max(0, Math.min(seconds, Number.isFinite(el.duration) ? el.duration : 99999));
     el.currentTime = clamped;
     void el.play().catch(() => {});
@@ -180,27 +183,37 @@ function ReadingExplanationContent({
     ? attempt.responses.find((r) => r.questionKey === selectedResult.questionKey)
     : undefined;
 
-  const [audioUrl, setAudioUrl] = useState<string>("");
+  const [audioState, setAudioState] = useState({ source: "", url: "" });
+  const reviewSource = listeningReviewSource(activeSection);
+  const activeAudioUrl = skill === "LISTENING" ? reviewSource.url : activeSection?.audioUrl ?? "";
+  const audioUrl = audioState.source === activeAudioUrl ? audioState.url : "";
+  const [audioError, setAudioError] = useState("");
   useEffect(() => {
-    if (!activeSection?.audioUrl) {
-      setAudioUrl("");
+    const previousAudio = audioRef.current;
+    previousAudio?.pause();
+    pendingSeekRef.current = null;
+    setAudioState({ source: activeAudioUrl, url: "" });
+    setAudioError("");
+    if (!activeAudioUrl) {
+      setAudioState({ source: activeAudioUrl, url: "" });
       return undefined;
     }
     let disposed = false;
     let obj = "";
-    void apiMediaUrl(activeSection.audioUrl)
+    void apiMediaUrl(activeAudioUrl)
       .then((resolvedUrl) => {
         if (!disposed) {
           obj = resolvedUrl;
-          setAudioUrl(obj);
+          setAudioState({ source: activeAudioUrl, url: obj });
         }
       })
-      .catch(() => {});
+      .catch(() => { if (!disposed) setAudioError("Chưa tải được audio. Hãy mở lại section để thử lại."); });
     return () => {
       disposed = true;
+      previousAudio?.pause();
       if (obj) revokeMediaUrl(obj);
     };
-  }, [activeSection?.audioUrl, activeSectionIndex]);
+  }, [activeAudioUrl]);
   const selectedStudentAnswerText = answerValues(selectedStudentResp?.answer).join(", ");
 
   // Keep the selected question and every authored evidence reference in view without
@@ -350,7 +363,7 @@ function ReadingExplanationContent({
 
   return (
     <ReadingOptionMapContext.Provider value={optionMap}>
-      <div className={`${styles.shell} ${themeClass}`}>
+      <div className={`${styles.shell} ${themeClass} ${skill === "LISTENING" ? styles.listeningShell : ""}`}>
         <a href="#reading-explanations" className="student-skip-link">Đến phần giải thích</a>
 
       {/* Compact review toolbar */}
@@ -373,7 +386,8 @@ function ReadingExplanationContent({
                 key={sec.sectionNo ?? idx}
                 type="button"
                 className={`${styles.passageTab} ${idx === activeSectionIndex ? styles.passageTabActive : ""}`}
-                onClick={() => setActiveSectionIndex(idx)}
+                aria-current={idx === activeSectionIndex ? "page" : undefined}
+                onClick={() => { setActiveSectionIndex(idx); const first = sec.questionGroups.flatMap((group) => group.questions)[0]; if (first) { setSelectedKey(first.key); setFocusedEvidenceId(null); } }}
               >
                 {sectionPrefix} {sec.sectionNo ?? idx + 1}
               </button>
@@ -446,6 +460,10 @@ function ReadingExplanationContent({
           <div className={styles.paneInner}>
             {skill === "LISTENING" ? (
               <div className={styles.transcriptDisplayArea}>
+                <div className={styles.reviewAudioTop}>
+                  <p className={styles.reviewAudioCaption}>{reviewSource.separate ? `Audio sửa bài · Section ${activeSection?.sectionNo ?? activeSectionIndex + 1}` : "Audio bài nghe"}</p>
+                  {audioError ? <p role="alert">{audioError}</p> : audioUrl ? <ListeningAudioPlayer key={activeAudioUrl} audioUrl={audioUrl} audioFilename={reviewSource.filename} sectionTitle={`Section ${activeSection?.sectionNo ?? activeSectionIndex + 1}`} audioRef={audioRef} onReady={() => { const pending = pendingSeekRef.current; pendingSeekRef.current = null; if (pending !== null) seekAndPlay(pending); }} /> : <p role="status">{activeAudioUrl ? "Đang tải audio..." : "Section này chưa có audio."}</p>}
+                </div>
                 <div className={styles.transcriptCardHeader}>
                   <h3 className={styles.transcriptCardTitle}>
                     <Sparkle size={16} weight="fill" className="text-amber-500" />
@@ -511,17 +529,6 @@ function ReadingExplanationContent({
             )}
           </div>
 
-          {/* Sticky Listening Audio Player at bottom of Left Pane */}
-          {skill === "LISTENING" && audioUrl ? (
-            <div className={styles.listeningAudioStickyBottom}>
-              <ListeningAudioPlayer
-                audioUrl={audioUrl}
-                audioFilename={activeSection?.audioFilename}
-                sectionTitle={`Part ${activeSection?.sectionNo ?? activeSectionIndex + 1}`}
-                audioRef={audioRef}
-              />
-            </div>
-          ) : null}
         </article>
 
         {/* Right Pane: clean IELTS review view with bottom explanation drawer */}
@@ -864,7 +871,8 @@ function ReadingExplanationContent({
       {/* Footer Palette Bar */}
       <footer className={styles.footer}>
         <nav className={styles.questionNav} aria-label="Bảng câu hỏi nhanh">
-          {result.questions.map((q) => {
+          {skill === "LISTENING" && attempt.sections.map((section, index) => <button key={section.key} type="button" aria-pressed={activeSectionIndex === index} className={styles.sectionNavButton} onClick={() => { const first = section.questionGroups.flatMap((group) => group.questions)[0]; if (first) selectQuestion(first.key); }}>Section {section.sectionNo}</button>)}
+          {result.questions.filter((question) => skill !== "LISTENING" || activeQuestions.some((item) => item.question.key === question.questionKey)).map((q) => {
             const isSelected = q.questionKey === selectedKey;
             const btnClass = isSelected
               ? styles.paletteBtnActive
@@ -920,6 +928,7 @@ function parseTimestampSeconds(val: unknown): number | null {
 }
 
 function getQuestionTimestamp(question: ReadingQuestion, group?: ReadingQuestionGroup): number | null {
+  if (group?.answerConfig.reviewAudioSeparate === true) return sectionReviewTimestamp(group, question.key, question.number);
   const qNo = String(question.number);
   const rawQMap = (group?.answerConfig as Record<string, unknown> | undefined)?.questionTimestamps as Record<string, string> | undefined;
   if (rawQMap) {
@@ -971,11 +980,13 @@ function ListeningAudioPlayer({
   audioFilename,
   sectionTitle,
   audioRef: externalAudioRef,
+  onReady,
 }: {
   audioUrl: string;
   audioFilename?: string | null;
   sectionTitle?: string;
   audioRef?: React.RefObject<HTMLAudioElement | null>;
+  onReady?: () => void;
 }) {
   const localAudioRef = useRef<HTMLAudioElement | null>(null);
   const audioRef = externalAudioRef || localAudioRef;
@@ -986,6 +997,11 @@ function ListeningAudioPlayer({
   const [volume, setVolume] = useState(0.8);
   const [isMuted, setIsMuted] = useState(false);
   const prevVolumeRef = useRef(0.8);
+
+  useEffect(() => {
+    const player = audioRef.current;
+    return () => { player?.pause(); };
+  }, [audioUrl, audioRef]);
 
   useEffect(() => {
     setIsPlaying(false);
@@ -1068,6 +1084,7 @@ function ListeningAudioPlayer({
       <audio
         ref={audioRef}
         src={audioUrl}
+        preload="metadata"
         onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
         onLoadedMetadata={(e) => {
           const d = e.currentTarget.duration;
@@ -1076,6 +1093,7 @@ function ListeningAudioPlayer({
             audioRef.current.volume = isMuted ? 0 : volume;
             audioRef.current.playbackRate = playbackSpeed;
           }
+          onReady?.();
         }}
         onPlay={() => setIsPlaying(true)}
         onPause={() => setIsPlaying(false)}

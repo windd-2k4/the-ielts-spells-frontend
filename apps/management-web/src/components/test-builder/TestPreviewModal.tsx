@@ -160,7 +160,7 @@ function readGroups(value: unknown): QuestionGroupItem[] {
     allowOptionReused: Boolean(group.allowOptionReused),
     gapFillTitle: typeof group.gapFillTitle === "string" ? group.gapFillTitle : undefined,
     gapFillTemplate: typeof group.gapFillTemplate === "string" ? group.gapFillTemplate : undefined,
-    gapFillLayout: group.gapFillLayout === "LIST" ? "LIST" : "PARAGRAPH",
+    gapFillLayout: group.gapFillLayout === "TABLE" ? "TABLE" : group.gapFillLayout === "LIST" ? "LIST" : "PARAGRAPH",
     illustration: readGroupIllustration(group.illustration),
     linkedAudioTimestamp: typeof group.linkedAudioTimestamp === "string" ? group.linkedAudioTimestamp : undefined,
     questionTimestamps: typeof group.questionTimestamps === "object" && group.questionTimestamps ? (group.questionTimestamps as Record<string, string>) : undefined,
@@ -219,6 +219,7 @@ function readListeningParts(content: Record<string, unknown>, test?: TestBankIte
     audioUrl: typeof part.audioUrl === "string" ? part.audioUrl : undefined,
     audioFilename: typeof part.audioFilename === "string" ? part.audioFilename : undefined,
     audioDurationSeconds: typeof part.audioDurationSeconds === "number" ? part.audioDurationSeconds : undefined,
+    reviewAudio: isRecord(part.reviewAudio) && typeof part.reviewAudio.url === "string" ? part.reviewAudio as ListeningPartSection["reviewAudio"] : undefined,
     transcriptHtml: typeof part.transcriptHtml === "string" ? part.transcriptHtml : "",
     questionGroups: readGroups(part.questionGroups),
   }));
@@ -463,22 +464,32 @@ function GapTemplate({ group, responses, review, showAnswers, showExplanations, 
 }) {
   const template = group.gapFillTemplate ?? "";
   const contentTitle = group.gapFillTitle?.trim();
-  const parts: Array<{ text?: string; slot?: number; offset: number }> = [];
-  let cursor = 0;
-  for (const match of template.matchAll(GAP_TOKEN)) {
-    if (match.index > cursor) parts.push({ text: template.slice(cursor, match.index), offset: cursor });
-    parts.push({ slot: Number(match[1]), offset: match.index });
-    cursor = match.index + match[0].length;
-  }
-  if (cursor < template.length) parts.push({ text: template.slice(cursor), offset: cursor });
-  return <div className="mt-4 rounded-2xl border border-[#DED7DA] bg-[#FFFCFC] p-4 sm:p-5">
-    {contentTitle ? <h4 className="mb-4 border-b border-[#DED7DA] pb-3 text-center font-display text-base font-extrabold text-[#292528]">{contentTitle}</h4> : null}
-    <div className="whitespace-pre-wrap text-[15px] leading-9 text-[#292528]">{parts.map((part) => {
+  function renderGaps(text: string) {
+    const parts: Array<{ text?: string; slot?: number; offset: number }> = [];
+    let cursor = 0;
+    for (const match of text.matchAll(GAP_TOKEN)) {
+      if (match.index > cursor) parts.push({ text: text.slice(cursor, match.index), offset: cursor });
+      parts.push({ slot: Number(match[1]), offset: match.index });
+      cursor = match.index + match[0].length;
+    }
+    if (cursor < text.length) parts.push({ text: text.slice(cursor), offset: cursor });
+    return parts.map((part) => {
       if (part.text !== undefined) return <span key={`text-${part.offset}`}>{part.text}</span>;
       const question = group.questions[Number(part.slot) - 1];
       if (!question) return <strong key={`missing-${part.offset}`} className="text-[#B42335]">[[{part.slot}]]</strong>;
       return <span key={`gap-${part.offset}`} id={`preview-question-${question.id}`} className="mx-1 inline-flex items-center gap-1 align-middle"><strong className="text-xs tabular-nums text-[#AD4C64]">{question.number}</strong><input aria-label={`Trả lời câu ${question.number}`} disabled={review} value={responses[question.id]?.[0] ?? ""} onChange={(event) => onAnswer(question.id, event.target.value ? [event.target.value] : [])} autoComplete="off" spellCheck={false} className="h-9 w-32 rounded-lg border border-[#C85F78] bg-white px-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#F7E5EA] disabled:bg-[#F2ECEE]" /></span>;
-    })}</div>
+    });
+  }
+  const tableRows = group.gapFillLayout === "TABLE"
+    ? template.split(/\r?\n/).map((line) => line.trim()).filter((line) => line.includes("|") && !/^[|\s:-]+$/.test(line))
+      .map((line) => line.replace(/^\|/, "").replace(/\|$/, "").split("|").map((cell) => cell.trim()))
+    : [];
+  return <div className="mt-4 rounded-2xl border border-[#DED7DA] bg-[#FFFCFC] p-4 sm:p-5">
+    {contentTitle ? <h4 className="mb-4 border-b border-[#DED7DA] pb-3 text-center font-display text-base font-extrabold text-[#292528]">{contentTitle}</h4> : null}
+    {tableRows.length > 1 ? <div className="overflow-x-auto"><table className="w-full border-collapse text-left text-sm">
+      <thead><tr>{tableRows[0].map((cell, index) => <th key={index} scope="col" className="border border-[#DED7DA] bg-[#F2ECEE] px-3 py-2">{renderGaps(cell)}</th>)}</tr></thead>
+      <tbody>{tableRows.slice(1).map((row, index) => <tr key={index}>{row.map((cell, cellIndex) => <td key={cellIndex} className="border border-[#DED7DA] px-3 py-2 leading-9">{renderGaps(cell)}</td>)}</tr>)}</tbody>
+    </table></div> : <div className="whitespace-pre-wrap text-[15px] leading-9 text-[#292528]">{renderGaps(template)}</div>}
     {review && <div className="mt-5 grid gap-3 border-t border-[#DED7DA] pt-4">{group.questions.map((question) => <div key={question.id}><p className="text-xs font-bold text-[#292528]">Câu {question.number}: {responses[question.id]?.[0] || "Chưa trả lời"}</p><ReviewFeedback question={question} group={group} response={responses[question.id] ?? []} showAnswer={showAnswers} showExplanation={showExplanations} /></div>)}</div>}
   </div>;
 }
@@ -708,9 +719,16 @@ function ListeningPreview({ test, responses, review, showAnswers, showExplanatio
   const [activeQuestionId, setActiveQuestionId] = useState<string>();
   const part = parts.find((item) => item.partNo === activeNo) ?? parts[0];
   if (!part) return <EmptyPreview skill="Listening" />;
+  const isFullAudio = test.builderContent?.audioMode === "FULL_AUDIO";
+  const previewAudioUrl = review && part.reviewAudio?.url ? part.reviewAudio.url : isFullAudio && typeof test.builderContent?.fullAudioUrl === "string"
+    ? test.builderContent.fullAudioUrl
+    : part.audioUrl;
+  const previewAudioFilename = review && part.reviewAudio?.url ? part.reviewAudio.filename : isFullAudio && typeof test.builderContent?.fullAudioFilename === "string"
+    ? test.builderContent.fullAudioFilename
+    : part.audioFilename;
   const questions = part.questionGroups.flatMap((group) => group.questions);
   function selectQuestion(question: QuestionCardItem) { setActiveQuestionId(question.id); scrollToQuestion(question.id); }
-  return <div className="flex min-h-0 flex-1 flex-col"><nav aria-label="Part" className="flex shrink-0 gap-1 overflow-x-auto border-b border-[#DED7DA] bg-[#F2ECEE] px-3 pt-2">{parts.map((item) => <button key={item.id} type="button" onClick={() => setActiveNo(item.partNo)} aria-current={item.partNo === part.partNo ? "page" : undefined} className={`min-h-10 shrink-0 rounded-t-xl px-4 text-xs font-bold ${item.partNo === part.partNo ? "bg-white text-[#AD4C64]" : "text-[#6F676C]"}`}>Part {item.partNo}</button>)}</nav><div className="min-h-0 flex-1 overflow-y-auto lg:grid lg:grid-cols-[minmax(280px,0.8fr)_minmax(0,1.2fr)_88px] lg:overflow-hidden"><aside className="space-y-4 p-5 lg:overflow-y-auto lg:border-r lg:border-[#DED7DA]"><div className="flex items-center gap-3"><span className="grid size-10 place-items-center rounded-xl bg-[#F7E5EA] text-[#AD4C64]"><Headphones size={21} /></span><div><p className="text-xs font-bold uppercase tracking-wide text-[#AD4C64]">Listening Part {part.partNo}</p><h2 className="font-display text-lg font-bold text-[#292528]">{part.title}</h2></div></div><AuthenticatedAudio fileUrl={part.audioUrl} filename={part.audioFilename} />{review && part.transcriptHtml && <details className="rounded-xl border border-[#DED7DA] bg-[#F7F5F4] p-4"><summary className="cursor-pointer text-sm font-bold text-[#AD4C64]">Transcript và lời giải</summary><div className="prose mt-4 max-w-none text-sm leading-6" dangerouslySetInnerHTML={{ __html: part.transcriptHtml }} /></details>}<p className="text-xs leading-5 text-[#6F676C]">Trong chế độ làm bài, transcript được ẩn đúng như giao diện thi thật.</p></aside><section className="space-y-7 p-5 lg:overflow-y-auto">{part.questionGroups.length ? part.questionGroups.map((group) => <QuestionGroup key={group.id} group={group} responses={responses} review={review} showAnswers={showAnswers} showExplanations={showExplanations} onAnswer={onAnswer} />) : <p className="rounded-xl border border-dashed border-[#DED7DA] p-4 text-sm text-[#6F676C]">Part chưa có câu hỏi.</p>}</section><QuestionNavigator questions={questions} responses={responses} activeId={activeQuestionId} onSelect={selectQuestion} /></div></div>;
+  return <div className="flex min-h-0 flex-1 flex-col"><nav aria-label="Part" className="flex shrink-0 gap-1 overflow-x-auto border-b border-[#DED7DA] bg-[#F2ECEE] px-3 pt-2">{parts.map((item) => <button key={item.id} type="button" onClick={() => setActiveNo(item.partNo)} aria-current={item.partNo === part.partNo ? "page" : undefined} className={`min-h-10 shrink-0 rounded-t-xl px-4 text-xs font-bold ${item.partNo === part.partNo ? "bg-white text-[#AD4C64]" : "text-[#6F676C]"}`}>Part {item.partNo}</button>)}</nav><div className="min-h-0 flex-1 overflow-y-auto lg:grid lg:grid-cols-[minmax(280px,0.8fr)_minmax(0,1.2fr)_88px] lg:overflow-hidden"><aside className="space-y-4 p-5 lg:overflow-y-auto lg:border-r lg:border-[#DED7DA]"><div className="flex items-center gap-3"><span className="grid size-10 place-items-center rounded-xl bg-[#F7E5EA] text-[#AD4C64]"><Headphones size={21} /></span><div><p className="text-xs font-bold uppercase tracking-wide text-[#AD4C64]">Listening Part {part.partNo}</p><h2 className="font-display text-lg font-bold text-[#292528]">{part.title}</h2></div></div><AuthenticatedAudio fileUrl={previewAudioUrl} filename={previewAudioFilename} />{review && part.transcriptHtml && <details className="rounded-xl border border-[#DED7DA] bg-[#F7F5F4] p-4"><summary className="cursor-pointer text-sm font-bold text-[#AD4C64]">Transcript và lời giải</summary><div className="prose mt-4 max-w-none text-sm leading-6" dangerouslySetInnerHTML={{ __html: part.transcriptHtml }} /></details>}<p className="text-xs leading-5 text-[#6F676C]">Trong chế độ làm bài, transcript được ẩn đúng như giao diện thi thật.</p></aside><section className="space-y-7 p-5 lg:overflow-y-auto">{part.questionGroups.length ? part.questionGroups.map((group) => <QuestionGroup key={group.id} group={group} responses={responses} review={review} showAnswers={showAnswers} showExplanations={showExplanations} onAnswer={onAnswer} />) : <p className="rounded-xl border border-dashed border-[#DED7DA] p-4 text-sm text-[#6F676C]">Part chưa có câu hỏi.</p>}</section><QuestionNavigator questions={questions} responses={responses} activeId={activeQuestionId} onSelect={selectQuestion} /></div></div>;
 }
 
 function writingSectionLabels(task: WritingTaskSection) {

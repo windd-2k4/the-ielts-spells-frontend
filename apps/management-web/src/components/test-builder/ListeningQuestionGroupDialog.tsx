@@ -123,6 +123,12 @@ export default function ListeningQuestionGroupDialog({
   }, [currentTimestamp, open]);
 
   useEffect(() => {
+    if (open && (typeFormat === "MATCHING_INFORMATION" || typeFormat === "TABLE_COMPLETION")) {
+      setQuestionCount(6);
+    }
+  }, [open, typeFormat]);
+
+  useEffect(() => {
     if (!open) return;
     if (typeFormat === "DIAGRAM_LABELING") {
       if (diagramSubtype === "MATCHING") {
@@ -144,12 +150,10 @@ export default function ListeningQuestionGroupDialog({
         text: "",
       }));
       setSharedOptionsText(options.map((opt) => `${opt.code}. `).join("\n"));
-      setQuestionCount(6);
     } else if (typeFormat === "TABLE_COMPLETION") {
       setInstructions("Complete the table below. Write ONE WORD AND/OR A NUMBER for each answer.");
       setWordLimitRule("ONE WORD AND/OR A NUMBER");
       setSharedOptionsText("");
-      setQuestionCount(6);
     } else {
       setInstructions(listeningInstructions[typeFormat] ?? definition.defaultInstructions);
       setWordLimitRule(defaultWordLimit(typeFormat));

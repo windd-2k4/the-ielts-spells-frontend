@@ -70,6 +70,8 @@ export interface PracticeCoverImage {
   altText?: string;
 }
 
+export type ListeningAudioMode = "PER_PART" | "FULL_AUDIO";
+
 export interface StudentPracticeCatalogItem {
   testId: string;
   testVersionId: string;
@@ -91,6 +93,7 @@ export interface StudentPracticeCatalogItem {
   activeAttemptExpiresAt: string | null;
   lastScore: number | null;
   deliveryReady: boolean;
+  audioMode?: ListeningAudioMode | null;
 }
 
 export type ReadingAssignmentMode = "PRACTICE" | "EXAM";
@@ -236,6 +239,8 @@ export interface ReadingSection {
   audioUrl?: string | null;
   audioFilename?: string | null;
   audioDurationSeconds?: number | null;
+  audioMode?: ListeningAudioMode | null;
+  reviewAudio?: { url: string; filename?: string; durationSeconds?: number } | null;
 }
 
 export interface SavedReadingResponse {
