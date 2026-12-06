@@ -20,8 +20,10 @@
   --exam-footer-bg: var(--student-surface);
 
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto minmax(0, 1fr) auto;
   width: 100%;
+  max-width: 100%;
   height: 100dvh;
   overflow: hidden;
   color: var(--exam-ink);
@@ -2437,19 +2439,176 @@
    REAL EXAM MODE (CD-IELTS Standard) QUESTION STYLES
    ======================================================== */
 
+.cbtExamShell {
+  font-family: var(--font-body), "Be Vietnam Pro", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --cbt-header-bg: #ffffff;
+  --cbt-banner-bg: #f1f5f9;
+  --cbt-surface: #ffffff;
+  --cbt-surface-muted: #f8fafc;
+  --cbt-border: #cbd5e1;
+  --cbt-ink: #0f172a;
+  --cbt-muted: #475569;
+  --cbt-submit-bg: #0f172a;
+  --cbt-submit-ink: #ffffff;
+  --cbt-answered-bg: #1e293b;
+  --cbt-answered-ink: #ffffff;
+  --cbt-nav-bg: #1e293b;
+  --cbt-nav-ink: #ffffff;
+  --student-canvas: #ffffff;
+  --student-surface: #ffffff;
+  --student-surface-raised: #f8fafc;
+  --student-border: #cbd5e1;
+  --student-text: #0f172a;
+  --student-text-muted: #475569;
+  --student-accent: #0284c7;
+  --student-accent-soft: #eff6ff;
+  --exam-bg-main: #ffffff;
+  --exam-bg-pane: #ffffff;
+  --exam-bg-questions: #ffffff;
+  --exam-ink: #0f172a;
+  --exam-muted: #475569;
+  --exam-line: #cbd5e1;
+  --exam-soft: #f8fafc;
+  --exam-accent: #0284c7;
+  --exam-accent-soft: #eff6ff;
+  --exam-accent-border: #93c5fd;
+  background: #ffffff;
+  color: #0f172a;
+}
+
+.cbtExamShell.themeEyeCare {
+  --cbt-header-bg: #f5ebd6;
+  --cbt-banner-bg: #eee1c6;
+  --cbt-surface: #fbf3e4;
+  --cbt-surface-muted: #f2e6cf;
+  --cbt-border: #d9c8a9;
+  --cbt-ink: #2c2419;
+  --cbt-muted: #5c4e3c;
+  --student-canvas: #fbf3e4;
+  --student-surface: #fbf3e4;
+  --student-surface-raised: #f2e6cf;
+  --student-border: #d9c8a9;
+  --student-text: #2c2419;
+  --student-text-muted: #5c4e3c;
+  --exam-bg-main: #fbf3e4;
+  --exam-bg-pane: #fbf3e4;
+  --exam-bg-questions: #fbf3e4;
+  --exam-ink: #2c2419;
+  --exam-muted: #5c4e3c;
+  --exam-line: #d9c8a9;
+  background: #fbf3e4;
+}
+
+.cbtExamShell.themeDark {
+  --cbt-header-bg: #0b0e14;
+  --cbt-banner-bg: #131823;
+  --cbt-surface: #0b0e14;
+  --cbt-surface-muted: #161c29;
+  --cbt-border: #334155;
+  --cbt-ink: #f8fafc;
+  --cbt-muted: #cbd5e1;
+  --cbt-submit-bg: #f8fafc;
+  --cbt-submit-ink: #0f172a;
+  --cbt-answered-bg: #fde047;
+  --cbt-answered-ink: #0f172a;
+  --cbt-nav-bg: #f8fafc;
+  --cbt-nav-ink: #0f172a;
+  --student-canvas: #0b0e14;
+  --student-surface: #0b0e14;
+  --student-surface-raised: #161c29;
+  --student-border: #334155;
+  --student-text: #f8fafc;
+  --student-text-muted: #cbd5e1;
+  --student-accent: #38bdf8;
+  --student-accent-soft: #1e293b;
+  --exam-bg-main: #0b0e14;
+  --exam-bg-pane: #0b0e14;
+  --exam-bg-questions: #0b0e14;
+  --exam-ink: #f8fafc;
+  --exam-muted: #cbd5e1;
+  --exam-line: #334155;
+  --exam-soft: #161c29;
+  --exam-accent: #38bdf8;
+  background: #0b0e14;
+  color: #f8fafc;
+}
+
+.cbtExamShell .paneInner {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 24px 32px 40px;
+}
+
+.cbtExamShell .passageKicker {
+  color: var(--cbt-muted, #475569);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-align: center;
+  margin-bottom: 6px;
+}
+
+.cbtExamShell .paneInner h1 {
+  font-size: clamp(20px, 1.55vw, 23px);
+  font-weight: 700;
+  color: var(--cbt-ink, #0f172a);
+  text-align: center;
+  margin: 0 0 18px;
+}
+
+.cbtExamShell .divider {
+  background: var(--cbt-border, #cbd5e1);
+  color: var(--cbt-ink, #0f172a);
+}
+
+.cbtExamShell .circularRadio:checked::after {
+  background: #0284c7;
+}
+
+.cbtExamShell .circularRadio:checked {
+  border-color: #0284c7;
+}
+
+.cbtExamShell .customCheckbox:checked {
+  border-color: #0284c7;
+  background: #0284c7;
+}
+
+.examGroupHeading {
+  margin-bottom: 16px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--cbt-border, #e2e8f0);
+}
+
+.examGroupTitle {
+  margin: 0 0 4px;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--cbt-ink, #0f172a);
+  letter-spacing: -0.01em;
+}
+
+.examGroupInstructions {
+  margin: 0;
+  font-size: var(--exam-content-size, 15px);
+  line-height: 1.6;
+  color: var(--cbt-muted, #334155);
+}
+
 /* 1. Exam Rectangular Input Box (Table / Note / Gap Filling) */
 .examInputBox {
   display: inline-block;
-  min-width: 80px;
-  width: 125px;
-  max-width: 220px;
-  height: 30px;
+  min-width: 96px;
+  width: 128px;
+  max-width: 240px;
+  height: 28px;
   padding: 0 8px;
-  border: 1.5px solid var(--student-border);
+  border: 1.5px solid #64748b;
   border-radius: 3px;
-  background: var(--student-surface);
-  color: var(--student-text);
-  font-size: 14.5px;
+  background: var(--cbt-surface, #ffffff);
+  color: var(--cbt-ink, #0f172a);
+  font-size: var(--exam-content-size, 14.5px);
   font-weight: 600;
   font-family: inherit;
   text-align: left;
@@ -2460,15 +2619,16 @@
 }
 
 .examInputBox::placeholder {
-  color: var(--student-text-muted);
-  font-weight: 500;
-  font-size: 13.5px;
+  color: var(--cbt-muted, #475569);
+  font-weight: 700;
+  font-size: 13px;
+  text-align: center;
 }
 
 .examInputBox:focus {
   border-color: #0284c7;
   box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.25);
-  background: var(--student-surface);
+  background: var(--cbt-surface, #ffffff);
 }
 
 .examInputBoxActive {
@@ -2477,9 +2637,34 @@
 }
 
 .examInputBoxFilled {
-  border-color: var(--student-surface-soft);
-  color: var(--student-text);
-  background: var(--student-surface);
+  border-color: var(--cbt-ink, #0f172a);
+  color: var(--cbt-ink, #0f172a);
+  background: var(--cbt-surface, #ffffff);
+}
+
+.examShortAnswerInput {
+  width: min(360px, 100%);
+  height: 34px;
+  padding: 0 10px;
+  border: 1.5px solid #64748b;
+  border-radius: 3px;
+  background: var(--cbt-surface, #ffffff);
+  color: var(--cbt-ink, #0f172a);
+  font-size: var(--exam-content-size, 14.5px);
+  font-weight: 600;
+  font-family: inherit;
+  outline: none;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.examShortAnswerInput::placeholder {
+  color: var(--cbt-muted, #64748b);
+  font-weight: 700;
+}
+
+.examShortAnswerInput:focus {
+  border-color: #0284c7;
+  box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.22);
 }
 
 /* 2. Real Exam Table Completion */
@@ -2680,10 +2865,10 @@
 }
 
 .examMatchingDashedSlotFilled {
-  border: 1.5px solid var(--student-surface-soft);
+  border: 1.5px solid var(--cbt-ink, #0f172a);
   border-style: solid;
-  background: var(--student-surface);
-  color: var(--student-text);
+  background: var(--cbt-surface-muted, #f8fafc);
+  color: var(--cbt-ink, #0f172a);
 }
 
 .examMatchingBankCol {
@@ -2953,16 +3138,16 @@
   padding: 10px 20px;
   border-radius: 6px;
   border: none;
-  background: var(--student-surface-soft);
-  color: #ffffff;
+  background: var(--cbt-submit-bg, #0f172a);
+  color: var(--cbt-submit-ink, #ffffff);
   font-size: 14px;
   font-weight: 700;
   cursor: pointer;
-  transition: background 120ms ease;
+  transition: opacity 120ms ease;
 }
 
 .examPartTransitionBtn:hover {
-  background: var(--student-surface-soft);
+  opacity: 0.9;
 }
 
 
@@ -3024,7 +3209,8 @@
   .examHeader { grid-template-columns: 40px minmax(0, 1fr); }
   .headerActions { min-width: 0; flex-wrap: wrap; }
   .fontControls { order: 2; }
-  .workspace, .paneInner { min-width: 0; overflow-wrap: anywhere; }
+  .workspaceContainer, .workspace, .passagePane, .questionsPane, .paneInner { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+  .cbtExamShell .paneInner { padding: 16px 14px 28px; max-width: 100%; box-sizing: border-box; }
 }
 
 .themeDark {
@@ -3041,4 +3227,496 @@
   --student-danger: #FDA4AF;
   --student-warning: #FCD34D;
   --student-info: #93C5FD;
+}
+
+/* ========================================================
+   YOUPASS-INSPIRED PRACTICE MODE (!isExamMode)
+   ======================================================== */
+.ypPracticeShell {
+  --yp-font-family: var(--font-body), "Be Vietnam Pro", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --yp-font-size: 15px;
+  --yp-line-height: 1.72;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  font-family: var(--yp-font-family);
+}
+
+.ypPracticeShell.fontStandard {
+  --yp-font-size: 13.5px;
+  --yp-line-height: 1.65;
+}
+
+.ypPracticeShell.fontLarge {
+  --yp-font-size: 15px;
+  --yp-line-height: 1.72;
+}
+
+.ypPracticeShell.fontExtraLarge {
+  --yp-font-size: 17px;
+  --yp-line-height: 1.78;
+}
+
+.ypPracticeShell.themeStandard {
+  --exam-bg-main: #ffffff;
+  --exam-bg-pane: #ffffff;
+  --exam-bg-questions: #ffffff;
+  --exam-card-bg: #ffffff;
+  --exam-line: #e2e8f0;
+  --exam-soft: #f8fafc;
+  --exam-bar-bg: #f1f5f9;
+  --exam-accent: #8f4458;
+  --exam-accent-dark: #743447;
+  --exam-accent-soft: #fdf2f4;
+  --exam-accent-border: #e9c2cc;
+}
+
+.ypPracticeShell.themeEyeCare {
+  --exam-bg-main: #fbf3e4;
+  --exam-bg-pane: #fbf3e4;
+  --exam-bg-questions: #fbf3e4;
+  --exam-card-bg: #fff9ee;
+  --exam-line: #e6d7bd;
+  --exam-soft: #f4e8d2;
+  --exam-bar-bg: #efe0c5;
+}
+
+.ypPracticeShell.themeDark {
+  --exam-bg-main: #0f172a;
+  --exam-bg-pane: #0f172a;
+  --exam-bg-questions: #0f172a;
+  --exam-card-bg: #1e293b;
+  --exam-line: #334155;
+  --exam-soft: #1e293b;
+  --exam-bar-bg: #1e293b;
+}
+
+.ypPassageInner {
+  width: min(100%, 860px);
+  margin: 0 auto;
+  padding: 28px clamp(20px, 2.5vw, 44px) 72px;
+}
+
+.ypQuestionsInner {
+  width: min(100%, 840px);
+  margin: 0 auto;
+  padding: 24px clamp(18px, 2.4vw, 38px) 64px;
+}
+
+@media (min-width: 901px) {
+  .ypPassageInner {
+    padding-left: clamp(98px, 7.2vw, 120px);
+  }
+}
+
+.ypPracticeShell .questionsPane {
+  border-left: 1px solid var(--exam-line);
+  font-family: var(--yp-font-family);
+  font-size: var(--yp-font-size);
+}
+
+.ypPracticeShell .passageKicker {
+  display: none;
+}
+
+.ypPracticeShell .passagePane h1 {
+  margin: 4px 0 22px;
+  font-family: var(--yp-font-family);
+  font-size: calc(var(--yp-font-size) + 3px);
+  font-weight: 700;
+  line-height: 1.38;
+  letter-spacing: -0.01em;
+  text-align: center;
+  color: var(--exam-ink);
+}
+
+.ypPracticeShell .passageContent {
+  font-family: var(--yp-font-family);
+  font-size: var(--yp-font-size);
+  font-weight: 400;
+  line-height: var(--yp-line-height);
+  color: var(--exam-ink);
+  letter-spacing: normal;
+  word-spacing: normal;
+}
+
+.ypPracticeShell .passageContent :where(p, ul, ol, blockquote) {
+  margin: 0 0 1.15em;
+}
+
+.ypPracticeShell .divider {
+  width: 8px;
+  border-inline: none;
+  background: transparent;
+}
+
+.ypPracticeShell .divider::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  left: 3px;
+  width: 2px;
+  background: var(--exam-line);
+  transition: background 150ms ease;
+}
+
+.ypPracticeShell .divider:hover::before {
+  background: var(--exam-accent);
+}
+
+/* Shared YouPass Academic Typography for Both Reading & Listening Questions */
+.ypQuestionStream {
+  --yp-q-font: var(--yp-font-family, var(--font-body), "Be Vietnam Pro", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+  --yp-q-size: var(--yp-font-size, var(--exam-content-size, 15px));
+  --yp-q-leading: var(--yp-line-height, 1.68);
+  font-family: var(--yp-q-font);
+  font-size: var(--yp-q-size);
+  line-height: var(--yp-q-leading);
+}
+
+.ypQuestionStream .questionGroup {
+  margin-bottom: 24px;
+}
+
+.ypQuestionStream .questionList {
+  gap: 8px;
+}
+
+/* YouPass Clean Question Group Headings */
+.ypGroupHeading {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 16px;
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.ypGroupTitle {
+  margin: 0;
+  font-family: var(--yp-q-font, var(--font-body), sans-serif);
+  font-size: calc(var(--yp-q-size, 15px) + 2px);
+  font-weight: 700;
+  color: var(--exam-ink);
+  letter-spacing: -0.01em;
+  line-height: 1.4;
+}
+
+.ypInstructions {
+  margin: 0;
+  font-family: var(--yp-q-font, var(--font-body), sans-serif);
+  font-size: calc(var(--yp-q-size, 15px) - 0.5px);
+  font-weight: 400;
+  color: var(--exam-ink);
+  line-height: 1.62;
+  white-space: pre-line;
+  opacity: 0.92;
+}
+
+/* YouPass Gap-Fill Badge + Sleek Underline Input */
+.ypGapWrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 5px;
+  vertical-align: middle;
+}
+
+.ypGapBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  border-radius: 9999px;
+  background: var(--exam-accent-soft, #fdf2f4);
+  color: var(--exam-accent, #8f4458);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  transition: all 140ms ease;
+}
+
+.ypGapBadgeActive {
+  background: var(--exam-accent, #8f4458);
+  color: #ffffff;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--exam-accent, #8f4458) 20%, transparent);
+}
+
+.ypGapBadgeFilled {
+  background: var(--exam-accent, #8f4458);
+  color: #ffffff;
+}
+
+.ypGapBadgeFlagged {
+  box-shadow: 0 0 0 2px #f59e0b;
+}
+
+.ypGapInput {
+  width: 128px;
+  min-height: 28px;
+  padding: 2px 6px;
+  border: none;
+  border-bottom: 1.5px solid var(--exam-muted, #64748b);
+  border-radius: 4px 4px 0 0;
+  background: transparent;
+  color: var(--exam-ink, #1e293b);
+  font-family: var(--yp-q-font, var(--font-body), sans-serif);
+  font-size: var(--yp-q-size, 15px);
+  font-weight: 500;
+  text-align: center;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.ypGapInput:hover {
+  background: color-mix(in srgb, var(--exam-accent, #8f4458) 4%, transparent);
+}
+
+.ypGapInput:focus,
+.ypGapInputActive {
+  outline: none;
+  border-bottom: 2px solid var(--exam-accent, #8f4458);
+  background: color-mix(in srgb, var(--exam-accent, #8f4458) 6%, transparent);
+}
+
+.ypGapInputFilled {
+  border-bottom-color: var(--exam-accent, #8f4458);
+}
+
+/* YouPass Single & Multiple Choice Code + Radio */
+.ypMcOptionCode {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  min-width: 18px;
+  font-family: var(--yp-q-font, var(--font-body), sans-serif);
+  font-size: var(--yp-q-size, 15px);
+  font-weight: 600;
+  color: var(--exam-ink);
+  flex-shrink: 0;
+}
+
+/* YouPass Short Answer Borderless Row */
+.ypShortAnswerCard {
+  padding: 10px 6px;
+  border-radius: 8px;
+  border-bottom: none;
+  transition: background-color 150ms ease;
+}
+
+.ypShortAnswerCardActive {
+  background: transparent;
+}
+
+.ypShortAnswerInput {
+  width: min(100%, 340px);
+  min-height: 36px;
+  padding: 4px 8px;
+  border: none;
+  border-bottom: 1.5px solid var(--exam-muted, #64748b);
+  border-radius: 4px 4px 0 0;
+  background: transparent;
+  color: var(--exam-ink);
+  font-family: var(--yp-q-font, var(--font-body), sans-serif);
+  font-size: var(--yp-q-size, 15px);
+  font-weight: 500;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.ypShortAnswerInput:focus {
+  outline: none;
+  border-bottom: 2px solid var(--exam-accent, #8f4458);
+  background: color-mix(in srgb, var(--exam-accent, #8f4458) 5%, transparent);
+}
+
+/* Refined YouPass-style Practice Overrides for Shared Question Classes */
+.circleQuestionBadge {
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  font-size: 12.5px;
+  font-weight: 700;
+  background: var(--exam-accent-soft, #fdf2f4);
+  color: var(--exam-accent, #8f4458);
+  margin-top: 1px;
+  transition: background-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
+}
+
+.circleQuestionBadgeActive {
+  background: var(--exam-accent, #8f4458);
+  color: #ffffff;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--exam-accent, #8f4458) 18%, transparent);
+}
+
+.ypQuestionStream .tfngQuestion,
+.ypQuestionStream .mcQuestion {
+  border-bottom: none;
+  padding: 10px 6px;
+  border-radius: 8px;
+  background: transparent;
+}
+
+.ypQuestionStream .tfngQuestionActive,
+.ypQuestionStream .mcQuestionActive {
+  background: transparent;
+}
+
+.ypQuestionStream .tfngPrompt,
+.ypQuestionStream .mcPromptText,
+.ypQuestionStream .matchingQuestionPrompt,
+.ypQuestionStream .diagramLabelPrompt,
+.ypQuestionStream .shortAnswerPrompt {
+  font-family: var(--yp-q-font);
+  font-size: var(--yp-q-size);
+  font-weight: 400;
+  line-height: 1.62;
+  color: var(--exam-ink);
+}
+
+.ypQuestionStream .mcPromptWrapper,
+.ypQuestionStream .tfngPromptWrapper {
+  align-items: flex-start;
+  gap: 11px;
+}
+
+.ypQuestionStream .radioOptionsList,
+.ypQuestionStream .mcOptionsList {
+  gap: 2px;
+  margin-top: 8px;
+  margin-left: 37px;
+}
+
+.ypQuestionStream .radioOptionRow,
+.ypQuestionStream .mcOptionRow {
+  align-items: center;
+  gap: 9px;
+  padding: 6px 10px;
+  border-radius: 7px;
+}
+
+.ypQuestionStream .radioLabelText {
+  font-family: var(--yp-q-font);
+  font-size: var(--yp-q-size);
+  font-weight: 400;
+  line-height: 1.55;
+  color: var(--exam-ink);
+}
+
+.ypQuestionStream .radioOptionRowChecked .radioLabelText,
+.ypQuestionStream .mcOptionRowChecked .radioLabelText {
+  font-weight: 500;
+  color: var(--exam-ink);
+}
+
+.ypQuestionStream .radioOptionRow:hover,
+.ypQuestionStream .mcOptionRow:hover {
+  background: color-mix(in srgb, var(--exam-accent) 6%, transparent);
+}
+
+.ypQuestionStream .radioOptionRowChecked,
+.ypQuestionStream .mcOptionRowChecked {
+  background: color-mix(in srgb, var(--exam-accent-soft) 75%, transparent);
+}
+
+.ypQuestionStream .circularRadio {
+  width: 17px;
+  height: 17px;
+  border-width: 1.5px;
+  border-color: var(--exam-muted);
+}
+
+.ypQuestionStream .circularRadio:checked {
+  border-color: var(--exam-accent);
+}
+
+.ypQuestionStream .circularRadio:checked::before {
+  width: 8px;
+  height: 8px;
+  background-color: var(--exam-accent);
+}
+
+.ypQuestionStream .cdIeltsTable {
+  border: 1px solid var(--exam-line);
+  font-family: var(--yp-q-font);
+  font-size: var(--yp-q-size);
+  line-height: 1.65;
+}
+
+.ypQuestionStream .cdIeltsTable th {
+  text-align: center;
+  text-transform: none;
+  letter-spacing: normal;
+  font-size: var(--yp-q-size);
+  font-weight: 700;
+  background: var(--exam-card-bg);
+}
+
+.ypQuestionStream .tableWrapper {
+  border-width: 1px;
+  border-radius: 6px;
+  box-shadow: none;
+}
+
+.ypQuestionStream .gapFillCard {
+  border: none;
+  background: transparent;
+  padding: 4px 2px;
+  box-shadow: none;
+}
+
+.ypQuestionStream .gapFillTitle {
+  font-family: var(--yp-q-font);
+  font-size: calc(var(--yp-q-size) + 1.5px);
+  font-weight: 700;
+  border-bottom: none;
+  padding-bottom: 4px;
+  margin-bottom: 10px;
+}
+
+.ypQuestionStream .gapFillBody {
+  font-family: var(--yp-q-font);
+  font-size: var(--yp-q-size);
+  font-weight: 400;
+  line-height: 1.9;
+}
+
+.ypQuestionStream .matchingQuestionItem {
+  border: none;
+  border-bottom: 1px solid color-mix(in srgb, var(--exam-line) 50%, transparent);
+  border-radius: 8px;
+  padding: 10px 6px;
+  background: transparent;
+}
+
+.ypQuestionStream .matchingQuestionItemActive {
+  background: transparent;
+}
+
+.ypQuestionStream .matchingBankSection {
+  background: var(--exam-soft);
+  border: 1px solid var(--exam-line);
+  border-radius: 10px;
+  padding: 14px 16px;
+  font-family: var(--yp-q-font);
+  font-size: var(--yp-q-size);
+}
+
+@media (max-width: 900px) {
+  .ypPracticeShell .workspace {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(220px, 43%) minmax(0, 1fr);
+  }
+  .ypPracticeShell .divider {
+    display: none;
+  }
+  .ypPracticeShell .questionsPane {
+    border-left: none;
+    border-top: 1px solid var(--exam-line);
+  }
+  .ypPassageInner,
+  .ypQuestionsInner {
+    padding: 16px 14px 32px;
+  }
+  .ypGapInput {
+    width: 108px;
+  }
 }

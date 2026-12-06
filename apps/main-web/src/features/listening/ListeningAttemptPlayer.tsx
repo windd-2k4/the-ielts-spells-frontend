@@ -2,12 +2,10 @@
 
 import { useTheme } from "@/features/theme/ThemeContext";
 
-import type { ReadingAnswer, ReadingQuestion, ReadingSection, SaveReadingResponseItem, StudentReadingAttempt } from "@ielts/contracts";
+import type { ReadingAnnotation, ReadingAnnotationColor, ReadingAnswer, ReadingQuestion, ReadingSection, SaveReadingResponseItem, StudentReadingAttempt } from "@ielts/contracts";
 import {
-  ArrowLeft, ArrowRight, CaretLeft, CaretRight, Check, CheckCircle, CircleNotch, Clock, Eye, EyeSlash,
-  FastForward, FileAudio, Flag, Headphones, Pause, Play, Rewind, Sparkle,
-  SpeakerHigh, SpeakerLow, SpeakerSlash,
-  Sun, Moon, Timer, WarningCircle, PaperPlaneTilt,
+  ArrowLeft, ArrowRight, CaretLeft, CaretRight, Check, CircleNotch, Headphones,
+  PaperPlaneTilt, Pause, Play, SpeakerHigh, SpeakerLow, SpeakerSlash, WarningCircle,
 } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -15,6 +13,17 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import type { CSSProperties, MouseEvent as ReactMouseEvent } from "react";
 import { apiMediaUrl, revokeMediaUrl } from "@/lib/api";
 import { StudentSessionGate } from "@/features/student-auth/StudentSessionGate";
+import { PracticeNotesDrawer, ReadingQuestionText, type ReadingTextAnchor } from "@/features/reading/ReadingAnnotations";
+import { ExamBottomBar, ExamPartBanner, ExamTopBar, type ExamNavItem } from "@/features/reading/ExamChrome";
+import {
+  PracticeBottomBar,
+  PracticeExitConfirmModal,
+  PracticeTopBar,
+  PracticeToolsRail,
+  VocabLookupModal,
+  type PracticeColorTheme,
+  type PracticeToolMode,
+} from "@/features/reading/PracticeChrome";
 import { ReadingQuestionGroup } from "@/features/reading/ReadingQuestionGroup";
 import { ReadingStatePanel } from "@/features/reading/ReadingStatePanel";
 import { allReadingQuestions, formatDuration, isAnswered, requestMessage } from "@/features/reading/readingFormat";
@@ -107,16 +116,28 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
   const [activeSectionKey, setActiveSectionKey] = useState("");
   const [activeQuestionKey, setActiveQuestionKey] = useState("");
   const [flaggedKeys, setFlaggedKeys] = useState<Set<string>>(new Set());
-  const [fontScale, setFontScale] = useState<ReadingFontScale>("standard");
+  const [fontScale, setFontScale] = useState<ReadingFontScale>("large");
   const [countdownWarningEnabled, setCountdownWarningEnabled] = useState(true);
   const [colorTheme, setColorTheme] = useState<ColorTheme>("standard");
   const { theme: workspaceTheme, setTheme: setWorkspaceTheme } = useTheme();
-  const effectiveColorTheme = workspaceTheme === "dark" ? "dark" : colorTheme === "dark" ? "standard" : colorTheme;
+  const effectiveColorTheme: PracticeColorTheme = workspaceTheme === "dark" ? "dark" : colorTheme === "dark" ? "standard" : colorTheme;
+
+  const [annotations, setAnnotations] = useState<ReadingAnnotation[]>([]);
+  const [notesOpen, setNotesOpen] = useState(false);
+  const [activeTool, setActiveTool] = useState<PracticeToolMode>("cursor");
+  const [activeHighlightColor, setActiveHighlightColor] = useState<ReadingAnnotationColor>("YELLOW");
+  const [pendingNoteAnchor, setPendingNoteAnchor] = useState<ReadingTextAnchor | null>(null);
+  const [vocabLookup, setVocabLookup] = useState<{ open: boolean; term: string; context: string }>({
+    open: false,
+    term: "",
+    context: "",
+  });
+  const [showExitConfirm, setShowExitConfirm] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [saveState, setSaveState] = useState<SaveState>("idle");
-  const [lastSavedText, setLastSavedText] = useState("");
 
   const [showSubmitModal, setShowSubmitModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -152,7 +173,7 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
         setFontScale(savedScale);
       } else {
         const legacyScale = localStorage.getItem("ielts_exam_font_scale");
-        const migrated = migrateLegacyReadingFontScale(legacyScale);
+        const migrated = legacyScale ? migrateLegacyReadingFontScale(legacyScale) : "large";
         setFontScale(migrated);
         localStorage.setItem(READING_FONT_SCALE_STORAGE_KEY, migrated);
       }
@@ -166,7 +187,18 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
     return () => window.removeEventListener(STUDENT_PREFERENCES_EVENT, syncPreferences);
   }, []);
 
-  const changeTheme = (next: ColorTheme) => {
+  useEffect(() => {
+    const syncFullscreen = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", syncFullscreen);
+    return () => document.removeEventListener("fullscreenchange", syncFullscreen);
+  }, []);
+
+  const toggleFullscreen = async () => {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  };
+
+  const changeTheme = (next: PracticeColorTheme) => {
     setColorTheme(next);
     setWorkspaceTheme(next === "dark" ? "dark" : "light");
     try {
@@ -181,6 +213,49 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
     } catch {}
   };
 
+  const openVocabLookupModal = useCallback((term = "", context = "") => {
+    const browserSelection = typeof window !== "undefined" ? window.getSelection()?.toString().trim() ?? "" : "";
+    const resolvedTerm = term.trim() || (browserSelection.length <= 60 ? browserSelection : "");
+    setVocabLookup({ open: true, term: resolvedTerm, context });
+  }, []);
+
+  useEffect(() => {
+    if (isExamMode) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      const key = event.key.toLowerCase();
+      if (key === "escape") {
+        setActiveTool("cursor");
+      } else if (key === "h") {
+        event.preventDefault();
+        setActiveTool((curr) => (curr === "highlight" ? "cursor" : "highlight"));
+      } else if (key === "n") {
+        event.preventDefault();
+        setNotesOpen((open) => {
+          const nextOpen = !open;
+          setActiveTool(nextOpen ? "note" : "cursor");
+          return nextOpen;
+        });
+      } else if (key === "t") {
+        event.preventDefault();
+        setActiveTool("vocab");
+        openVocabLookupModal();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isExamMode, openVocabLookupModal]);
+
   // Load Attempt
   const loadAttempt = useCallback(async () => {
     setLoading(true);
@@ -188,6 +263,7 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
     try {
       const res = await resumeReadingAttempt(attemptId, "listening");
       setAttempt(res);
+      setAnnotations(res.annotations ?? []);
       if (typeof window !== "undefined") {
         const savedMode = localStorage.getItem(`ielts_attempt_mode_${attemptId}`) || localStorage.getItem(`ielts_test_mode_${res.testVersionId}`);
         if (savedMode === "exam") {
@@ -197,6 +273,10 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
 
       if (res.sections.length > 0) {
         setActiveSectionKey((prev) => prev || res.sections[0].key);
+        const firstQuestion = res.sections[0]?.questionGroups?.[0]?.questions?.[0];
+        if (firstQuestion) {
+          setActiveQuestionKey((prev) => prev || firstQuestion.key);
+        }
       }
 
       // Initialize answers from saved responses
@@ -312,12 +392,20 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
   const togglePlay = useCallback(() => {
     const player = audioRef.current;
     if (!player) return;
+    if (!audioObjectUrl && !activeSection?.audioUrl) {
+      setAudioError("Bài nghe này chưa có file audio khả dụng.");
+      return;
+    }
     if (player.paused) {
-      void player.play();
+      setAudioError("");
+      void player.play().catch(() => {
+        setIsPlaying(false);
+        setAudioError("Không thể phát file audio này.");
+      });
     } else {
       player.pause();
     }
-  }, []);
+  }, [activeSection?.audioUrl, audioObjectUrl]);
 
   const changeVolume = useCallback((val: number) => {
     const clamped = Math.max(0, Math.min(1, val));
@@ -369,7 +457,9 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
     seekTo(secs);
     const player = audioRef.current;
     if (player && player.paused) {
-      void player.play();
+      void player.play().catch(() => {
+        setIsPlaying(false);
+      });
     }
   }, [seekTo]);
 
@@ -441,24 +531,11 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
   // Autosave answers
   const dirtyAnswersRef = useRef<Record<string, ReadingAnswer>>({});
   const clientRevisionRef = useRef(1);
-
-  const handleAnswer = useCallback((questionKey: string, answer: ReadingAnswer) => {
-    setAnswers((prev) => ({ ...prev, [questionKey]: answer }));
-    dirtyAnswersRef.current[questionKey] = answer;
-    setSaveState("saving");
-  }, []);
-
-  const handleToggleFlag = useCallback((questionKey: string) => {
-    setFlaggedKeys((prev) => {
-      const next = new Set(prev);
-      if (next.has(questionKey)) next.delete(questionKey);
-      else next.add(questionKey);
-      return next;
-    });
-  }, []);
+  const saveTimerRef = useRef<number | undefined>(undefined);
 
   // Flush save
   const flushSave = useCallback(async () => {
+    window.clearTimeout(saveTimerRef.current);
     const dirty = dirtyAnswersRef.current;
     const keys = Object.keys(dirty);
     if (!keys.length) return;
@@ -473,7 +550,6 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
     try {
       await saveReadingResponses(attemptId, { responses: items }, "listening");
       setSaveState("saved");
-      setLastSavedText(new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }));
     } catch {
       setSaveState("failed");
       // Re-queue failed items
@@ -483,11 +559,41 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
     }
   }, [attemptId]);
 
+  const handleAnswer = useCallback((questionKey: string, answer: ReadingAnswer) => {
+    setAnswers((prev) => ({ ...prev, [questionKey]: answer }));
+    dirtyAnswersRef.current[questionKey] = answer;
+    setSaveState("saving");
+    window.clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = window.setTimeout(() => {
+      void flushSave();
+    }, 900);
+  }, [flushSave]);
+
+  const handleToggleFlag = useCallback((questionKey: string) => {
+    setFlaggedKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(questionKey)) next.delete(questionKey);
+      else next.add(questionKey);
+      return next;
+    });
+  }, []);
+
   useEffect(() => {
     const interval = setInterval(() => {
       void flushSave();
     }, 2500);
-    return () => clearInterval(interval);
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (Object.keys(dirtyAnswersRef.current).length > 0) {
+        event.preventDefault();
+        event.returnValue = "";
+      }
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => {
+      clearInterval(interval);
+      window.clearTimeout(saveTimerRef.current);
+      window.removeEventListener("beforeunload", onBeforeUnload);
+    };
   }, [flushSave]);
 
   // Countdown timer
@@ -519,17 +625,114 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
     }
   }, [attemptId, flushSave, router]);
 
-  const exitPlayer = useCallback(async (event: ReactMouseEvent<HTMLAnchorElement>) => {
-    event.preventDefault();
+  const confirmExitPlayer = useCallback(async () => {
     setTimerRunning(false);
     try {
+      await flushSave();
       await pauseReadingAttempt(attemptId, "listening");
     } catch {
       // Navigation still proceeds; pagehide keeps a second chance to persist the pause.
     } finally {
       router.push("/student/practice?skill=LISTENING");
     }
-  }, [attemptId, router]);
+  }, [attemptId, flushSave, router]);
+
+  const exitPlayer = useCallback(async (event: ReactMouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault();
+    await confirmExitPlayer();
+  }, [confirmExitPlayer]);
+
+  const switchToExamMode = useCallback(() => {
+    setIsExamMode(true);
+    setHasStartedAudio(true);
+    setActiveTool("cursor");
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem(`ielts_attempt_mode_${attemptId}`, "exam");
+        if (attempt?.testVersionId) {
+          localStorage.setItem(`ielts_test_mode_${attempt.testVersionId}`, "exam");
+        }
+      } catch {}
+    }
+  }, [attempt?.testVersionId, attemptId]);
+
+  const switchToPracticeMode = useCallback(() => {
+    setIsExamMode(false);
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem(`ielts_attempt_mode_${attemptId}`, "practice");
+        if (attempt?.testVersionId) {
+          localStorage.setItem(`ielts_test_mode_${attempt.testVersionId}`, "practice");
+        }
+      } catch {}
+    }
+  }, [attempt?.testVersionId, attemptId]);
+
+  const handleSelectSection = useCallback((section: ReadingSection) => {
+    setActiveSectionKey(section.key);
+    const firstQ = section.questionGroups.flatMap((g) => g.questions)[0];
+    if (firstQ) setActiveQuestionKey(firstQ.key);
+  }, []);
+
+  const examQuestionItems = useMemo(() => {
+    if (!activeSection) return [];
+    const items: Array<ExamNavItem & { questionKeys: string[] }> = [];
+    for (const group of activeSection.questionGroups) {
+      if (group.typeFormat === "MULTIPLE_ANSWERS") {
+        const requiredCount =
+          typeof group.answerConfig?.requiredAnswerCount === "number" && group.answerConfig.requiredAnswerCount > 1
+            ? group.answerConfig.requiredAnswerCount
+            : 2;
+        for (let i = 0; i < group.questions.length; i += requiredCount) {
+          const cluster = group.questions.slice(i, i + requiredCount);
+          const first = cluster[0];
+          const last = cluster.at(-1) ?? first;
+          const label = first.number === last.number ? String(first.number) : `${first.number}–${last.number}`;
+          const qKeys = cluster.map((q) => q.key);
+          items.push({
+            key: qKeys.join("-"),
+            label,
+            questionKeys: qKeys,
+            firstQuestion: first,
+            isAnswered: cluster.some((q) => isAnswered(answers[q.key])),
+            isActive: qKeys.includes(activeQuestionKey),
+            isFlagged: cluster.some((q) => flaggedKeys.has(q.key)),
+          });
+        }
+      } else {
+        for (const q of group.questions) {
+          items.push({
+            key: q.key,
+            label: String(q.number),
+            questionKeys: [q.key],
+            firstQuestion: q,
+            isAnswered: isAnswered(answers[q.key]),
+            isActive: q.key === activeQuestionKey,
+            isFlagged: flaggedKeys.has(q.key),
+          });
+        }
+      }
+    }
+    return items;
+  }, [activeSection, answers, activeQuestionKey, flaggedKeys]);
+
+  const currentExamItemIndex = examQuestionItems.findIndex(
+    (item) => item.isActive || item.questionKeys.includes(activeQuestionKey),
+  );
+
+  const handlePrevExamItem = useCallback(() => {
+    if (currentExamItemIndex > 0) {
+      const prevItem = examQuestionItems[currentExamItemIndex - 1];
+      if (prevItem) selectQuestion(prevItem.firstQuestion);
+    }
+  }, [currentExamItemIndex, examQuestionItems, selectQuestion]);
+
+  const handleNextExamItem = useCallback(() => {
+    if (currentExamItemIndex >= 0 && currentExamItemIndex < examQuestionItems.length - 1) {
+      const nextItem = examQuestionItems[currentExamItemIndex + 1];
+      if (nextItem) selectQuestion(nextItem.firstQuestion);
+    }
+  }, [currentExamItemIndex, examQuestionItems, selectQuestion]);
 
   // Statistics for submission
   const stats = useMemo(() => {
@@ -592,9 +795,14 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
   const currentDuration = audioDuration || (activeSection?.audioDurationSeconds ?? 0);
   const seekPercent = currentDuration > 0 ? Math.min(100, Math.max(0, (currentTime / currentDuration) * 100)) : 0;
   const volumePercent = (isMuted ? 0 : volume) * 100;
+  const currentQuestion = allQuestions[currentIndex] ?? allQuestions[0] ?? null;
+  const activeSectionQuestions = activeSection?.questionGroups.flatMap((g) => g.questions) ?? [];
+  const firstPartQ = activeSectionQuestions[0]?.number;
+  const lastPartQ = activeSectionQuestions.at(-1)?.number;
+  const partQuestionRange = firstPartQ && lastPartQ ? `${firstPartQ}–${lastPartQ}` : "các câu hỏi";
 
   return (
-    <div className={`${styles.examShell} ${themeClass} ${fontClass}`} style={examStyle}>
+    <div className={`${styles.examShell} ${isExamMode ? styles.cbtExamShell : styles.ypListeningShell} ${themeClass} ${fontClass}`} style={examStyle}>
       {/* Hidden HTML5 Audio Element */}
       {audioObjectUrl ? (
         <audio
@@ -674,59 +882,41 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
 
       {isExamMode ? (
         <>
-          {/* Real Exam Mode Header */}
-          <header className={styles.examTopBar}>
-            <div className={styles.examTopLeft}>
-              <Link href="/student/practice?skill=LISTENING" onClick={exitPlayer} className={styles.backBtn} title="Quay về danh mục" style={{ color: "#cbd5e1" }}>
-                <ArrowLeft size={16} />
-              </Link>
-              <span className={styles.examTopTitle}>{attempt.title}</span>
-              <span className={styles.examTopSectionBadge}>{activeSection?.title || "Part 1"}</span>
-            </div>
+          {/* Official CBT Exam Header & Instruction Banner */}
+          <ExamTopBar
+            title={attempt.title}
+            skill="LISTENING"
+            remainingSeconds={secondsRemaining}
+            hideTimer={hideTimer}
+            onToggleHideTimer={() => setHideTimer((prev) => !prev)}
+            countdownWarning={countdownWarningEnabled}
+            saveState={saveState}
+            onRetrySave={() => void flushSave()}
+            notesOpen={notesOpen}
+            annotationsCount={annotations.length}
+            onToggleNotes={() => setNotesOpen((prev) => !prev)}
+            colorTheme={effectiveColorTheme}
+            onChangeColorTheme={changeTheme}
+            fontScale={fontScale}
+            onChangeFontScale={changeFontScale}
+            isFullscreen={isFullscreen}
+            onToggleFullscreen={() => void toggleFullscreen()}
+            onSwitchToPracticeMode={switchToPracticeMode}
+            onRequestExit={() => setShowExitConfirm(true)}
+            onRequestSubmit={() => setShowSubmitModal(true)}
+            isSubmitting={submitting}
+            audioPlaying={isPlaying}
+            audioMuted={isMuted}
+            audioVolume={volume}
+            onToggleAudioMute={toggleMute}
+            onChangeAudioVolume={changeVolume}
+          />
 
-            <div className={styles.examTopCenter}>
-              <div className={styles.examAudioIndicator}>
-                <SpeakerHigh size={16} weight="fill" />
-                <span>{isPlaying ? "Audio đang phát" : "Audio bài nghe"}</span>
-                <input
-                  type="range"
-                  min={0}
-                  max={1}
-                  step={0.05}
-                  value={isMuted ? 0 : volume}
-                  onChange={(e) => changeVolume(Number(e.target.value))}
-                  style={{ width: 68, accentColor: "#38bdf8", cursor: "pointer" }}
-                  title={`Âm lượng: ${Math.round((isMuted ? 0 : volume) * 100)}%`}
-                  aria-label="Chỉnh âm lượng"
-                />
-              </div>
-            </div>
-
-            <div className={styles.examTopRight}>
-              {secondsRemaining != null ? (
-                <span className={styles.examTimerText}>
-                  {hideTimer ? "--:--" : `${Math.floor(secondsRemaining / 60)} phút còn lại`}
-                </span>
-              ) : null}
-
-              <div className={styles.appearanceGroup} style={{ background: "#1e293b", borderColor: "#334155" }}>
-                <div className={styles.fontControls} role="group" aria-label="Cỡ chữ nội dung bài thi">
-                  {READING_FONT_SCALE_OPTIONS.map((option) => (
-                    <button
-                      key={option.value}
-                      type="button"
-                      onClick={() => changeFontScale(option.value)}
-                      aria-pressed={fontScale === option.value}
-                      style={{ color: fontScale === option.value ? "#38bdf8" : "#94a3b8" }}
-                      title={`${option.label}: ${option.pixels} px`}
-                    >
-                      {option.glyph}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </header>
+          <ExamPartBanner
+            partNumber={activeSection?.sectionNo ?? currentSectionIndex + 1}
+            skill="LISTENING"
+            questionRangeText={partQuestionRange}
+          />
 
           {/* Real Exam Workspace */}
           <main className={styles.examWorkspaceSingle}>
@@ -744,13 +934,32 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
                     skill="LISTENING"
                     onSeekAudio={seekTo}
                     isExamMode={true}
+                    renderQuestionPrompt={(question, displayedText) => {
+                      const text = displayedText ?? question.prompt;
+                      return text ? (
+                        <ReadingQuestionText
+                          attemptId={attemptId}
+                          sectionKey={activeSection.key}
+                          questionNumber={question.number}
+                          text={text}
+                          annotations={annotations}
+                          onAnnotationsChange={setAnnotations}
+                          skill="listening"
+                          examMode={true}
+                          onRequestNote={(anchor) => {
+                            setPendingNoteAnchor(anchor);
+                            setNotesOpen(true);
+                          }}
+                        />
+                      ) : null;
+                    }}
                   />
                 </div>
               ))}
 
               {nextSection ? (
                 <div className={styles.examPartTransitionCard}>
-                  <h4 className={styles.examPartTransitionTitle}>Đã hoàn thành {activeSection?.title || "Part"}</h4>
+                  <h4 className={styles.examPartTransitionTitle}>Đã hoàn thành {activeSection?.title || `Part ${currentSectionIndex + 1}`}</h4>
                   <p className={styles.examPartTransitionNotice}>Nhấn &quot;Tiếp tục&quot; để chuyển sang phần thi tiếp theo.</p>
                   <button
                     type="button"
@@ -765,332 +974,85 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
             </div>
           </main>
 
-          {/* Real Exam Bottom Navigation Bar */}
-          <footer className={styles.examBottomBar} role="navigation" aria-label="Điều hướng câu hỏi">
-            <div className={styles.examBottomLeft}>
-              {attempt.sections.map((section, idx) => {
-                const active = section.key === activeSection?.key;
-                const sectionQuestions = section.questionGroups.flatMap((g) => g.questions);
-                const answeredCount = sectionQuestions.filter((q) => isAnswered(answers[q.key])).length;
-                return (
-                  <button
-                    key={section.key}
-                    type="button"
-                    onClick={() => {
-                      setActiveSectionKey(section.key);
-                      const firstQ = sectionQuestions[0];
-                      if (firstQ) selectQuestion(firstQ);
-                    }}
-                    className={`${styles.examBottomPartTab} ${active ? styles.examBottomPartTabActive : ""}`}
-                  >
-                    <span>{section.title || `Part ${idx + 1}`}</span>
-                    <span className={styles.examBottomPartBadge}>{answeredCount}/{sectionQuestions.length}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className={styles.examBottomQuestionsTrack}>
-              {activeSection?.questionGroups.flatMap((g) => g.questions).map((q) => {
-                const isAns = isAnswered(answers[q.key]);
-                const isAct = activeQuestionKey === q.key;
-                const isFlg = flaggedKeys.has(q.key);
-
-                return (
-                  <button
-                    key={q.key}
-                    type="button"
-                    onClick={() => selectQuestion(q)}
-                    className={`${styles.examBottomQBtn} ${isAct ? styles.examBottomQBtnActive : ""} ${isAns ? styles.examBottomQBtnAnswered : ""} ${isFlg ? styles.examBottomQBtnFlagged : ""}`}
-                    title={`Câu ${q.number}${isAns ? " (Đã làm)" : ""}${isFlg ? " (Đánh dấu xem lại)" : ""}`}
-                  >
-                    {q.number}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className={styles.examBottomRight}>
-              <button
-                type="button"
-                onClick={handlePrevQuestion}
-                disabled={currentIndex <= 0}
-                className={styles.examBottomNavArrow}
-                title="Câu trước"
-                aria-label="Câu trước"
-              >
-                <CaretLeft size={20} weight="bold" />
-              </button>
-              <button
-                type="button"
-                onClick={handleNextQuestion}
-                disabled={currentIndex >= allQuestions.length - 1}
-                className={styles.examBottomNavArrow}
-                title="Câu tiếp theo"
-                aria-label="Câu tiếp theo"
-              >
-                <CaretRight size={20} weight="bold" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowSubmitModal(true)}
-                className={styles.examBottomSubmitBtn}
-                title="Nộp bài thi"
-                aria-label="Nộp bài thi"
-              >
-                <Check size={20} weight="bold" />
-              </button>
-            </div>
-          </footer>
+          {/* Official CBT Bottom Navigation Bar */}
+          <ExamBottomBar
+            sections={attempt.sections}
+            activeSectionKey={activeSection?.key ?? ""}
+            answers={answers}
+            navItems={examQuestionItems}
+            onSelectSection={handleSelectSection}
+            onGoToQuestion={(_section, question) => selectQuestion(question)}
+            onPrev={handlePrevExamItem}
+            onNext={handleNextExamItem}
+            canPrev={currentExamItemIndex > 0}
+            canNext={currentExamItemIndex >= 0 && currentExamItemIndex < examQuestionItems.length - 1}
+            currentQuestionNumber={currentQuestion?.number ?? null}
+            currentQuestionFlagged={currentQuestion ? flaggedKeys.has(currentQuestion.key) : false}
+            onToggleCurrentFlag={() => {
+              if (currentQuestion?.key) handleToggleFlag(currentQuestion.key);
+            }}
+            onRequestSubmit={() => setShowSubmitModal(true)}
+            isSubmitting={submitting}
+          />
         </>
       ) : (
         <>
-          {/* Top Header */}
-          <header className={styles.header}>
-            <div className={styles.headerLeft}>
-              <Link href="/student/practice?skill=LISTENING" onClick={exitPlayer} className={styles.backBtn} title="Quay về danh mục">
-                <ArrowLeft size={16} />
-              </Link>
-              <span className={styles.skillBadge}><Headphones size={14} weight="fill" /> IELTS Listening</span>
-              <h1 className={styles.testTitle}>{attempt.title}</h1>
-            </div>
+          <PracticeTopBar
+            title={attempt.title}
+            remainingSeconds={secondsRemaining}
+            hideTimer={hideTimer}
+            onToggleHideTimer={() => setHideTimer((prev) => !prev)}
+            countdownWarning={countdownWarningEnabled}
+            saveState={saveState}
+            onRetrySave={() => void flushSave()}
+            notesOpen={notesOpen}
+            annotationsCount={annotations.length}
+            onToggleNotes={() => setNotesOpen((prev) => !prev)}
+            colorTheme={effectiveColorTheme}
+            onChangeColorTheme={changeTheme}
+            fontScale={fontScale}
+            onChangeFontScale={changeFontScale}
+            isFullscreen={isFullscreen}
+            onToggleFullscreen={() => void toggleFullscreen()}
+            onSwitchToExamMode={switchToExamMode}
+            onRequestExit={() => setShowExitConfirm(true)}
+          />
 
-            <div className={styles.headerCenter}>
-              {secondsRemaining != null ? (
-                <div className={`${styles.timer} ${countdownWarningEnabled && secondsRemaining < 300 ? styles.timerWarning : ""}`}>
-                  <Clock size={16} />
-                  <span>{hideTimer ? "--:--" : formatDuration(secondsRemaining)}</span>
-                  <button
-                    type="button"
-                    onClick={() => setHideTimer((prev) => !prev)}
-                    style={{ background: "none", border: "none", cursor: "pointer", color: "inherit", padding: 0 }}
-                    title={hideTimer ? "Hiện đồng hồ" : "Ẩn đồng hồ"}
-                  >
-                    {hideTimer ? <EyeSlash size={14} /> : <Eye size={14} />}
-                  </button>
+          <PracticeToolsRail
+            activeTool={activeTool}
+            onChangeTool={setActiveTool}
+            activeHighlightColor={activeHighlightColor}
+            onChangeHighlightColor={setActiveHighlightColor}
+            onOpenNotes={() => setNotesOpen(true)}
+            onOpenVocabLookup={() => openVocabLookupModal()}
+          />
+
+          {/* Spacious Centered Single-Column Workspace (YouPass Listening Practice) */}
+          <main className={styles.ypListeningWorkspace}>
+            <div className={styles.ypListeningInner}>
+              {activeSection ? (
+                <div className={styles.ypSectionHeader}>
+                  <div className={styles.ypSectionTitleWrap}>
+                    <span className={styles.ypSectionPill}>Part {activeSection.sectionNo}</span>
+                    <h2 className={styles.ypSectionTitle}>{activeSection.title || `Part ${activeSection.sectionNo}`}</h2>
+                  </div>
+                  {activeSection.audioFilename ? (
+                    <span style={{ fontSize: 12, color: "var(--exam-muted)", fontWeight: 600 }}>
+                      {audioLoading ? "Đang tải audio..." : activeSection.audioFilename}
+                    </span>
+                  ) : null}
                 </div>
               ) : null}
-            </div>
 
-            <div className={styles.headerRight}>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsExamMode(true);
-                  setHasStartedAudio(true);
-                  if (typeof window !== "undefined") {
-                    try {
-                      localStorage.setItem(`ielts_attempt_mode_${attemptId}`, "exam");
-                      if (attempt?.testVersionId) {
-                        localStorage.setItem(`ielts_test_mode_${attempt.testVersionId}`, "exam");
-                      }
-                    } catch {}
-                  }
-                }}
-                className={styles.iconBtn}
-                style={{ width: "auto", padding: "0 10px", fontSize: 12, fontWeight: 700 }}
-                title="Chuyển sang Giao diện Thi thật"
-              >
-                Thi thật
-              </button>
-
-              <div className={styles.appearanceGroup}>
-                <div className={styles.fontControls} role="group" aria-label="Cỡ chữ nội dung bài thi">
-                  {READING_FONT_SCALE_OPTIONS.map((option) => (
-                    <button key={option.value} type="button" onClick={() => changeFontScale(option.value)} aria-pressed={fontScale === option.value} aria-label={`Cỡ chữ ${option.label}, ${option.pixels} pixel`} title={`${option.label}: ${option.pixels} px`}>
-                      {option.glyph}
-                    </button>
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => changeTheme(effectiveColorTheme === "dark" ? "standard" : effectiveColorTheme === "eye-care" ? "dark" : "eye-care")}
-                  className={styles.iconBtn}
-                  title="Đổi giao diện màu"
-                >
-                  {effectiveColorTheme === "dark" ? <Moon size={16} weight="fill" /> : effectiveColorTheme === "eye-care" ? <Sun size={16} weight="duotone" /> : <Sun size={16} />}
-                </button>
-              </div>
-
-              <span className={styles.saveIndicator}>
-                {saveState === "saving" ? <CircleNotch size={14} className="animate-spin" /> : saveState === "saved" ? <CheckCircle size={14} color="#10b981" /> : null}
-                {saveState === "saving" ? "Đang lưu..." : saveState === "saved" ? `Đã lưu ${lastSavedText}` : ""}
-              </span>
-
-              <button
-                type="button"
-                onClick={() => setShowSubmitModal(true)}
-                className={styles.submitBtn}
-              >
-                <PaperPlaneTilt size={16} weight="fill" /> Nộp bài
-              </button>
-            </div>
-          </header>
-
-          {/* Part Navigation Tabs */}
-          <nav className={styles.partTabsBar} aria-label="Danh sách phần nghe">
-            {attempt.sections.map((section, idx) => {
-              const active = section.key === activeSection?.key;
-              const sectionQuestions = section.questionGroups.flatMap((g) => g.questions);
-              const answeredCount = sectionQuestions.filter((q) => isAnswered(answers[q.key])).length;
-              return (
-                <button
-                  key={section.key}
-                  type="button"
-                  onClick={() => setActiveSectionKey(section.key)}
-                  className={`${styles.partTab} ${active ? styles.partTabActive : ""}`}
-                >
-                  <span>{section.title || `Part ${idx + 1}`}</span>
-                  <span className={styles.partTabBadge}>{answeredCount}/{sectionQuestions.length}</span>
-                </button>
-              );
-            })}
-          </nav>
-
-          {/* Main Workspace: Split Left (Audio Player) and Right (Questions) */}
-          <main className={styles.workspace}>
-            {/* Left Panel: Audio Player */}
-            <section className={styles.leftPanel}>
-              {/* Audio Card */}
-              <div className={styles.audioCard}>
-                <div className={styles.audioHeader}>
-                  <div className={styles.audioIcon}><Headphones size={22} weight="fill" /></div>
-                  <div className={styles.audioInfo}>
-                    <h2 className={styles.audioPartTitle}>{activeSection?.title ?? "Audio bài nghe"}</h2>
-                    <p className={styles.audioFilename}>
-                      {audioLoading ? "Đang tải audio..." : activeSection?.audioFilename || "File ghi âm IELTS Listening"}
-                    </p>
-                  </div>
-                </div>
-
-                {audioError ? (
-                  <p role="alert" style={{ color: "#dc2626", fontSize: 12, margin: "8px 0" }}>
-                    <WarningCircle size={14} style={{ display: "inline", marginRight: 4 }} />
-                    {audioError}
-                  </p>
-                ) : null}
-
-                {/* Seek Bar */}
-                <div className={styles.audioBar}>
-                  <input
-                    type="range"
-                    min={0}
-                    max={Math.max(1, currentDuration)}
-                    step={0.1}
-                    value={Math.min(currentTime, currentDuration || currentTime)}
-                    onChange={(e) => seekTo(Number(e.target.value))}
-                    disabled={!audioObjectUrl}
-                    aria-label="Vị trí phát audio"
-                    className={styles.rangeInput}
-                    style={{ "--seek-percent": `${seekPercent}%` } as React.CSSProperties}
-                  />
-                  <div className={styles.timeDisplay}>
-                    <span>{formatTime(currentTime)}</span>
-                    <span>{formatTime(currentDuration)}</span>
-                  </div>
-                </div>
-
-                {/* Controls: Left (Volume) - Center (Rewind 5s / Play / Forward 5s) - Right (Speed Pill) */}
-                <div className={styles.audioControls}>
-                  {/* Left: Volume control */}
-                  <div className={styles.volumeGroup}>
-                    <button
-                      type="button"
-                      className={styles.volumeBtn}
-                      onClick={toggleMute}
-                      title={isMuted || volume === 0 ? "Bật âm thanh" : "Tắt âm thanh"}
-                      aria-label="Điều chỉnh âm lượng"
-                    >
-                      {isMuted || volume === 0 ? (
-                        <SpeakerSlash size={18} weight="bold" />
-                      ) : volume < 0.4 ? (
-                        <SpeakerLow size={18} weight="bold" />
-                      ) : (
-                        <SpeakerHigh size={18} weight="bold" />
-                      )}
-                    </button>
-
-                    <div className={styles.volumeTrackWrapper} title={`Âm lượng: ${Math.round(volumePercent)}%`}>
-                      <input
-                        type="range"
-                        min={0}
-                        max={1}
-                        step={0.01}
-                        value={isMuted ? 0 : volume}
-                        onChange={(e) => changeVolume(Number(e.target.value))}
-                        className={styles.volumeInput}
-                        style={{ "--volume-percent": `${volumePercent}%` } as React.CSSProperties}
-                        aria-label="Thanh âm lượng"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Center: Playback group */}
-                  <div className={styles.playbackGroup}>
-                    <button
-                      type="button"
-                      disabled={!audioObjectUrl}
-                      onClick={() => seekTo(currentTime - 5)}
-                      aria-label="Lùi 5 giây"
-                      className={styles.seekBtn}
-                      title="Lùi 5 giây"
-                    >
-                      <RotateLeft5Icon size={20} />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={!audioObjectUrl}
-                      onClick={togglePlay}
-                      aria-label={isPlaying ? "Tạm dừng" : "Phát audio"}
-                      className={styles.playBtn}
-                      title={isPlaying ? "Tạm dừng" : "Phát"}
-                    >
-                      {isPlaying ? <Pause size={20} weight="fill" /> : <Play size={20} weight="fill" />}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={!audioObjectUrl}
-                      onClick={() => seekTo(currentTime + 5)}
-                      aria-label="Tiến 5 giây"
-                      className={styles.seekBtn}
-                      title="Tiến 5 giây"
-                    >
-                      <RotateRight5Icon size={20} />
-                    </button>
-                  </div>
-
-                  {/* Right: Speed Pill */}
-                  <div className={styles.speedGroup}>
-                    <button
-                      type="button"
-                      className={styles.speedPillBtn}
-                      onClick={cycleSpeed}
-                      title="Nhấn để đổi tốc độ phát"
-                      aria-label={`Tốc độ phát ${playbackSpeed}x`}
-                    >
-                      <Timer size={14} weight="bold" />
-                      <span>{playbackSpeed}x</span>
-                    </button>
-                  </div>
-                </div>
-
-                <div className={styles.audioNotice}>
-                  💡 <strong>Lưu ý:</strong> Trong kỳ thi IELTS thật, bạn chỉ được nghe 1 lần. Khi tự luyện, bạn có thể nghe lại và tùy chỉnh tốc độ phù hợp.
-                </div>
-              </div>
-            </section>
-
-            {/* Right Panel: Questions */}
-            <section className={styles.rightPanel}>
-              <div className={styles.questionsContainer}>
+              <div className={styles.ypGroupsStack}>
                 {activeSection?.questionGroups.map((group) => (
-                  <div key={group.key} className={styles.groupWrapper}>
+                  <div key={group.key}>
                     {group.answerConfig && typeof group.answerConfig.linkedAudioTimestamp === "string" && group.answerConfig.linkedAudioTimestamp ? (
                       <div style={{ marginBottom: 8, display: "flex", justifyContent: "flex-end" }}>
                         <button
                           type="button"
                           onClick={() => jumpToTimestamp(String(group.answerConfig.linkedAudioTimestamp))}
-                          className={styles.jumpTimestampBtn}
+                          className={styles.ypTimestampBtn}
                         >
                           <Play size={12} weight="fill" />
                           <span>[{String(group.answerConfig.linkedAudioTimestamp)}] Nghe đoạn này</span>
@@ -1107,138 +1069,200 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
                       onToggleFlag={handleToggleFlag}
                       skill="LISTENING"
                       onSeekAudio={seekTo}
+                      isExamMode={false}
+                      renderQuestionPrompt={(question, displayedText) => {
+                        const text = displayedText ?? question.prompt;
+                        return text ? (
+                          <ReadingQuestionText
+                            attemptId={attemptId}
+                            sectionKey={activeSection.key}
+                            questionNumber={question.number}
+                            text={text}
+                            annotations={annotations}
+                            onAnnotationsChange={setAnnotations}
+                            skill="listening"
+                            activeTool={activeTool}
+                            activeHighlightColor={activeHighlightColor}
+                            onLookupVocab={openVocabLookupModal}
+                            onRequestNote={(anchor) => {
+                              setPendingNoteAnchor(anchor);
+                              setNotesOpen(true);
+                            }}
+                          />
+                        ) : null;
+                      }}
                     />
                   </div>
                 ))}
               </div>
-            </section>
-
-            {/* Right Sidebar: Sticky Exam Card (Study4 style) */}
-            <aside className={styles.examSidebar} aria-label="Bảng điều khiển bài thi">
-              <div className={styles.sidebarCard}>
-                {/* 1. Timer */}
-                <div className={styles.sidebarTimerBlock}>
-                  <span className={styles.sidebarTimerLabel}>Thời gian làm bài:</span>
-                  <span className={`${styles.sidebarTimerValue} ${countdownWarningEnabled && secondsRemaining !== null && secondsRemaining <= 300 ? styles.timerWarning : ""}`}>
-                    <Clock size={18} weight="bold" />
-                    {secondsRemaining !== null ? formatTime(secondsRemaining) : "00:00"}
-                  </span>
-                </div>
-
-                {/* 2. Prominent Submit Button */}
-                <button
-                  type="button"
-                  onClick={() => setShowSubmitModal(true)}
-                  className={styles.sidebarSubmitBtn}
-                >
-                  <PaperPlaneTilt size={16} weight="fill" />
-                  NỘP BÀI
-                </button>
-
-                {/* 3. Autosave info & Hint */}
-                <div className={styles.sidebarMeta}>
-                  <div className={styles.sidebarSaveRow}>
-                    {saveState === "saving" ? (
-                      <CircleNotch size={14} className="animate-spin text-blue-500" />
-                    ) : (
-                      <CheckCircle size={14} weight="fill" color="#10b981" />
-                    )}
-                    <span>
-                      {saveState === "saving"
-                        ? "Đang lưu bài làm..."
-                        : saveState === "saved"
-                        ? `Đã lưu ${lastSavedText || "tự động"}`
-                        : "Tự động lưu bài làm"}
-                    </span>
-                  </div>
-                  <p className={styles.sidebarHint}>
-                    <em>Chú ý: bạn có thể click vào số thứ tự câu hỏi trong bài để đánh dấu review</em>
-                  </p>
-                </div>
-
-                {/* 4. Section & 5-Column Question Grid */}
-                <div className={styles.sidebarSectionsList}>
-                  {attempt.sections.map((section, idx) => {
-                    const sectionQuestions = section.questionGroups.flatMap((g) => g.questions);
-                    const isCurrentSec = section.key === activeSection?.key;
-                    const answeredCount = sectionQuestions.filter((q) => isAnswered(answers[q.key])).length;
-
-                    return (
-                      <div key={section.key} className={styles.sidebarPartSection}>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setActiveSectionKey(section.key);
-                            const firstQ = sectionQuestions[0];
-                            if (firstQ) {
-                              selectQuestion(firstQ);
-                            }
-                          }}
-                          className={`${styles.sidebarPartHeading} ${isCurrentSec ? styles.sidebarPartHeadingActive : ""}`}
-                        >
-                          <span className={styles.sidebarPartName}>{section.title || `Part ${idx + 1}`}</span>
-                          <span className={styles.sidebarPartBadge}>
-                            {answeredCount}/{sectionQuestions.length}
-                          </span>
-                        </button>
-
-                        <div className={styles.paletteGrid} role="navigation" aria-label={`Bảng câu hỏi ${section.title || `Part ${idx + 1}`}`}>
-                          {sectionQuestions.map((q) => {
-                            const answered = isAnswered(answers[q.key]);
-                            const active = q.key === activeQuestionKey;
-                            const flagged = flaggedKeys.has(q.key);
-
-                            return (
-                              <button
-                                key={q.key}
-                                type="button"
-                                onClick={() => selectQuestion(q)}
-                                className={`${styles.paletteSquare} ${
-                                  answered ? styles.paletteSquareAnswered : ""
-                                } ${active ? styles.paletteSquareActive : ""} ${
-                                  flagged ? styles.paletteSquareFlagged : ""
-                                }`}
-                                title={`Câu ${q.number}${flagged ? " (Đã đánh dấu review)" : answered ? " (Đã làm)" : " (Chưa làm)"}`}
-                              >
-                                <span className={styles.paletteSquareNumber}>{q.number}</span>
-                                {flagged ? (
-                                  <Flag size={8} weight="fill" className={styles.paletteSquareFlag} />
-                                ) : null}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </aside>
+            </div>
           </main>
 
-          {/* Bottom Footer Navigation */}
-          <footer className={styles.footer}>
-            <div className={styles.questionNav} aria-label="Danh sách câu hỏi">
-              {allQuestions.map((q) => {
-                const answered = isAnswered(answers[q.key]);
-                const active = q.key === activeQuestionKey;
-                const flagged = flaggedKeys.has(q.key);
-                return (
-                  <button
-                    key={q.key}
-                    type="button"
-                    onClick={() => selectQuestion(q)}
-                    className={`${styles.qBtn} ${answered ? styles.qBtnAnswered : ""} ${active ? styles.qBtnActive : ""} ${flagged ? styles.qBtnFlagged : ""}`}
-                    title={`Câu ${q.number}${flagged ? " (Đã đánh dấu)" : ""}`}
-                  >
-                    {q.number}
-                  </button>
-                );
-              })}
+          {/* Docked Bottom Audio Bar (YouPass Style) */}
+          <section className={styles.ypDockedAudioBar} aria-label="Trình phát audio">
+            <div className={styles.ypAudioSeekWrap}>
+              <input
+                type="range"
+                min={0}
+                max={Math.max(1, currentDuration)}
+                step={0.1}
+                value={Math.min(currentTime, currentDuration || currentTime)}
+                onChange={(e) => seekTo(Number(e.target.value))}
+                disabled={!audioObjectUrl}
+                aria-label="Vị trí phát audio"
+                className={styles.ypAudioSeekInput}
+                style={{ "--audio-progress": `${seekPercent}%` } as CSSProperties}
+              />
             </div>
-          </footer>
+
+            <div className={styles.ypAudioControlsGrid}>
+              {/* Left: Time + Mute + Volume */}
+              <div className={styles.ypAudioLeft}>
+                <span className={styles.ypAudioTimeReadout}>
+                  {formatTime(currentTime)} / {formatTime(currentDuration)}
+                </span>
+                <button
+                  type="button"
+                  className={styles.ypAudioIconBtn}
+                  onClick={toggleMute}
+                  title={isMuted || volume === 0 ? "Bật âm thanh" : "Tắt âm thanh"}
+                  aria-label="Điều chỉnh âm lượng"
+                >
+                  {isMuted || volume === 0 ? (
+                    <SpeakerSlash size={17} weight="bold" />
+                  ) : volume < 0.4 ? (
+                    <SpeakerLow size={17} weight="bold" />
+                  ) : (
+                    <SpeakerHigh size={17} weight="bold" />
+                  )}
+                </button>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.01}
+                  value={isMuted ? 0 : volume}
+                  onChange={(e) => changeVolume(Number(e.target.value))}
+                  className={styles.ypAudioVolumeInput}
+                  style={{ "--volume-progress": `${volumePercent}%` } as CSSProperties}
+                  aria-label="Thanh âm lượng"
+                />
+                {audioError ? (
+                  <button
+                    type="button"
+                    onClick={() => void loadAttempt()}
+                    className={styles.ypAudioErrorPill}
+                    title={audioError}
+                  >
+                    <WarningCircle size={13} weight="fill" />
+                    <span>Lỗi audio</span>
+                  </button>
+                ) : null}
+              </div>
+
+              {/* Center: -5s / Play-Pause / +5s */}
+              <div className={styles.ypAudioCenter}>
+                <button
+                  type="button"
+                  disabled={!audioObjectUrl}
+                  onClick={() => seekTo(currentTime - 5)}
+                  aria-label="Lùi 5 giây"
+                  className={styles.ypAudioSkipBtn}
+                  title="Lùi 5 giây"
+                >
+                  <RotateLeft5Icon size={18} />
+                </button>
+                <button
+                  type="button"
+                  disabled={!audioObjectUrl}
+                  onClick={togglePlay}
+                  aria-label={isPlaying ? "Tạm dừng" : "Phát audio"}
+                  className={styles.ypAudioPlayBtn}
+                  title={isPlaying ? "Tạm dừng" : "Phát"}
+                >
+                  {isPlaying ? <Pause size={18} weight="fill" /> : <Play size={18} weight="fill" />}
+                </button>
+                <button
+                  type="button"
+                  disabled={!audioObjectUrl}
+                  onClick={() => seekTo(currentTime + 5)}
+                  aria-label="Tiến 5 giây"
+                  className={styles.ypAudioSkipBtn}
+                  title="Tiến 5 giây"
+                >
+                  <RotateRight5Icon size={18} />
+                </button>
+              </div>
+
+              {/* Right: Playback Speed */}
+              <div className={styles.ypAudioRight}>
+                <button
+                  type="button"
+                  onClick={cycleSpeed}
+                  className={styles.ypSpeedBtn}
+                  title="Nhấn để đổi tốc độ phát"
+                  aria-label={`Tốc độ phát ${playbackSpeed}x`}
+                >
+                  <span>Tốc độ: {playbackSpeed}x</span>
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <PracticeBottomBar
+            sections={attempt.sections}
+            activeSectionKey={activeSection?.key ?? ""}
+            activeQuestionKey={activeQuestionKey}
+            answers={answers}
+            flaggedKeys={flaggedKeys}
+            onSelectSection={handleSelectSection}
+            onGoToQuestion={(_section, question) => selectQuestion(question)}
+            onPrevQuestion={handlePrevQuestion}
+            onNextQuestion={handleNextQuestion}
+            canPrev={currentIndex > 0}
+            canNext={currentIndex >= 0 ? currentIndex < allQuestions.length - 1 : allQuestions.length > 0}
+            onToggleCurrentFlag={() => {
+              if (currentQuestion?.key) handleToggleFlag(currentQuestion.key);
+            }}
+            currentQuestionNumber={currentQuestion?.number ?? null}
+            currentQuestionFlagged={currentQuestion ? flaggedKeys.has(currentQuestion.key) : false}
+            onRequestSubmit={() => setShowSubmitModal(true)}
+            isSubmitting={submitting}
+          />
+
+          <VocabLookupModal
+            open={vocabLookup.open}
+            initialTerm={vocabLookup.term}
+            contextSentence={vocabLookup.context}
+            sourceLabel={attempt.title}
+            onClose={() => {
+              setVocabLookup((prev) => ({ ...prev, open: false }));
+              setActiveTool((curr) => (curr === "vocab" ? "cursor" : curr));
+            }}
+          />
         </>
       )}
+
+      <PracticeNotesDrawer
+        attemptId={attemptId}
+        sectionKey={activeSection?.key ?? ""}
+        skill="listening"
+        annotations={annotations}
+        open={notesOpen}
+        onOpenChange={setNotesOpen}
+        onAnnotationsChange={setAnnotations}
+        pendingAnchor={pendingNoteAnchor}
+        onPendingAnchorChange={setPendingNoteAnchor}
+      />
+
+      <PracticeExitConfirmModal
+        open={showExitConfirm}
+        onCancel={() => setShowExitConfirm(false)}
+        onConfirmExit={() => {
+          setShowExitConfirm(false);
+          void confirmExitPlayer();
+        }}
+      />
 
       {/* Confirmation Submit Modal */}
       {showSubmitModal ? (

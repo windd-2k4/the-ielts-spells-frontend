@@ -1210,7 +1210,7 @@
   padding: 14px 24px;
   border-radius: 8px;
   border: none;
-  background: var(--student-surface-soft);
+  background: #0f172a;
   color: #ffffff;
   font-size: 16px;
   font-weight: 700;
@@ -1219,9 +1219,9 @@
 }
 
 .examIntroStartBtn:hover {
-  background: var(--student-surface-soft);
+  background: #1e293b;
   transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.2);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.25);
 }
 
 .examIntroSecondaryBtn {
@@ -1332,11 +1332,82 @@
 }
 
 /* 3. Real Exam Workspace */
+.cbtExamShell {
+  font-family: var(--font-body), "Be Vietnam Pro", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --cbt-header-bg: #ffffff;
+  --cbt-banner-bg: #f1f5f9;
+  --cbt-surface: #ffffff;
+  --cbt-surface-muted: #f8fafc;
+  --cbt-border: #cbd5e1;
+  --cbt-ink: #0f172a;
+  --cbt-muted: #475569;
+  --cbt-submit-bg: #0f172a;
+  --cbt-submit-ink: #ffffff;
+  --cbt-answered-bg: #1e293b;
+  --cbt-answered-ink: #ffffff;
+  --cbt-nav-bg: #1e293b;
+  --cbt-nav-ink: #ffffff;
+  --student-canvas: #ffffff;
+  --student-surface: #ffffff;
+  --student-surface-raised: #f8fafc;
+  --student-border: #cbd5e1;
+  --student-text: #0f172a;
+  --student-text-muted: #475569;
+  --student-accent: #0284c7;
+  --student-accent-soft: #eff6ff;
+  background: #ffffff;
+  color: #0f172a;
+}
+
+.cbtExamShell.themeEyeCare {
+  --cbt-header-bg: #f5ebd6;
+  --cbt-banner-bg: #eee1c6;
+  --cbt-surface: #fbf3e4;
+  --cbt-surface-muted: #f2e6cf;
+  --cbt-border: #d9c8a9;
+  --cbt-ink: #2c2419;
+  --cbt-muted: #5c4e3c;
+  --student-canvas: #fbf3e4;
+  --student-surface: #fbf3e4;
+  --student-surface-raised: #f2e6cf;
+  --student-border: #d9c8a9;
+  --student-text: #2c2419;
+  --student-text-muted: #5c4e3c;
+  background: #fbf3e4;
+}
+
+.cbtExamShell.themeDark {
+  --cbt-header-bg: #0b0e14;
+  --cbt-banner-bg: #131823;
+  --cbt-surface: #0b0e14;
+  --cbt-surface-muted: #161c29;
+  --cbt-border: #334155;
+  --cbt-ink: #f8fafc;
+  --cbt-muted: #cbd5e1;
+  --cbt-submit-bg: #f8fafc;
+  --cbt-submit-ink: #0f172a;
+  --cbt-answered-bg: #fde047;
+  --cbt-answered-ink: #0f172a;
+  --cbt-nav-bg: #f8fafc;
+  --cbt-nav-ink: #0f172a;
+  --student-canvas: #0b0e14;
+  --student-surface: #0b0e14;
+  --student-surface-raised: #161c29;
+  --student-border: #334155;
+  --student-text: #f8fafc;
+  --student-text-muted: #cbd5e1;
+  --student-accent: #38bdf8;
+  --student-accent-soft: #1e293b;
+  background: #0b0e14;
+  color: #f8fafc;
+}
+
 .examWorkspaceSingle {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
-  padding: 24px 28px 100px 28px;
-  background: var(--student-surface);
+  padding: 24px 28px 36px;
+  background: var(--cbt-surface, #ffffff);
 }
 
 .examWorkspaceInner {
@@ -1525,16 +1596,16 @@
   padding: 10px 20px;
   border-radius: 6px;
   border: none;
-  background: var(--student-surface-soft);
-  color: #ffffff;
+  background: var(--cbt-submit-bg, #0f172a);
+  color: var(--cbt-submit-ink, #ffffff);
   font-size: 14px;
   font-weight: 700;
   cursor: pointer;
-  transition: background 120ms ease;
+  transition: opacity 120ms ease;
 }
 
 .examPartTransitionBtn:hover {
-  background: var(--student-surface-soft);
+  opacity: 0.9;
 }
 
 
@@ -1613,4 +1684,420 @@
   --student-danger: #FDA4AF;
   --student-warning: #FCD34D;
   --student-info: #93C5FD;
+}
+
+/* ========================================================
+   YOUPASS-INSPIRED LISTENING PRACTICE MODE (!isExamMode)
+   ======================================================== */
+.ypListeningShell {
+  --yp-font-family: var(--font-body), "Be Vietnam Pro", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --yp-font-size: 15px;
+  --yp-line-height: 1.72;
+  --yp-rail-bottom: 142px;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  font-family: var(--yp-font-family);
+}
+
+.ypListeningShell.fontStandard {
+  --yp-font-size: 13.5px;
+  --yp-line-height: 1.65;
+}
+
+.ypListeningShell.fontLarge {
+  --yp-font-size: 15px;
+  --yp-line-height: 1.72;
+}
+
+.ypListeningShell.fontExtraLarge {
+  --yp-font-size: 17px;
+  --yp-line-height: 1.78;
+}
+
+.ypListeningShell.themeStandard {
+  --exam-bg-main: #ffffff;
+  --exam-bg-pane: #ffffff;
+  --exam-bg-questions: #ffffff;
+  --exam-card-bg: #ffffff;
+  --exam-line: #e2e8f0;
+  --exam-soft: #f8fafc;
+  --exam-bar-bg: #f1f5f9;
+  --exam-accent: #8f4458;
+  --exam-accent-dark: #743447;
+  --exam-accent-soft: #fdf2f4;
+  --exam-accent-border: #e9c2cc;
+}
+
+.ypListeningShell.themeEyeCare {
+  --exam-bg-main: #fbf3e4;
+  --exam-bg-pane: #fbf3e4;
+  --exam-bg-questions: #fbf3e4;
+  --exam-card-bg: #fff9ee;
+  --exam-line: #e6d7bd;
+  --exam-soft: #f4e8d2;
+  --exam-bar-bg: #efe0c5;
+  --exam-accent: #8c3f4f;
+  --exam-accent-dark: #6e2e3d;
+  --exam-accent-soft: #f8e8ec;
+  --exam-accent-border: #f1c9d2;
+}
+
+.ypListeningShell.themeDark {
+  --exam-bg-main: #0f172a;
+  --exam-bg-pane: #0f172a;
+  --exam-bg-questions: #0f172a;
+  --exam-card-bg: #1e293b;
+  --exam-line: #334155;
+  --exam-soft: #1e293b;
+  --exam-bar-bg: #1e293b;
+  --exam-accent: #e17a9b;
+  --exam-accent-dark: #f095ac;
+  --exam-accent-soft: #392630;
+  --exam-accent-border: #632b3a;
+}
+
+.ypListeningWorkspace {
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  background: var(--exam-bg-main);
+  font-family: var(--yp-font-family);
+  font-size: var(--yp-font-size);
+  line-height: var(--yp-line-height);
+  transition: background-color 180ms ease;
+}
+
+.ypListeningInner {
+  width: min(100%, 940px);
+  margin: 0 auto;
+  padding: 26px clamp(20px, 3vw, 40px) 64px;
+}
+
+@media (min-width: 901px) and (max-width: 1180px) {
+  .ypListeningInner {
+    padding-left: 102px;
+  }
+}
+
+.ypSectionHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid color-mix(in srgb, var(--exam-line) 55%, transparent);
+}
+
+.ypSectionTitleWrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ypSectionPill {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 9999px;
+  background: var(--exam-accent-soft);
+  color: var(--exam-accent);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.ypSectionTitle {
+  margin: 0;
+  font-family: var(--yp-font-family);
+  font-size: calc(var(--yp-font-size) + 2px);
+  font-weight: 700;
+  color: var(--exam-ink);
+}
+
+.ypTimestampBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 9999px;
+  border: 1px solid var(--exam-accent-border);
+  background: var(--exam-accent-soft);
+  color: var(--exam-accent);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 140ms ease;
+}
+
+.ypTimestampBtn:hover {
+  background: var(--exam-accent);
+  color: #ffffff;
+}
+
+.ypGroupsStack {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+/* Docked Bottom Audio Bar (YouPass Style) */
+.ypDockedAudioBar {
+  position: relative;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 6px 20px 10px;
+  border-top: 1px solid var(--exam-line);
+  background: var(--exam-bg-main);
+  transition: background-color 180ms ease, border-color 180ms ease;
+}
+
+.ypAudioSeekWrap {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding-top: 2px;
+}
+
+.ypAudioSeekInput {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 5px;
+  border-radius: 9999px;
+  outline: none;
+  cursor: pointer;
+  background: linear-gradient(
+    to right,
+    var(--exam-accent) 0%,
+    var(--exam-accent) var(--audio-progress, 0%),
+    color-mix(in srgb, var(--exam-line) 85%, transparent) var(--audio-progress, 0%),
+    color-mix(in srgb, var(--exam-line) 85%, transparent) 100%
+  );
+}
+
+.ypAudioSeekInput::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: var(--exam-accent);
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+  transition: transform 120ms ease;
+}
+
+.ypAudioSeekInput::-webkit-slider-thumb:hover {
+  transform: scale(1.15);
+}
+
+.ypAudioSeekInput::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: var(--exam-accent);
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+}
+
+.ypAudioControlsGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+
+.ypAudioLeft {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ypAudioTimeReadout {
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--exam-muted);
+  white-space: nowrap;
+}
+
+.ypAudioIconBtn {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9999px;
+  border: none;
+  background: transparent;
+  color: var(--exam-ink);
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.ypAudioIconBtn:hover {
+  background: var(--exam-soft);
+  color: var(--exam-accent);
+}
+
+.ypAudioVolumeInput {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 82px;
+  height: 4px;
+  border-radius: 9999px;
+  outline: none;
+  cursor: pointer;
+  background: linear-gradient(
+    to right,
+    var(--exam-accent) 0%,
+    var(--exam-accent) var(--volume-progress, 100%),
+    color-mix(in srgb, var(--exam-line) 85%, transparent) var(--volume-progress, 100%),
+    color-mix(in srgb, var(--exam-line) 85%, transparent) 100%
+  );
+}
+
+.ypAudioVolumeInput::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 9999px;
+  background: var(--exam-accent);
+  cursor: pointer;
+}
+
+.ypAudioErrorPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 9999px;
+  border: 1px solid #fecaca;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ypAudioCenter {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.ypAudioSkipBtn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9999px;
+  border: 1px solid var(--exam-line);
+  background: var(--exam-card-bg);
+  color: var(--exam-ink);
+  cursor: pointer;
+  transition: all 140ms ease;
+}
+
+.ypAudioSkipBtn:hover:not(:disabled) {
+  border-color: var(--exam-accent);
+  color: var(--exam-accent);
+  background: var(--exam-accent-soft);
+}
+
+.ypAudioSkipBtn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ypAudioSkipBadge {
+  font-size: 9px;
+  font-weight: 900;
+  position: absolute;
+  line-height: 1;
+}
+
+.ypAudioPlayBtn {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 9999px;
+  border: none;
+  background: var(--exam-accent);
+  color: #ffffff;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(143, 68, 88, 0.25);
+  transition: transform 120ms ease, background-color 140ms ease;
+}
+
+.ypAudioPlayBtn:hover:not(:disabled) {
+  background: var(--exam-accent-dark);
+  transform: scale(1.04);
+}
+
+.ypAudioPlayBtn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.ypAudioRight {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.ypSpeedBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 9999px;
+  border: 1px solid var(--exam-line);
+  background: var(--exam-card-bg);
+  color: var(--exam-ink);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 140ms ease;
+}
+
+.ypSpeedBtn:hover {
+  border-color: var(--exam-accent);
+  color: var(--exam-accent);
+  background: var(--exam-accent-soft);
+}
+
+@media (max-width: 900px) {
+  .ypListeningInner {
+    padding: 18px 14px 80px;
+  }
+
+  .ypDockedAudioBar {
+    padding: 6px 12px 8px;
+  }
+
+  .ypAudioVolumeInput {
+    display: none;
+  }
+
+  .ypAudioCenter {
+    gap: 8px;
+  }
 }

@@ -29,7 +29,70 @@ function gapFillContentTitle(group: ReadingQuestionGroupModel) {
     : "";
 }
 
-export function ReadingQuestionGroup({
+function cleanOptionText(code: string | null | undefined, text: string | null | undefined) {
+  const raw = (text ?? "").trim();
+  if (!raw) return code ?? "";
+  if (!code) return raw;
+  const escaped = code.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const stripped = raw.replace(new RegExp(`^${escaped}[.):\\s-]+`, "i"), "").trim();
+  return stripped || raw;
+}
+
+function QuestionGroupHeading({
+  group,
+  isExamMode,
+  instructionsOverride,
+  wordLimit,
+  hideExamCount,
+}: {
+  group: ReadingQuestionGroupModel;
+  isExamMode?: boolean;
+  instructionsOverride?: string;
+  wordLimit?: string;
+  hideExamCount?: boolean;
+}) {
+  const instructionsText = instructionsOverride ?? (group.instructions ? cleanDisplayText(group.instructions) : "");
+  const rangeLabel = groupQuestionLabel(group);
+  const titleText = group.title?.trim() || rangeLabel;
+
+  if (!isExamMode) {
+    return (
+      <div className={styles.ypGroupHeading}>
+        <h3 id={`group-${group.key}`} className={styles.ypGroupTitle}>
+          {titleText}
+        </h3>
+        {instructionsText ? <p className={styles.ypInstructions}>{instructionsText}</p> : null}
+        {wordLimit ? (
+          <div className={styles.gapFillWordLimit}>
+            <CheckSquare size={16} aria-hidden="true" />
+            <span>{wordLimit}</span>
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+
+  return (
+    <div className={styles.examGroupHeading}>
+      <h3 id={`group-${group.key}`} className={styles.examGroupTitle}>{titleText}</h3>
+      {instructionsText ? <p className={styles.examGroupInstructions}>{instructionsText}</p> : null}
+      {wordLimit ? (
+        <div className={styles.gapFillWordLimit}>
+          <CheckSquare size={16} aria-hidden="true" />
+          <span>{wordLimit}</span>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export function ReadingQuestionGroup(props: ReadingQuestionGroupProps) {
+  const content = renderReadingQuestionGroupInner(props);
+  if (props.isExamMode) return content;
+  return <div className={styles.ypQuestionStream}>{content}</div>;
+}
+
+function renderReadingQuestionGroupInner({
   group,
   answers,
   onAnswer,
@@ -201,14 +264,7 @@ export function ReadingQuestionGroup({
   // Default question format (Fallback)
   return (
     <section className={styles.questionGroup} aria-labelledby={`group-${group.key}`}>
-      <div className={styles.groupHeading}>
-        <div>
-          <p className={styles.eyebrow}>{groupQuestionLabel(group)}</p>
-          <h3 id={`group-${group.key}`} className={styles.groupTitle}>{group.title}</h3>
-          {group.instructions ? <p className={styles.instructions}>{cleanDisplayText(group.instructions)}</p> : null}
-        </div>
-        <span className={styles.questionCount}>{group.questions.length} câu</span>
-      </div>
+      <QuestionGroupHeading group={group} isExamMode={isExamMode} />
 
       {group.sharedOptions.length > 0 ? (
         <div className={styles.sharedOptions}>
@@ -262,14 +318,7 @@ function TFNGQuestionGroup({
 
   return (
     <section className={styles.questionGroup} aria-labelledby={`group-${group.key}`}>
-      <div className={styles.groupHeading}>
-        <div>
-          <p className={styles.eyebrow}>{groupQuestionLabel(group)}</p>
-          <h3 id={`group-${group.key}`} className={styles.groupTitle}>{group.title}</h3>
-          {group.instructions ? <p className={styles.instructions}>{cleanDisplayText(group.instructions)}</p> : null}
-        </div>
-        <span className={styles.questionCount}>{group.questions.length} câu</span>
-      </div>
+      <QuestionGroupHeading group={group} isExamMode={isExamMode} />
 
       <div className={styles.questionList}>
         {group.questions.map((question) => {
@@ -292,7 +341,7 @@ function TFNGQuestionGroup({
                   {isExamMode ? (
                     <strong className={styles.examMcNumber}>{question.number}</strong>
                   ) : (
-                    <span className={styles.circleQuestionBadge}>{question.number}</span>
+                    <span className={`${styles.circleQuestionBadge} ${active ? styles.circleQuestionBadgeActive : ""}`}>{question.number}</span>
                   )}
                   <p className={isExamMode ? styles.mcPromptText : styles.tfngPrompt}>{(renderQuestionPrompt?.(question) ?? question.prompt) || "Nội dung câu hỏi"}</p>
                 </div>
@@ -386,14 +435,7 @@ function MCQuestionGroup({
 
     return (
       <section className={styles.questionGroup} aria-labelledby={`group-${group.key}`}>
-        <div className={styles.groupHeading}>
-          <div>
-            <p className={styles.eyebrow}>{groupQuestionLabel(group)}</p>
-            <h3 id={`group-${group.key}`} className={styles.groupTitle}>{group.title}</h3>
-            {group.instructions ? <p className={styles.instructions}>{cleanDisplayText(group.instructions)}</p> : null}
-          </div>
-          <span className={styles.questionCount}>{group.questions.length} câu</span>
-        </div>
+        <QuestionGroupHeading group={group} isExamMode={isExamMode} />
 
         <div className={styles.questionList}>
           {clusters.map((cluster) => {
@@ -467,13 +509,13 @@ function MCQuestionGroup({
                         <span className={styles.multipleBadgeCircle}>{startNum}</span>
                         {hasMultipleNumbers && (
                           <>
-                            <span className={styles.multipleBadgeDash}>–</span>
+                            <span className={styles.multipleBadgeDash}>-</span>
                             <span className={styles.multipleBadgeCircle}>{endNum}</span>
                           </>
                         )}
                       </div>
                     )}
-                    <span className={styles.mcPromptText}>{primaryQuestion.prompt || "Nội dung câu hỏi"}</span>
+                    <span className={styles.mcPromptText}>{(renderQuestionPrompt?.(primaryQuestion) ?? primaryQuestion.prompt) || "Nội dung câu hỏi"}</span>
                   </div>
 
                   {isExamMode ? (
@@ -518,7 +560,7 @@ function MCQuestionGroup({
                 <div className={styles.mcOptionsList} style={{ marginLeft: 0 }}>
                   {options.map((option) => {
                     const isChecked = selectedValues.includes(option.key) || selectedValues.includes(option.code ?? "");
-                    const label = isExamMode ? (option.text || option.code) : optionLabel(option.code, option.text);
+                    const label = isExamMode ? (option.text || option.code) : cleanOptionText(option.code, option.text);
 
                     return (
                       <label
@@ -534,6 +576,9 @@ function MCQuestionGroup({
                           onChange={() => handleClusterOptionToggle(option.key)}
                           className={styles.customCheckbox}
                         />
+                        {!isExamMode && option.code ? (
+                          <span className={styles.ypMcOptionCode}>{option.code}.</span>
+                        ) : null}
                         <span className={styles.radioLabelText}>{label}</span>
                       </label>
                     );
@@ -549,14 +594,7 @@ function MCQuestionGroup({
 
   return (
     <section className={styles.questionGroup} aria-labelledby={`group-${group.key}`}>
-      <div className={styles.groupHeading}>
-        <div>
-          <p className={styles.eyebrow}>{groupQuestionLabel(group)}</p>
-          <h3 id={`group-${group.key}`} className={styles.groupTitle}>{group.title}</h3>
-          {group.instructions ? <p className={styles.instructions}>{cleanDisplayText(group.instructions)}</p> : null}
-        </div>
-        <span className={styles.questionCount}>{group.questions.length} câu</span>
-      </div>
+      <QuestionGroupHeading group={group} isExamMode={isExamMode} />
 
       <div className={styles.questionList}>
         {group.questions.map((question) => {
@@ -584,7 +622,7 @@ function MCQuestionGroup({
                   {isExamMode ? (
                     <strong className={styles.examMcNumber}>{question.number}</strong>
                   ) : (
-                    <strong className={styles.mcNumber}>{question.number}</strong>
+                    <span className={`${styles.circleQuestionBadge} ${active ? styles.circleQuestionBadgeActive : ""}`}>{question.number}</span>
                   )}
                   <span className={styles.mcPromptText}>{(renderQuestionPrompt?.(question) ?? question.prompt) || "Nội dung câu hỏi"}</span>
                 </div>
@@ -622,7 +660,7 @@ function MCQuestionGroup({
               <div className={styles.mcOptionsList}>
                 {options.map((option) => {
                   const isChecked = selectedValues.includes(option.key) || selectedValues.includes(option.code ?? "");
-                  const label = isExamMode ? (option.text || option.code) : optionLabel(option.code, option.text);
+                  const label = isExamMode ? (option.text || option.code) : cleanOptionText(option.code, option.text);
 
                   return (
                     <label
@@ -638,6 +676,9 @@ function MCQuestionGroup({
                         onChange={() => handleOptionToggle(option.key)}
                         className={styles.circularRadio}
                       />
+                      {!isExamMode && option.code ? (
+                        <span className={styles.ypMcOptionCode}>{option.code}.</span>
+                      ) : null}
                       <span className={styles.radioLabelText}>{label}</span>
                     </label>
                   );
@@ -793,7 +834,11 @@ function MatchingQuestionGroup({
             onClick={() => onQuestionFocus(question.key)}
           >
             <div className={styles.matchingQuestionLeft}>
-              <strong className={styles.matchingQuestionNum}>{question.number}.</strong>
+              {isExamMode ? (
+                <strong className={styles.matchingQuestionNum}>{question.number}.</strong>
+              ) : (
+                <span className={`${styles.circleQuestionBadge} ${active ? styles.circleQuestionBadgeActive : ""}`}>{question.number}</span>
+              )}
               <span className={styles.matchingQuestionPrompt}>
                 {(renderQuestionPrompt?.(question) ?? question.prompt) || `Câu ${question.number}`}
               </span>
@@ -884,14 +929,7 @@ function MatchingQuestionGroup({
 
   return (
     <section className={`${styles.questionGroup} ${styles.matchingGroup}`} aria-labelledby={`group-${group.key}`}>
-      <div className={styles.groupHeading}>
-        <div>
-          <p className={styles.eyebrow}>{groupQuestionLabel(group)}</p>
-          <h3 id={`group-${group.key}`} className={styles.groupTitle}>{group.title}</h3>
-          {group.instructions ? <p className={styles.instructions}>{cleanDisplayText(group.instructions)}</p> : null}
-        </div>
-        <span className={styles.questionCount}>{group.questions.length} câu</span>
-      </div>
+      <QuestionGroupHeading group={group} isExamMode={isExamMode} />
 
       {/* Listening Matching Information: 2-Column Split Layout (Ảnh 1) */}
       {isListening ? (
@@ -1155,6 +1193,7 @@ function GapInlineSlot({
   onOptionDrop,
   onOptionSlotClick,
   onDragStateChange,
+  hideBadge = false,
 }: {
   question: ReadingQuestion;
   answer: ReadingAnswer | undefined;
@@ -1170,6 +1209,7 @@ function GapInlineSlot({
   onOptionDrop?: (questionKey: string, optionKey: string) => void;
   onOptionSlotClick?: (questionKey: string) => void;
   onDragStateChange?: (questionKey: string) => void;
+  hideBadge?: boolean;
 }) {
   const values = answerValues(answer);
   const textValue = values[0] ?? "";
@@ -1247,34 +1287,31 @@ function GapInlineSlot({
 
   return (
     <span
-      id={`reading-question-${question.key}`}
-      className={styles.gapInlineSlot}
+      id={hideBadge ? undefined : `reading-question-${question.key}`}
+      className={styles.ypGapWrap}
       onClick={() => onFocus(question.key)}
     >
+      {!hideBadge ? (
+        <span
+          className={`${styles.ypGapBadge} ${active ? styles.ypGapBadgeActive : ""} ${
+            isFilled ? styles.ypGapBadgeFilled : ""
+          } ${flagged ? styles.ypGapBadgeFlagged : ""}`}
+        >
+          {question.number}
+        </span>
+      ) : null}
       <input
         type="text"
-        className={`${styles.gapInlineInput} ${active ? styles.gapInlineInputActive : ""} ${isFilled ? styles.gapInlineInputFilled : ""}`}
+        className={`${styles.ypGapInput} ${active ? styles.ypGapInputActive : ""} ${
+          isFilled ? styles.ypGapInputFilled : ""
+        }`}
         value={textValue}
         onChange={(e) => onAnswer(question.key, { value: e.target.value })}
         onFocus={() => onFocus(question.key)}
-        placeholder={String(question.number)}
         aria-label={`Câu ${question.number}`}
         autoComplete="off"
         spellCheck={false}
       />
-      <button
-        type="button"
-        className={`${styles.gapInlineFlagBtn} ${flagged ? styles.gapInlineFlagBtnActive : ""}`}
-        onClick={(e) => {
-          e.stopPropagation();
-          onToggleFlag(question.key);
-        }}
-        title={flagged ? `Bỏ đánh dấu câu ${question.number}` : `Đánh dấu câu ${question.number}`}
-        aria-pressed={flagged}
-        aria-label={`Đánh dấu câu ${question.number}`}
-      >
-        <Flag size={13} weight={flagged ? "fill" : "regular"} />
-      </button>
     </span>
   );
 }
@@ -1377,24 +1414,19 @@ function GapFillQuestionGroup({
 
   return (
     <section className={`${styles.questionGroup} ${isOptionBank ? styles.gapOptionGroup : ""}`} aria-labelledby={`group-${group.key}`}>
-      <div className={styles.groupHeading}>
-        <div>
-          {!isOptionBank ? <p className={styles.eyebrow}>{groupQuestionLabel(group)}</p> : null}
-          <h3 id={`group-${group.key}`} className={styles.groupTitle}>{group.title}</h3>
-          {isOptionBank ? (
-            <p className={styles.instructions}>Complete the summary using the list of phrases below.</p>
-          ) : group.instructions ? (
-            <p className={styles.instructions}>{group.instructions}</p>
-          ) : null}
-          {wordLimit ? (
-            <div className={styles.gapFillWordLimit}>
-              <CheckSquare size={16} aria-hidden="true" />
-              <span>{wordLimit}</span>
-            </div>
-          ) : null}
-        </div>
-        {!isOptionBank ? <span className={styles.questionCount}>{group.questions.length} câu</span> : null}
-      </div>
+      <QuestionGroupHeading
+        group={group}
+        isExamMode={isExamMode}
+        instructionsOverride={
+          isOptionBank
+            ? "Complete the summary using the list of phrases below."
+            : group.instructions
+              ? cleanDisplayText(group.instructions)
+              : undefined
+        }
+        wordLimit={wordLimit}
+        hideExamCount={isOptionBank}
+      />
 
       {group.sharedOptions.length > 0 && !isOptionBank ? (
         <div className={styles.sharedOptions}>
@@ -1602,20 +1634,7 @@ function TableCompletionGroup({
 
   return (
     <section className={styles.questionGroup} aria-labelledby={`group-${group.key}`}>
-      <div className={styles.groupHeading}>
-        <div>
-          <p className={styles.eyebrow}>{groupQuestionLabel(group)}</p>
-          <h3 id={`group-${group.key}`} className={styles.groupTitle}>{group.title}</h3>
-          {group.instructions ? <p className={styles.instructions}>{cleanDisplayText(group.instructions)}</p> : null}
-          {wordLimit ? (
-            <div className={styles.gapFillWordLimit}>
-              <CheckSquare size={16} aria-hidden="true" />
-              <span>{wordLimit}</span>
-            </div>
-          ) : null}
-        </div>
-        <span className={styles.questionCount}>{group.questions.length} câu</span>
-      </div>
+      <QuestionGroupHeading group={group} isExamMode={isExamMode} wordLimit={wordLimit} />
 
       <div className={isExamMode ? styles.examTableWrapper : styles.tableWrapper}>
         {contentTitle ? <h4 className={styles.gapFillTitle}>{contentTitle}</h4> : null}
@@ -1692,6 +1711,7 @@ function TableCompletionGroup({
                         onFocus={onQuestionFocus}
                         onToggleFlag={onToggleFlag}
                         isExamMode={isExamMode}
+                        hideBadge={!isExamMode}
                       />
                     </td>
                   </tr>
@@ -1768,20 +1788,7 @@ function FlowChartCompletionGroup({
 
   return (
     <section className={styles.questionGroup} aria-labelledby={`group-${group.key}`}>
-      <div className={styles.groupHeading}>
-        <div>
-          <p className={styles.eyebrow}>{groupQuestionLabel(group)}</p>
-          <h3 id={`group-${group.key}`} className={styles.groupTitle}>{group.title}</h3>
-          {group.instructions ? <p className={styles.instructions}>{cleanDisplayText(group.instructions)}</p> : null}
-          {wordLimit ? (
-            <div className={styles.gapFillWordLimit}>
-              <CheckSquare size={16} aria-hidden="true" />
-              <span>{wordLimit}</span>
-            </div>
-          ) : null}
-        </div>
-        <span className={styles.questionCount}>{group.questions.length} câu</span>
-      </div>
+      <QuestionGroupHeading group={group} isExamMode={isExamMode} wordLimit={wordLimit} />
 
       {contentTitle ? <h4 className={styles.gapFillTitle}>{contentTitle}</h4> : null}
       <div className={styles.flowChartContainer}>
@@ -1931,7 +1938,7 @@ function DiagramLabelingGroup({
                 >
                   <td className={styles.diagramGridPromptCell}>
                     <div className={styles.diagramGridPromptContent}>
-                      <span className={isExamMode ? styles.examMcNumber : styles.diagramLabelIndex}>{question.number}</span>
+                      <span className={isExamMode ? styles.examMcNumber : `${styles.circleQuestionBadge} ${isActive ? styles.circleQuestionBadgeActive : ""}`}>{question.number}</span>
                       <span className={styles.diagramLabelPrompt}>{renderQuestionPrompt?.(question, prompt.replace(/_{2,}/g, "")) ?? prompt.replace(/_{2,}/g, "")}</span>
                       {isExamMode ? (
                         <button
@@ -2013,20 +2020,7 @@ function DiagramLabelingGroup({
 
   return (
     <section className={styles.questionGroup} aria-labelledby={`group-${group.key}`}>
-      <div className={styles.groupHeading}>
-        <div>
-          <p className={styles.eyebrow}>{groupQuestionLabel(group)}</p>
-          <h3 id={`group-${group.key}`} className={styles.groupTitle}>{group.title}</h3>
-          {group.instructions ? <p className={styles.instructions}>{cleanDisplayText(group.instructions)}</p> : null}
-          {wordLimit ? (
-            <div className={styles.gapFillWordLimit}>
-              <CheckSquare size={16} aria-hidden="true" />
-              <span>{wordLimit}</span>
-            </div>
-          ) : null}
-        </div>
-        <span className={styles.questionCount}>{group.questions.length} câu</span>
-      </div>
+      <QuestionGroupHeading group={group} isExamMode={isExamMode} wordLimit={wordLimit} />
 
       {isExamMode && hasSharedOptions ? (
         imageUrl ? (
@@ -2060,7 +2054,7 @@ function DiagramLabelingGroup({
                     className={styles.diagramLabelRow}
                     onClick={() => onQuestionFocus(question.key)}
                   >
-                    <span className={isExamMode ? styles.examMcNumber : styles.diagramLabelIndex}>{question.number}</span>
+                    <span className={isExamMode ? styles.examMcNumber : styles.circleQuestionBadge}>{question.number}</span>
                     <span className={styles.diagramLabelPrompt}>{renderQuestionPrompt?.(question, prompt.replace(/_{2,}/g, "")) ?? prompt.replace(/_{2,}/g, "")}</span>
                     <GapInlineSlot
                       question={question}
@@ -2071,6 +2065,7 @@ function DiagramLabelingGroup({
                       onFocus={onQuestionFocus}
                       onToggleFlag={onToggleFlag}
                       isExamMode={isExamMode}
+                      hideBadge={!isExamMode}
                     />
                   </div>
                 );
@@ -2094,6 +2089,7 @@ function ShortAnswerQuestionGroup({
   flaggedKeys,
   onQuestionFocus,
   onToggleFlag,
+  isExamMode,
   renderQuestionPrompt,
 }: ReadingQuestionGroupProps) {
   const wordLimit =
@@ -2103,20 +2099,7 @@ function ShortAnswerQuestionGroup({
 
   return (
     <section className={styles.questionGroup} aria-labelledby={`group-${group.key}`}>
-      <div className={styles.groupHeading}>
-        <div>
-          <p className={styles.eyebrow}>{groupQuestionLabel(group)}</p>
-          <h3 id={`group-${group.key}`} className={styles.groupTitle}>{group.title}</h3>
-          {group.instructions ? <p className={styles.instructions}>{cleanDisplayText(group.instructions)}</p> : null}
-          {wordLimit ? (
-            <div className={styles.gapFillWordLimit}>
-              <CheckSquare size={16} aria-hidden="true" />
-              <span>{wordLimit}</span>
-            </div>
-          ) : null}
-        </div>
-        <span className={styles.questionCount}>{group.questions.length} câu</span>
-      </div>
+      <QuestionGroupHeading group={group} isExamMode={isExamMode} wordLimit={wordLimit} />
 
       <div className={styles.shortAnswerList}>
         {group.questions.map((question) => {
@@ -2128,35 +2111,58 @@ function ShortAnswerQuestionGroup({
             <article
               key={question.key}
               id={`reading-question-${question.key}`}
-              className={`${styles.shortAnswerCard} ${active ? styles.shortAnswerCardActive : ""}`}
+              className={`${isExamMode ? styles.shortAnswerCard : styles.ypShortAnswerCard} ${
+                active ? (isExamMode ? styles.shortAnswerCardActive : styles.ypShortAnswerCardActive) : ""
+              }`}
               onClick={() => onQuestionFocus(question.key)}
             >
               <div className={styles.shortAnswerTopline}>
                 <div className={styles.shortAnswerPromptRow}>
-                  <strong className={styles.shortAnswerNum}>{question.number}.</strong>
+                  {isExamMode ? (
+                    <strong className={styles.examMcNumber}>{question.number}</strong>
+                  ) : (
+                    <span className={`${styles.circleQuestionBadge} ${active ? styles.circleQuestionBadgeActive : ""}`}>{question.number}</span>
+                  )}
                   <p className={styles.shortAnswerPrompt}>{(renderQuestionPrompt?.(question) ?? question.prompt) || "Nội dung câu hỏi"}</p>
                 </div>
-                <button
-                  type="button"
-                  className={`${styles.flagButton} ${flagged ? styles.flagButtonActive : ""}`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onToggleFlag(question.key);
-                  }}
-                  aria-pressed={flagged}
-                  title="Đánh dấu câu này"
-                >
-                  <Flag size={15} weight={flagged ? "fill" : "regular"} />
-                </button>
+                {isExamMode ? (
+                  <button
+                    type="button"
+                    className={`${styles.examBookmarkBtn} ${flagged ? styles.examBookmarkBtnActive : ""}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onToggleFlag(question.key);
+                    }}
+                    aria-pressed={flagged}
+                    title="Đánh dấu xem lại"
+                  >
+                    <BookmarkSimple size={14} weight={flagged ? "fill" : "regular"} />
+                    <span>Review</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className={`${styles.flagButton} ${flagged ? styles.flagButtonActive : ""}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onToggleFlag(question.key);
+                    }}
+                    aria-pressed={flagged}
+                    title="Đánh dấu câu này"
+                  >
+                    <Flag size={15} weight={flagged ? "fill" : "regular"} />
+                  </button>
+                )}
               </div>
 
               <div className={styles.shortAnswerInputWrapper}>
                 <input
                   type="text"
-                  className={styles.shortAnswerInput}
+                  className={isExamMode ? styles.examShortAnswerInput : styles.ypShortAnswerInput}
                   value={values[0] ?? ""}
                   onChange={(e) => onAnswer(question.key, { value: e.target.value })}
-                  placeholder="Nhập câu trả lời..."
+                  placeholder={isExamMode ? String(question.number) : ""}
+                  aria-label={`Câu ${question.number}`}
                   onFocus={() => onQuestionFocus(question.key)}
                   autoComplete="off"
                   spellCheck={false}

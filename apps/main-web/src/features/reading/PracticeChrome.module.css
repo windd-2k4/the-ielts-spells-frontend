@@ -1,0 +1,1021 @@
+/* ========================================================
+   YouPass-Grade Practice Mode Chrome (Shared: Reading & Listening)
+   ======================================================== */
+
+/* Top Header Bar */
+.topBar {
+  position: relative;
+  z-index: 40;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  min-height: 54px;
+  padding: 6px 20px;
+  border-bottom: 1px solid var(--exam-line);
+  background: var(--exam-header-bg);
+  transition: background-color 180ms ease, border-color 180ms ease;
+}
+
+.topLeft {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.exitCircleBtn {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  border: 1px solid var(--exam-line);
+  background: var(--exam-card-bg);
+  color: var(--exam-muted);
+  cursor: pointer;
+  transition: color 150ms ease, border-color 150ms ease, background-color 150ms ease;
+}
+
+.exitCircleBtn:hover {
+  color: var(--exam-ink);
+  border-color: var(--exam-accent);
+  background: var(--exam-accent-soft);
+}
+
+.titleGroup {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.testTitle {
+  font-family: var(--font-display), system-ui, sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--exam-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin: 0;
+}
+
+.savePill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 9999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--exam-muted);
+  background: var(--exam-soft);
+  border: 1px solid var(--exam-line);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.savePillSaved {
+  color: #15803d;
+  border-color: rgba(21, 128, 61, 0.25);
+  background: rgba(22, 163, 74, 0.08);
+}
+
+.savePillFailed {
+  color: #b91c1c;
+  border-color: rgba(185, 28, 28, 0.3);
+  background: rgba(239, 68, 68, 0.1);
+}
+
+.saveRetryBtn {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-weight: 800;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+/* Center Timer Pill */
+.topCenter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.timerPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 16px;
+  border-radius: 9999px;
+  border: 1px solid var(--exam-accent-border);
+  background: var(--exam-accent);
+  color: #ffffff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 14.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(143, 68, 88, 0.2);
+  transition: background-color 150ms ease, transform 150ms ease;
+}
+
+.timerPill:hover {
+  background: var(--exam-accent-dark);
+}
+
+.timerPillWarning {
+  background: #dc2626;
+  border-color: #ef4444;
+  box-shadow: 0 2px 10px rgba(220, 38, 38, 0.28);
+  animation: pulseTimer 1.6s ease-in-out infinite;
+}
+
+@keyframes pulseTimer {
+  50% {
+    opacity: 0.86;
+  }
+}
+
+/* Top Right Actions */
+.topRight {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  position: relative;
+}
+
+.headerPillBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 9px;
+  border: 1px solid var(--exam-line);
+  background: var(--exam-card-bg);
+  color: var(--exam-ink);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
+}
+
+.headerPillBtn:hover,
+.headerPillBtnActive {
+  border-color: var(--exam-accent);
+  color: var(--exam-accent);
+  background: var(--exam-accent-soft);
+}
+
+.noteCountBadge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9999px;
+  background: var(--exam-accent);
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+/* Settings Popover */
+.settingsAnchor {
+  position: relative;
+}
+
+.settingsPopover {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 60;
+  width: 288px;
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px solid var(--exam-line);
+  background: var(--exam-card-bg);
+  color: var(--exam-ink);
+  box-shadow: 0 14px 36px rgba(24, 21, 24, 0.14);
+  animation: popoverIn 150ms ease-out;
+}
+
+.settingsPopover::before {
+  content: "";
+  position: absolute;
+  top: -6px;
+  right: 18px;
+  width: 10px;
+  height: 10px;
+  background: var(--exam-card-bg);
+  border-top: 1px solid var(--exam-line);
+  border-left: 1px solid var(--exam-line);
+  transform: rotate(45deg);
+}
+
+@keyframes popoverIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+.settingRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+}
+
+.settingRow + .settingRow {
+  border-top: 1px solid var(--exam-line);
+}
+
+.settingLabel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--exam-ink);
+}
+
+.settingLabel svg {
+  color: var(--exam-muted);
+  flex-shrink: 0;
+}
+
+/* Switch Toggle */
+.switchBtn {
+  position: relative;
+  width: 44px;
+  height: 24px;
+  border-radius: 9999px;
+  border: 1px solid var(--exam-line);
+  background: var(--exam-soft);
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+  transition: background-color 180ms ease, border-color 180ms ease;
+}
+
+.switchBtnActive {
+  background: var(--exam-accent);
+  border-color: var(--exam-accent);
+}
+
+.switchThumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  transition: transform 180ms ease;
+}
+
+.switchBtnActive .switchThumb {
+  transform: translateX(20px);
+}
+
+/* S / M / L Size Buttons */
+.sizePillsGroup {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.sizePillBtn {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9999px;
+  border: 1px solid var(--exam-line);
+  background: var(--exam-soft);
+  color: var(--exam-ink);
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: all 140ms ease;
+}
+
+.sizePillBtn:hover {
+  border-color: var(--exam-accent);
+  color: var(--exam-accent);
+}
+
+.sizePillBtnActive {
+  background: var(--exam-accent);
+  border-color: var(--exam-accent);
+  color: #ffffff;
+}
+
+.settingActionBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--exam-line);
+  background: var(--exam-soft);
+  color: var(--exam-ink);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 140ms ease;
+}
+
+.settingActionBtn:hover {
+  border-color: var(--exam-accent);
+  color: var(--exam-accent);
+  background: var(--exam-accent-soft);
+}
+
+/* ========================================================
+   Left Floating Vertical Tools Rail ("Công cụ")
+   ======================================================== */
+.toolsRail {
+  position: fixed;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 35;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 72px;
+  padding: 10px 6px;
+  border-radius: 16px;
+  border: 1px solid var(--exam-line);
+  background: var(--exam-card-bg);
+  box-shadow: 0 8px 24px rgba(24, 21, 24, 0.08);
+}
+
+.toolsRailHeading {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--exam-ink);
+  letter-spacing: 0.01em;
+  margin-bottom: 2px;
+}
+
+.toolCardBtn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  min-height: 54px;
+  padding: 7px 4px;
+  border-radius: 10px;
+  border: 1px solid var(--exam-line);
+  background: var(--exam-card-bg);
+  color: var(--exam-ink);
+  cursor: pointer;
+  text-align: center;
+  transition: all 150ms ease;
+}
+
+.toolCardBtn:hover {
+  border-color: var(--exam-accent-border);
+  background: var(--exam-accent-soft);
+  color: var(--exam-accent);
+}
+
+.toolCardBtnActive {
+  border-color: var(--exam-accent);
+  background: var(--exam-accent);
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(143, 68, 88, 0.25);
+}
+
+.toolCardBtnActive:hover {
+  background: var(--exam-accent-dark);
+  color: #ffffff;
+}
+
+.toolCardLabel {
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.toolCardShortcut {
+  font-size: 9.5px;
+  font-weight: 600;
+  opacity: 0.78;
+  line-height: 1.1;
+}
+
+.highlightColorsPopover {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px;
+  border-radius: 10px;
+  border: 1px solid var(--exam-line);
+  background: var(--exam-card-bg);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.1);
+}
+
+.highlightColorDot {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  transition: transform 120ms ease, border-color 120ms ease;
+}
+
+.highlightColorDot:hover {
+  transform: scale(1.12);
+}
+
+.highlightColorDotActive {
+  border-color: var(--exam-ink);
+  transform: scale(1.1);
+}
+
+/* ========================================================
+   Bottom Navigation Footer (Part Pills + Questions + Hoàn thành)
+   ======================================================== */
+.bottomBar {
+  position: relative;
+  z-index: 35;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  min-height: 58px;
+  padding: 8px 20px;
+  border-top: 1px solid var(--exam-line);
+  background: var(--exam-footer-bg);
+  transition: background-color 180ms ease, border-color 180ms ease;
+}
+
+.bottomLeft {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.reviewToggleBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 11px;
+  border-radius: 9px;
+  border: 1px solid var(--exam-line);
+  background: var(--exam-card-bg);
+  color: var(--exam-muted);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 140ms ease;
+}
+
+.reviewToggleBtn:hover {
+  border-color: var(--exam-gold);
+  color: var(--exam-gold);
+  background: var(--exam-gold-soft);
+}
+
+.reviewToggleBtnActive {
+  border-color: var(--exam-gold);
+  color: var(--exam-gold);
+  background: var(--exam-gold-soft);
+}
+
+.bottomCenter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding: 2px 0;
+}
+
+.partPillGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 7px;
+  border-radius: 9px;
+  border: 1px solid var(--exam-line);
+  background: var(--exam-card-bg);
+  flex-shrink: 0;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.partPillGroupActive {
+  border-color: var(--exam-accent);
+  box-shadow: 0 0 0 2px var(--exam-accent-soft);
+}
+
+.partPillLabel {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--exam-muted);
+  padding: 0 5px 0 3px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.partPillGroupActive .partPillLabel {
+  color: var(--exam-accent);
+}
+
+.qPillBtn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 5px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--exam-ink);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.qPillBtn:hover {
+  background: var(--exam-soft);
+}
+
+.qPillBtnAnswered {
+  background: var(--exam-accent-soft);
+  color: var(--exam-accent);
+  font-weight: 800;
+}
+
+.qPillBtnActive {
+  background: var(--exam-accent) !important;
+  color: #ffffff !important;
+  font-weight: 800;
+}
+
+.qPillFlagDot {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #f59e0b;
+}
+
+.navArrowGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.navCircleArrow {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid var(--exam-line);
+  background: var(--exam-card-bg);
+  color: var(--exam-ink);
+  cursor: pointer;
+  transition: all 140ms ease;
+}
+
+.navCircleArrow:hover:not(:disabled) {
+  border-color: var(--exam-accent);
+  color: var(--exam-accent);
+  background: var(--exam-accent-soft);
+}
+
+.navCircleArrow:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.bottomRight {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.finishBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 118px;
+  height: 38px;
+  padding: 0 20px;
+  border-radius: 10px;
+  border: none;
+  background: var(--exam-accent);
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(143, 68, 88, 0.22);
+  transition: background-color 150ms ease, transform 150ms ease, box-shadow 150ms ease;
+}
+
+.finishBtn:hover:not(:disabled) {
+  background: var(--exam-accent-dark);
+  transform: translateY(-1px);
+  box-shadow: 0 5px 14px rgba(143, 68, 88, 0.28);
+}
+
+.finishBtn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* ========================================================
+   Dictionary / Vocab Lookup Popover Modal ("Tra từ vựng")
+   ======================================================== */
+.vocabBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 75;
+  background: rgba(24, 21, 24, 0.28);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+
+.vocabCard {
+  width: min(100%, 460px);
+  max-height: min(82dvh, 560px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  border: 1px solid var(--exam-line);
+  background: var(--exam-card-bg);
+  color: var(--exam-ink);
+  box-shadow: 0 22px 54px rgba(24, 21, 24, 0.22);
+  overflow: hidden;
+  animation: popoverIn 160ms ease-out;
+}
+
+.vocabHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--exam-line);
+  background: var(--exam-soft);
+}
+
+.vocabHeaderTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--exam-ink);
+}
+
+.vocabHeaderTitle svg {
+  color: var(--exam-accent);
+}
+
+.vocabCloseBtn {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid var(--exam-line);
+  background: var(--exam-card-bg);
+  color: var(--exam-muted);
+  cursor: pointer;
+}
+
+.vocabCloseBtn:hover {
+  color: var(--exam-accent);
+  border-color: var(--exam-accent);
+}
+
+.vocabBody {
+  padding: 16px 18px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.vocabSearchRow {
+  display: flex;
+  gap: 8px;
+}
+
+.vocabSearchInput {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1px solid var(--exam-line);
+  background: var(--exam-card-bg);
+  color: var(--exam-ink);
+  font-size: 14px;
+  font-weight: 600;
+  outline: none;
+}
+
+.vocabSearchInput:focus {
+  border-color: var(--exam-accent);
+  box-shadow: 0 0 0 3px var(--exam-accent-soft);
+}
+
+.vocabSearchBtn {
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 9px;
+  border: none;
+  background: var(--exam-accent);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.vocabSearchBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.vocabResultBox {
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--exam-line);
+  background: var(--exam-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.vocabWordTop {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.vocabWordTerm {
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--exam-ink);
+  line-height: 1.25;
+}
+
+.vocabWordMeta {
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--exam-muted);
+}
+
+.vocabMeaning {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--exam-accent);
+  line-height: 1.45;
+}
+
+.vocabChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.vocabChip {
+  padding: 3px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--exam-line);
+  background: var(--exam-card-bg);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--exam-ink);
+}
+
+.vocabExample {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--exam-ink);
+  padding-left: 10px;
+  border-left: 2px solid var(--exam-accent-border);
+}
+
+.vocabExampleVi {
+  color: var(--exam-muted);
+  margin-top: 2px;
+}
+
+.vocabSaveFlashcardBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  height: 38px;
+  border-radius: 9px;
+  border: 1px solid var(--exam-accent);
+  background: var(--exam-accent-soft);
+  color: var(--exam-accent);
+  font-size: 13px;
+  font-weight: 750;
+  cursor: pointer;
+  transition: all 140ms ease;
+}
+
+.vocabSaveFlashcardBtn:hover:not(:disabled) {
+  background: var(--exam-accent);
+  color: #ffffff;
+}
+
+.vocabSaveFlashcardBtn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.vocabStatusMsg {
+  font-size: 12.5px;
+  color: var(--exam-muted);
+  line-height: 1.45;
+}
+
+.vocabErrorMsg {
+  font-size: 12.5px;
+  color: #b91c1c;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: rgba(239, 68, 68, 0.1);
+  border: 1px solid rgba(239, 68, 68, 0.25);
+}
+
+/* ========================================================
+   Exit Confirmation Modal
+   ======================================================== */
+.modalBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 85;
+  background: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(4px);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+
+.modalCard {
+  width: min(100%, 440px);
+  padding: 24px;
+  border-radius: 16px;
+  border: 1px solid var(--exam-line);
+  background: var(--exam-card-bg);
+  color: var(--exam-ink);
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.25);
+  animation: popoverIn 160ms ease-out;
+}
+
+.modalTitle {
+  font-family: var(--font-display), system-ui, sans-serif;
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--exam-ink);
+  margin: 0 0 8px;
+}
+
+.modalBody {
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--exam-muted);
+  margin: 0 0 20px;
+}
+
+.modalActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.modalSecondaryBtn {
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 9px;
+  border: 1px solid var(--exam-line);
+  background: var(--exam-card-bg);
+  color: var(--exam-ink);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.modalPrimaryBtn {
+  height: 38px;
+  padding: 0 18px;
+  border-radius: 9px;
+  border: none;
+  background: var(--exam-accent);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.modalPrimaryBtn:hover {
+  background: var(--exam-accent-dark);
+}
+
+/* ========================================================
+   Responsive Adjustments (Mobile <= 900px)
+   ======================================================== */
+@media (max-width: 900px) {
+  .topBar {
+    padding: 6px 12px;
+    gap: 8px;
+  }
+
+  .titleGroup {
+    display: none;
+  }
+
+  .headerPillBtn span.btnText {
+    display: none;
+  }
+
+  .toolsRail {
+    position: fixed;
+    left: 50%;
+    top: auto;
+    bottom: var(--yp-rail-bottom, 66px);
+    transform: translateX(-50%);
+    flex-direction: row;
+    width: auto;
+    max-width: calc(100vw - 24px);
+    padding: 6px 8px;
+    gap: 6px;
+    border-radius: 9999px;
+  }
+
+  .toolsRailHeading,
+  .toolCardShortcut {
+    display: none;
+  }
+
+  .toolCardBtn {
+    flex-direction: row;
+    min-height: 36px;
+    padding: 4px 10px;
+    border-radius: 9999px;
+    width: auto;
+  }
+
+  .bottomBar {
+    padding: 6px 12px;
+    gap: 8px;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .bottomLeft {
+    display: none;
+  }
+
+  .finishBtn {
+    min-width: 96px;
+    padding: 0 14px;
+    font-size: 13px;
+  }
+}

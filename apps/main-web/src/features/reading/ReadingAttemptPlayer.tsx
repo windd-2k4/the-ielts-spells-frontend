@@ -3,17 +3,27 @@
 import { useTheme } from "@/features/theme/ThemeContext";
 
 import type { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
-import type { ReadingAnnotation, ReadingAnswer, ReadingQuestion, ReadingSection, SaveReadingResponseItem, StudentReadingAttempt } from "@ielts/contracts";
+import type { ReadingAnnotation, ReadingAnnotationColor, ReadingAnswer, ReadingQuestion, ReadingSection, SaveReadingResponseItem, StudentReadingAttempt } from "@ielts/contracts";
 import {
   ArrowLeft, ArrowRight, ArrowsHorizontal, CaretLeft, CaretRight, Check, CheckCircle, CircleNotch, Clock,
-  CornersIn, CornersOut, Eye, Flag, FloppyDisk, NotePencil, PaperPlaneTilt, Rows, SidebarSimple, WarningCircle,
+  CornersIn, CornersOut, Eye, Flag, FloppyDisk, PaperPlaneTilt, WarningCircle,
 } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { StudentSessionGate } from "@/features/student-auth/StudentSessionGate";
 import { ReadingQuestionGroup } from "./ReadingQuestionGroup";
-import { ReadingAnnotations, ReadingQuestionText } from "./ReadingAnnotations";
+import { ReadingAnnotations, ReadingQuestionText, type ReadingTextAnchor } from "./ReadingAnnotations";
+import { ExamBottomBar, ExamPartBanner, ExamTopBar } from "./ExamChrome";
+import {
+  PracticeBottomBar,
+  PracticeExitConfirmModal,
+  PracticeTopBar,
+  PracticeToolsRail,
+  VocabLookupModal,
+  type PracticeColorTheme,
+  type PracticeToolMode,
+} from "./PracticeChrome";
 import { ReadingStatePanel } from "./ReadingStatePanel";
 import { allReadingQuestions, formatDuration, isAnswered, requestMessage } from "./readingFormat";
 import {
@@ -32,7 +42,6 @@ import styles from "./ReadingAttemptPlayer.module.css";
 
 type SaveState = "idle" | "saving" | "saved" | "failed";
 type ColorTheme = "standard" | "eye-care" | "dark";
-type ControlLayout = "bottom" | "sidebar";
 
 type LocalReadingDraft = {
   attemptId: string;
@@ -110,15 +119,24 @@ function ReadingAttemptContent({ attemptId }: { attemptId: string }) {
   const [activeSectionKey, setActiveSectionKey] = useState("");
   const [activeQuestionKey, setActiveQuestionKey] = useState("");
   const [flaggedKeys, setFlaggedKeys] = useState<Set<string>>(new Set());
-  const [fontScale, setFontScale] = useState<ReadingFontScale>("standard");
+  const [fontScale, setFontScale] = useState<ReadingFontScale>("large");
   const [autoSaveEnabled, setAutoSaveEnabled] = useState(true);
   const [countdownWarningEnabled, setCountdownWarningEnabled] = useState(true);
   const [colorTheme, setColorTheme] = useState<ColorTheme>("standard");
   const { theme: workspaceTheme, setTheme: setWorkspaceTheme } = useTheme();
-  const effectiveColorTheme = workspaceTheme === "dark" ? "dark" : colorTheme === "dark" ? "standard" : colorTheme;
-  const [controlLayout, setControlLayout] = useState<ControlLayout>("bottom");
+  const effectiveColorTheme: PracticeColorTheme = workspaceTheme === "dark" ? "dark" : colorTheme === "dark" ? "standard" : colorTheme;
   const [annotations, setAnnotations] = useState<ReadingAnnotation[]>([]);
   const [notesOpen, setNotesOpen] = useState(false);
+  const [hideTimer, setHideTimer] = useState(false);
+  const [activeTool, setActiveTool] = useState<PracticeToolMode>("cursor");
+  const [activeHighlightColor, setActiveHighlightColor] = useState<ReadingAnnotationColor>("YELLOW");
+  const [pendingNoteAnchor, setPendingNoteAnchor] = useState<ReadingTextAnchor | null>(null);
+  const [vocabLookup, setVocabLookup] = useState<{ open: boolean; term: string; context: string }>({
+    open: false,
+    term: "",
+    context: "",
+  });
+  const [showExitConfirm, setShowExitConfirm] = useState(false);
 
   useEffect(() => {
     const syncPreferences = () => {
@@ -134,13 +152,12 @@ function ReadingAttemptContent({ attemptId }: { attemptId: string }) {
         setFontScale(savedScale);
       } else {
         const legacyScale = localStorage.getItem("ielts_exam_font_scale");
-        const migratedScale = migrateLegacyReadingFontScale(legacyScale);
+        const migratedScale = legacyScale ? migrateLegacyReadingFontScale(legacyScale) : "large";
         setFontScale(migratedScale);
         localStorage.setItem(READING_FONT_SCALE_STORAGE_KEY, migratedScale);
       }
       const savedTheme = localStorage.getItem("ielts_exam_color_theme") as ColorTheme | null;
       if (savedTheme && ["standard", "eye-care", "dark"].includes(savedTheme)) setColorTheme(savedTheme);
-      if (localStorage.getItem("ielts_exam_control_layout") === "sidebar") setControlLayout("sidebar");
     } catch {}
     return () => window.removeEventListener(STUDENT_PREFERENCES_EVENT, syncPreferences);
   }, []);
@@ -150,20 +167,60 @@ function ReadingAttemptContent({ attemptId }: { attemptId: string }) {
     try { localStorage.setItem(READING_FONT_SCALE_STORAGE_KEY, scale); } catch {}
   }
 
-  function cycleTheme() {
-    const next = effectiveColorTheme === "standard" ? "eye-care" : effectiveColorTheme === "eye-care" ? "dark" : "standard";
+  function changeColorTheme(next: PracticeColorTheme) {
     setColorTheme(next);
     setWorkspaceTheme(next === "dark" ? "dark" : "light");
     try { localStorage.setItem("ielts_exam_color_theme", next); } catch {}
   }
 
-  function toggleControlLayout() {
-    setControlLayout((current) => {
-      const next = current === "bottom" ? "sidebar" : "bottom";
-      try { localStorage.setItem("ielts_exam_control_layout", next); } catch {}
-      return next;
-    });
+  function cycleTheme() {
+    const next: PracticeColorTheme =
+      effectiveColorTheme === "standard" ? "eye-care" : effectiveColorTheme === "eye-care" ? "dark" : "standard";
+    changeColorTheme(next);
   }
+
+  const openVocabLookupModal = useCallback((term = "", context = "") => {
+    const browserSelection = typeof window !== "undefined" ? window.getSelection()?.toString().trim() ?? "" : "";
+    const resolvedTerm = term.trim() || (browserSelection.length <= 60 ? browserSelection : "");
+    setVocabLookup({ open: true, term: resolvedTerm, context });
+  }, []);
+
+  useEffect(() => {
+    if (isExamMode) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      const key = event.key.toLowerCase();
+      if (key === "escape") {
+        setActiveTool("cursor");
+      } else if (key === "h") {
+        event.preventDefault();
+        setActiveTool((curr) => (curr === "highlight" ? "cursor" : "highlight"));
+      } else if (key === "n") {
+        event.preventDefault();
+        setNotesOpen((open) => {
+          const nextOpen = !open;
+          setActiveTool(nextOpen ? "note" : "cursor");
+          return nextOpen;
+        });
+      } else if (key === "t") {
+        event.preventDefault();
+        setActiveTool("vocab");
+        openVocabLookupModal();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isExamMode, openVocabLookupModal]);
   const [leftPanePercent, setLeftPanePercent] = useState(50);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -536,8 +593,7 @@ function ReadingAttemptContent({ attemptId }: { attemptId: string }) {
     else await document.documentElement.requestFullscreen();
   }
 
-  async function exitPlayer(event: ReactMouseEvent<HTMLAnchorElement>) {
-    event.preventDefault();
+  async function confirmExitPlayer() {
     setTimerRunning(false);
     try {
       await pauseReadingAttempt(attemptId);
@@ -545,6 +601,36 @@ function ReadingAttemptContent({ attemptId }: { attemptId: string }) {
       // Navigation still proceeds; pagehide keeps a second chance to persist the pause.
     } finally {
       router.push("/student/practice?skill=READING");
+    }
+  }
+
+  async function exitPlayer(event: ReactMouseEvent<HTMLAnchorElement>) {
+    event.preventDefault();
+    await confirmExitPlayer();
+  }
+
+  function switchToExamMode() {
+    setIsExamMode(true);
+    setActiveTool("cursor");
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem(`ielts_attempt_mode_${attemptId}`, "exam");
+        if (attempt?.testVersionId) {
+          localStorage.setItem(`ielts_test_mode_${attempt.testVersionId}`, "exam");
+        }
+      } catch {}
+    }
+  }
+
+  function switchToPracticeMode() {
+    setIsExamMode(false);
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem(`ielts_attempt_mode_${attemptId}`, "practice");
+        if (attempt?.testVersionId) {
+          localStorage.setItem(`ielts_test_mode_${attempt.testVersionId}`, "practice");
+        }
+      } catch {}
     }
   }
 
@@ -569,88 +655,84 @@ function ReadingAttemptContent({ attemptId }: { attemptId: string }) {
   const activeSectionQuestions = activeSection.questionGroups.flatMap((group) => group.questions);
   const firstQ = activeSectionQuestions[0]?.number;
   const lastQ = activeSectionQuestions[activeSectionQuestions.length - 1]?.number;
-  const questionRangeText = firstQ && lastQ ? `câu ${firstQ}–${lastQ}` : "các câu hỏi";
+  const questionRangeText = firstQ && lastQ ? `${firstQ}–${lastQ}` : "các câu hỏi";
 
-  return <div className={`${styles.examShell} ${fontClass} ${themeClass} ${!isExamMode && controlLayout === "sidebar" ? styles.layoutSidebar : styles.layoutBottom}`} style={examStyle}>
+  return <div className={`${styles.examShell} ${isExamMode ? styles.cbtExamShell : styles.ypPracticeShell} ${fontClass} ${themeClass}`} style={examStyle}>
     <a href="#reading-workspace" className="student-skip-link">Đến nội dung bài thi</a>
-    <header className={styles.examHeader}>
-      <div className={styles.brandBlock}>
-        <Link href="/student/practice?skill=READING" onClick={exitPlayer} className={styles.exitButton} aria-label="Thoát về danh sách đề"><ArrowLeft size={20} aria-hidden="true" /></Link>
-        <img src="/logo.jpg" width={38} height={38} alt="" />
-        <div><strong>The IELTS Spells</strong><span>{attempt.title}</span></div>
-      </div>
-      <div className={styles.headerStatus}>
-        <SaveStatus state={saveState} pendingCount={pendingCount} isOnline={isOnline} />
-        <button type="button" onClick={() => void flushRef.current()} disabled={saveState === "saving" || pendingCount === 0} className={styles.iconButton} aria-label="Lưu đáp án ngay"><FloppyDisk size={19} aria-hidden="true" /></button>
-      </div>
-      <div className={styles.headerActions}>
-        {!isExamMode ? (
-          <button
-            type="button"
-            onClick={() => {
-              setIsExamMode(true);
-              if (typeof window !== "undefined") {
-                try {
-                  localStorage.setItem(`ielts_attempt_mode_${attemptId}`, "exam");
-                  if (attempt?.testVersionId) {
-                    localStorage.setItem(`ielts_test_mode_${attempt.testVersionId}`, "exam");
-                  }
-                } catch {}
-              }
-            }}
-            className={styles.themeButton}
-            style={{ width: "auto", padding: "0 12px", fontSize: 12, fontWeight: 700 }}
-            title="Chuyển sang Giao diện Thi thật"
-          >
-            Thi thật
-          </button>
-        ) : null}
-        <div className={styles.fontControls} role="group" aria-label="Cỡ chữ nội dung bài thi">
-          {READING_FONT_SCALE_OPTIONS.map((option) => <button key={option.value} type="button" onClick={() => changeFontScale(option.value)} aria-pressed={fontScale === option.value} aria-label={`Cỡ chữ ${option.label}, ${option.pixels} pixel`} title={`${option.label}: ${option.pixels} px (${option.points} pt)`}><span className={styles.fontGlyph} data-size={option.value} aria-hidden="true">{option.glyph}</span></button>)}
-        </div>
-        <span className="sr-only" aria-live="polite">Cỡ chữ {activeFontScale.label}, {activeFontScale.pixels} pixel</span>
-        <button type="button" onClick={cycleTheme} className={`${styles.themeButton} ${effectiveColorTheme !== "standard" ? styles.themeButtonActive : ""}`} title={`Chuyển chế độ màn hình: ${themeLabel}`} aria-label={themeLabel}>
-          <Eye size={18} aria-hidden="true" />
-          <span>{themeShortLabel}</span>
-        </button>
-        {!isExamMode ? (
-          <>
-            <button type="button" onClick={() => setNotesOpen(true)} className={`${styles.notesButton} ${notesOpen ? styles.notesButtonActive : ""}`} aria-expanded={notesOpen} aria-label={`Mở ghi chú và tô sáng, ${annotations.length} mục`}>
-              <NotePencil size={18} aria-hidden="true" />
-              {annotations.length > 0 ? <strong>{annotations.length}</strong> : null}
-            </button>
-            <button type="button" onClick={toggleControlLayout} className={styles.layoutButton} aria-label={controlLayout === "bottom" ? "Đưa bảng điều khiển sang bên phải" : "Đưa bảng điều khiển xuống dưới"} title={controlLayout === "bottom" ? "Hiển thị bảng điều khiển bên phải" : "Hiển thị bảng điều khiển bên dưới"}>
-              {controlLayout === "bottom" ? <SidebarSimple size={18} aria-hidden="true" /> : <Rows size={18} aria-hidden="true" />}
-            </button>
-          </>
-        ) : null}
-        <button type="button" onClick={() => void toggleFullscreen()} className={styles.iconButton} aria-label={isFullscreen ? "Thoát toàn màn hình" : "Toàn màn hình"}>{isFullscreen ? <CornersIn size={20} /> : <CornersOut size={20} />}</button>
-        <div className={`${styles.timer} ${countdownWarningEnabled && remainingSeconds <= 300 ? styles.timerWarning : ""}`} role="timer" aria-label={`Thời gian còn lại ${formatDuration(remainingSeconds)}`}><Clock size={19} aria-hidden="true" /><span>{formatDuration(remainingSeconds)}</span><small>còn lại</small></div>
-        <button type="button" onClick={() => setShowSubmitConfirmation(true)} disabled={isSubmitting} className={styles.submitButton}><PaperPlaneTilt size={18} aria-hidden="true" />Nộp bài</button>
-      </div>
-    </header>
-
     {isExamMode ? (
-      <section className={styles.examTopBanner}>
-        <h2 className={styles.examTopBannerPart}>Part {activeSection.sectionNo}</h2>
-        <p className={styles.examTopBannerInstruction}>
-          Read the text and answer questions {questionRangeText}
-        </p>
-      </section>
+      <>
+        <ExamTopBar
+          title={attempt.title}
+          skill="READING"
+          remainingSeconds={remainingSeconds}
+          hideTimer={hideTimer}
+          onToggleHideTimer={() => setHideTimer((prev) => !prev)}
+          countdownWarning={countdownWarningEnabled}
+          saveState={saveState}
+          isOnline={isOnline}
+          onRetrySave={() => void flushRef.current()}
+          notesOpen={notesOpen}
+          annotationsCount={annotations.length}
+          onToggleNotes={() => setNotesOpen((prev) => !prev)}
+          colorTheme={effectiveColorTheme}
+          onChangeColorTheme={changeColorTheme}
+          fontScale={fontScale}
+          onChangeFontScale={changeFontScale}
+          isFullscreen={isFullscreen}
+          onToggleFullscreen={() => void toggleFullscreen()}
+          onSwitchToPracticeMode={switchToPracticeMode}
+          onRequestExit={() => setShowExitConfirm(true)}
+          onRequestSubmit={() => setShowSubmitConfirmation(true)}
+          isSubmitting={isSubmitting}
+        />
+
+        <ExamPartBanner
+          partNumber={activeSection.sectionNo}
+          skill="READING"
+          questionRangeText={questionRangeText}
+        />
+      </>
     ) : (
-      <section className={styles.sectionBar}>
-        <div><span>READING</span><strong>Passage {activeSection.sectionNo}</strong></div>
-        <p>Đọc bài văn và trả lời {questionRangeText} trong phần này.</p>
-        <span>{answeredCount}/{questions.length} câu đã trả lời</span>
-      </section>
+      <PracticeTopBar
+        title={attempt.title}
+        remainingSeconds={remainingSeconds}
+        hideTimer={hideTimer}
+        onToggleHideTimer={() => setHideTimer((prev) => !prev)}
+        countdownWarning={countdownWarningEnabled}
+        saveState={saveState}
+        isOnline={isOnline}
+        onRetrySave={() => void flushRef.current()}
+        notesOpen={notesOpen}
+        annotationsCount={annotations.length}
+        onToggleNotes={() => setNotesOpen((prev) => !prev)}
+        colorTheme={effectiveColorTheme}
+        onChangeColorTheme={changeColorTheme}
+        fontScale={fontScale}
+        onChangeFontScale={changeFontScale}
+        isFullscreen={isFullscreen}
+        onToggleFullscreen={() => void toggleFullscreen()}
+        onSwitchToExamMode={switchToExamMode}
+        onRequestExit={() => setShowExitConfirm(true)}
+      />
     )}
 
     {saveError ? <div className={styles.saveError} role="alert"><WarningCircle size={18} weight="fill" aria-hidden="true" />{saveError}<button type="button" onClick={() => void flushRef.current()}>Thử lưu lại</button></div> : null}
 
     <div className={styles.workspaceContainer}>
+      {!isExamMode ? (
+        <PracticeToolsRail
+          activeTool={activeTool}
+          onChangeTool={setActiveTool}
+          activeHighlightColor={activeHighlightColor}
+          onChangeHighlightColor={setActiveHighlightColor}
+          onOpenNotes={() => setNotesOpen(true)}
+          onOpenVocabLookup={() => openVocabLookupModal()}
+        />
+      ) : null}
+
       <main id="reading-workspace" ref={workspaceRef} className={styles.workspace} style={workspaceStyle}>
         <article className={`${styles.passagePane} ${fontClass}`} aria-label={`Reading Passage ${activeSection.sectionNo}`}>
-          <div className={styles.paneInner}>
+          <div className={isExamMode ? styles.paneInner : styles.ypPassageInner}>
             <p className={styles.passageKicker}>Reading Passage {activeSection.sectionNo}</p>
             <h1>{activeSection.title}</h1>
             {activeSection.contentHtml ? <ReadingAnnotations
@@ -662,6 +744,12 @@ function ReadingAttemptContent({ attemptId }: { attemptId: string }) {
               notesOpen={notesOpen}
               onNotesOpenChange={setNotesOpen}
               onAnnotationsChange={setAnnotations}
+              activeTool={isExamMode ? "cursor" : activeTool}
+              activeHighlightColor={activeHighlightColor}
+              examMode={isExamMode}
+              onLookupVocab={isExamMode ? undefined : openVocabLookupModal}
+              pendingAnchor={pendingNoteAnchor}
+              onPendingAnchorChange={setPendingNoteAnchor}
             /> : <p className={styles.emptyPassage}>Passage này chưa có nội dung.</p>}
           </div>
         </article>
@@ -669,7 +757,7 @@ function ReadingAttemptContent({ attemptId }: { attemptId: string }) {
         <button type="button" className={styles.divider} onPointerDown={startDividerDrag} aria-label="Kéo để thay đổi độ rộng bài đọc và câu hỏi"><ArrowsHorizontal size={18} aria-hidden="true" /></button>
 
         <section className={`${styles.questionsPane} ${fontClass}`} aria-label={`Câu hỏi passage ${activeSection.sectionNo}`}>
-          <div className={styles.paneInner}>
+          <div className={isExamMode ? styles.paneInner : styles.ypQuestionsInner}>
             {activeSection.questionGroups.map((group) => (
               <ReadingQuestionGroup
                 key={group.key}
@@ -691,6 +779,14 @@ function ReadingAttemptContent({ attemptId }: { attemptId: string }) {
                     text={text}
                     annotations={annotations}
                     onAnnotationsChange={setAnnotations}
+                    activeTool={isExamMode ? "cursor" : activeTool}
+                    activeHighlightColor={activeHighlightColor}
+                    examMode={isExamMode}
+                    onLookupVocab={isExamMode ? undefined : openVocabLookupModal}
+                    onRequestNote={(anchor) => {
+                      setPendingNoteAnchor(anchor);
+                      setNotesOpen(true);
+                    }}
                   /> : null;
                 }}
               />
@@ -713,197 +809,72 @@ function ReadingAttemptContent({ attemptId }: { attemptId: string }) {
           </div>
         </section>
       </main>
-
-      {/* Right Sidebar: Sticky Exam Card (Only for Practice mode!) */}
-      {!isExamMode ? (
-        <aside className={styles.examSidebar} aria-label="Bảng điều khiển bài thi">
-          <div className={styles.sidebarCard}>
-            {/* 1. Timer */}
-            <div className={styles.sidebarTimerBlock}>
-              <span className={styles.sidebarTimerLabel}>Thời gian làm bài:</span>
-              <span className={`${styles.sidebarTimerValue} ${countdownWarningEnabled && remainingSeconds <= 300 ? styles.timerWarning : ""}`}>
-                <Clock size={18} weight="bold" />
-                {formatDuration(remainingSeconds)}
-              </span>
-            </div>
-
-            {/* 2. Prominent Submit Button */}
-            <button
-              type="button"
-              onClick={() => setShowSubmitConfirmation(true)}
-              disabled={isSubmitting}
-              className={styles.sidebarSubmitBtn}
-            >
-              <PaperPlaneTilt size={16} weight="fill" />
-              NỘP BÀI
-            </button>
-
-            {/* 3. Autosave info & Hint */}
-            <div className={styles.sidebarMeta}>
-              <div className={styles.sidebarSaveRow}>
-                {saveState === "saving" ? (
-                  <CircleNotch size={14} className={styles.spin} />
-                ) : (
-                  <CheckCircle size={14} weight="fill" color="#10b981" />
-                )}
-                <span>
-                  {saveState === "saving"
-                    ? "Đang lưu bài làm..."
-                    : saveState === "saved"
-                    ? "Đã lưu tự động"
-                    : "Tự động lưu bài làm"}
-                </span>
-              </div>
-              <p className={styles.sidebarHint}>
-                <em>Chú ý: bạn có thể click vào số thứ tự câu hỏi trong bài để đánh dấu review</em>
-              </p>
-            </div>
-
-            {/* 4. Passages & 5-Column Question Grid */}
-            <div className={styles.sidebarSectionsList}>
-              {attempt.sections.map((section) => {
-                const sectionQuestions = section.questionGroups.flatMap((g) => g.questions);
-                const isCurrentSec = section.key === activeSection.key;
-                const answeredSecCount = sectionQuestions.filter((q) => isAnswered(answers[q.key])).length;
-
-                return (
-                  <div key={section.key} className={styles.sidebarPartSection}>
-                    <button
-                      type="button"
-                      onClick={() => selectSection(section)}
-                      className={`${styles.sidebarPartHeading} ${isCurrentSec ? styles.sidebarPartHeadingActive : ""}`}
-                    >
-                      <span className={styles.sidebarPartName}>Passage {section.sectionNo}</span>
-                      <span className={styles.sidebarPartBadge}>
-                        {answeredSecCount}/{sectionQuestions.length}
-                      </span>
-                    </button>
-
-                    <div className={styles.paletteGrid} role="navigation" aria-label={`Bảng câu hỏi Passage ${section.sectionNo}`}>
-                      {sectionQuestions.map((q) => {
-                        const answered = isAnswered(answers[q.key]);
-                        const active = q.key === activeQuestionKey;
-                        const flagged = flaggedKeys.has(q.key);
-
-                        return (
-                          <button
-                            key={q.key}
-                            type="button"
-                            onClick={() => goToQuestion(section, q)}
-                            className={`${styles.paletteSquare} ${
-                              answered ? styles.paletteSquareAnswered : ""
-                            } ${active ? styles.paletteSquareActive : ""} ${
-                              flagged ? styles.paletteSquareFlagged : ""
-                            }`}
-                            title={`Câu ${q.number}${flagged ? " (Đã đánh dấu review)" : answered ? " (Đã làm)" : " (Chưa làm)"}`}
-                          >
-                            <span className={styles.paletteSquareNumber}>{q.number}</span>
-                            {flagged ? (
-                              <Flag size={8} weight="fill" className={styles.paletteSquareFlag} />
-                            ) : null}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </aside>
-      ) : null}
     </div>
 
     {isExamMode ? (
-      <footer className={styles.examBottomBar} role="navigation" aria-label="Điều hướng câu hỏi">
-        <div className={styles.examBottomLeft}>
-          {attempt.sections.map((sec) => {
-            const secQuestions = sec.questionGroups.flatMap((g) => g.questions);
-            const answeredSec = secQuestions.filter((q) => isAnswered(answers[q.key])).length;
-            const isActive = sec.key === activeSection.key;
-            return (
-              <button
-                key={sec.key}
-                type="button"
-                onClick={() => selectSection(sec)}
-                className={`${styles.examBottomPartTab} ${isActive ? styles.examBottomPartTabActive : ""}`}
-              >
-                <span>Part {sec.sectionNo}</span>
-                <span className={styles.examBottomPartBadge}>
-                  {answeredSec}/{secQuestions.length}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className={styles.examBottomQuestionsTrack}>
-          {examQuestionItems.map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              onClick={() => goToQuestion(activeSection, item.firstQuestion)}
-              className={`${styles.examBottomQBtn} ${item.isActive ? styles.examBottomQBtnActive : ""} ${
-                item.isAnswered ? styles.examBottomQBtnAnswered : ""
-              } ${item.isFlagged ? styles.examBottomQBtnFlagged : ""}`}
-              title={`Câu ${item.label}${item.isAnswered ? " (Đã làm)" : ""}${item.isFlagged ? " (Đánh dấu xem lại)" : ""}`}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-
-        <div className={styles.examBottomRight}>
-          <button
-            type="button"
-            onClick={handlePrevExamItem}
-            disabled={currentExamItemIndex <= 0}
-            className={styles.examBottomNavArrow}
-            title="Câu trước"
-            aria-label="Câu trước"
-          >
-            <CaretLeft size={20} weight="bold" />
-          </button>
-          <button
-            type="button"
-            onClick={handleNextExamItem}
-            disabled={currentExamItemIndex >= examQuestionItems.length - 1}
-            className={styles.examBottomNavArrow}
-            title="Câu tiếp theo"
-            aria-label="Câu tiếp theo"
-          >
-            <CaretRight size={20} weight="bold" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowSubmitConfirmation(true)}
-            className={styles.examBottomSubmitBtn}
-            title="Nộp bài thi"
-            aria-label="Nộp bài thi"
-          >
-            <Check size={20} weight="bold" />
-          </button>
-        </div>
-      </footer>
+      <ExamBottomBar
+        sections={attempt.sections}
+        activeSectionKey={activeSection.key}
+        answers={answers}
+        navItems={examQuestionItems}
+        onSelectSection={selectSection}
+        onGoToQuestion={goToQuestion}
+        onPrev={handlePrevExamItem}
+        onNext={handleNextExamItem}
+        canPrev={currentExamItemIndex > 0}
+        canNext={currentExamItemIndex >= 0 && currentExamItemIndex < examQuestionItems.length - 1}
+        currentQuestionNumber={currentQuestion?.question.number ?? null}
+        currentQuestionFlagged={currentQuestion ? flaggedKeys.has(currentQuestion.question.key) : false}
+        onToggleCurrentFlag={() => {
+          if (currentQuestion?.question.key) toggleFlag(currentQuestion.question.key);
+        }}
+        onRequestSubmit={() => setShowSubmitConfirmation(true)}
+        isSubmitting={isSubmitting}
+      />
     ) : (
-      <footer className={styles.examFooter}>
-        <nav className={styles.sectionTabs} aria-label="Chọn passage">
-          {attempt.sections.map((section) => {
-            const sectionQuestions = section.questionGroups.flatMap((group) => group.questions);
-            return <button key={section.key} type="button" onClick={() => selectSection(section)} aria-current={section.key === activeSection.key ? "page" : undefined}><strong>Part {section.sectionNo}</strong><span>{sectionQuestions.filter((question) => isAnswered(answers[question.key])).length}/{sectionQuestions.length}</span></button>;
-          })}
-        </nav>
-        <nav className={styles.questionNav} aria-label="Điều hướng câu hỏi">
-          {questions.map(({ section, question }) => {
-            const answered = isAnswered(answers[question.key]);
-            const active = question.key === activeQuestionKey;
-            const flagged = flaggedKeys.has(question.key);
-            return <button key={question.key} type="button" onClick={() => goToQuestion(section, question)} className={`${answered ? styles.answered : ""} ${active ? styles.active : ""} ${flagged ? styles.flagged : ""}`} aria-current={active ? "step" : undefined} aria-label={`Câu ${question.number}, ${answered ? "đã trả lời" : "chưa trả lời"}${flagged ? ", đã đánh dấu" : ""}`}>{question.number}{flagged ? <Flag size={10} weight="fill" aria-hidden="true" /> : null}</button>;
-          })}
-        </nav>
-        <div className={styles.nextControls}><button type="button" onClick={() => moveQuestion(-1)} disabled={activeQuestionIndex <= 0} aria-label="Câu trước"><CaretLeft size={22} /></button><span>Câu {currentQuestion?.question.number ?? "–"}</span><button type="button" onClick={() => moveQuestion(1)} disabled={activeQuestionIndex >= questions.length - 1} aria-label="Câu tiếp theo"><CaretRight size={22} /></button></div>
-      </footer>
+      <PracticeBottomBar
+        sections={attempt.sections}
+        activeSectionKey={activeSection.key}
+        activeQuestionKey={activeQuestionKey}
+        answers={answers}
+        flaggedKeys={flaggedKeys}
+        onSelectSection={selectSection}
+        onGoToQuestion={goToQuestion}
+        onPrevQuestion={() => moveQuestion(-1)}
+        onNextQuestion={() => moveQuestion(1)}
+        canPrev={activeQuestionIndex > 0}
+        canNext={activeQuestionIndex < questions.length - 1}
+        onToggleCurrentFlag={() => {
+          if (currentQuestion?.question.key) toggleFlag(currentQuestion.question.key);
+        }}
+        currentQuestionNumber={currentQuestion?.question.number ?? null}
+        currentQuestionFlagged={currentQuestion ? flaggedKeys.has(currentQuestion.question.key) : false}
+        onRequestSubmit={() => setShowSubmitConfirmation(true)}
+        isSubmitting={isSubmitting}
+      />
     )}
+
+    <PracticeExitConfirmModal
+      open={showExitConfirm}
+      onCancel={() => setShowExitConfirm(false)}
+      onConfirmExit={() => {
+        setShowExitConfirm(false);
+        void confirmExitPlayer();
+      }}
+    />
+
+    {!isExamMode ? (
+      <VocabLookupModal
+        open={vocabLookup.open}
+        initialTerm={vocabLookup.term}
+        contextSentence={vocabLookup.context}
+        sourceLabel={attempt.title}
+        onClose={() => {
+          setVocabLookup((prev) => ({ ...prev, open: false }));
+          setActiveTool((curr) => (curr === "vocab" ? "cursor" : curr));
+        }}
+      />
+    ) : null}
 
     {showSubmitConfirmation ? <div className={styles.modalBackdrop} role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !isSubmitting) setShowSubmitConfirmation(false); }}>
       <section className={styles.submitDialog} role="dialog" aria-modal="true" aria-labelledby="submit-confirmation-title">

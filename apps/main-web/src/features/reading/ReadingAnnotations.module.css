@@ -170,9 +170,9 @@
 .notesDrawer {
   position: fixed;
   z-index: 70;
-  top: 60px;
+  top: 54px;
   right: 0;
-  bottom: 64px;
+  bottom: 58px;
   display: grid;
   width: min(390px, 100vw);
   grid-template-rows: auto minmax(0, 1fr);
@@ -327,4 +327,69 @@
   background: #221E24;
   border-color: #403640;
   color: #F5F0F3;
+}
+
+/* Official IELTS CBT Context Menu (Exam Mode Highlight & Notes) */
+.examContextMenu {
+  position: fixed;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  min-width: 158px;
+  padding: 5px;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.18);
+  transform: translate(-50%, -100%);
+  animation: toolbarIn 120ms ease-out;
+}
+
+.examContextBtn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: #0f172a;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 110ms ease;
+}
+
+.examContextBtn:hover:not(:disabled) {
+  background: #f1f5f9;
+}
+
+.examContextBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.examContextBtnDanger {
+  color: #b91c1c;
+}
+
+.examContextBtnDanger:hover:not(:disabled) {
+  background: #fef2f2;
+}
+
+.examContextSwatch {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  background: #fde047;
+  border: 1px solid #ca8a04;
+  flex-shrink: 0;
+}
+
+.annotationMark:not([data-annotation-type="UNDERLINE"]):not([data-annotation-type="STRIKETHROUGH"]) {
+  color: #111827;
 }

@@ -1088,15 +1088,15 @@ function ModeSelectionDialog({
           onClick={() => onSelectMode("EXAM")}
           onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") onSelectMode("EXAM"); }}
         >
-          <span className={styles.modeBadgeExam}>Tập trung</span>
+          <span className={styles.modeBadgeExam}>Chuẩn thi máy</span>
           <div className={styles.modeCardPreview}>
             <ExamPreviewMockup />
           </div>
           <h4 className={styles.modeCardTitle}>
-            Mô phỏng bài thi
+            Giao diện Thi thật
           </h4>
           <p className={styles.modeCardDesc}>
-            Giao diện tối giản để làm bài liền mạch.
+            Mô phỏng phòng thi máy chuẩn, hỗ trợ Highlight &amp; Review.
           </p>
         </div>
 
