@@ -1217,7 +1217,7 @@ export function ListeningTestBuilder() {
             </div>
 
             {group.wordLimitRule && <label className="mt-3 block"><span className="mb-1 block text-[11px] font-bold text-[#746A6E]">Word limit</span><input value={group.wordLimitRule} onChange={(event) => updateGroup(group.id, (value) => ({ ...value, wordLimitRule: event.target.value }))} className="min-h-9 w-full rounded-xl border border-[#e3dce2] px-3 text-xs" /></label>}
-            {group.sharedOptions && group.sharedOptions.length > 0 && (
+            {((group.sharedOptions?.length ?? 0) > 0 || group.typeFormat === "FLOW_CHART_COMPLETION") && (
               <div className="mt-3 rounded-xl border border-[#e3dce2] bg-[#f8f6fa] p-3">
                 <div className="flex items-center justify-between">
                   <p className="text-[11px] font-bold text-[#746A6E]">
@@ -1262,10 +1262,11 @@ export function ListeningTestBuilder() {
                   </div>
                 </div>
                 <div className="mt-2 grid gap-2 md:grid-cols-2">
-                  {group.sharedOptions.map((option) => (
+                  {(group.sharedOptions ?? []).map((option) => (
                     <div key={option.id} className="flex items-center gap-1.5">
                       <span className="w-5 text-xs font-bold text-[#8f4458]">{option.code}.</span>
                       <input
+                        aria-label={`Nội dung lựa chọn ${option.code}`}
                         value={option.text}
                         onChange={(event) => updateGroup(group.id, (value) => ({
                           ...value,

@@ -1,9 +1,11 @@
 "use client";
 
+import { parseFlowChartSteps, parseInlineFlowOptions, flowChartOptionValue } from "@ielts/ui/flow-chart";
+
 import type { ReadingAnswer, ReadingQuestion, ReadingQuestionGroup as ReadingQuestionGroupModel } from "@ielts/contracts";
 import type { ReactNode } from "react";
 import { ArrowDown, BookmarkSimple, CheckSquare, Flag, Lightbulb, ListBullets, TextT, TreeStructure, X } from "@phosphor-icons/react";
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { answerValues, cleanDisplayText, groupQuestionLabel, optionLabel, questionOptions } from "./readingFormat";
 import { AuthenticatedDiagramImage } from "./AuthenticatedDiagramImage";
 import { resolveTemplateQuestion, templateUsesRelativeQuestionSlots } from "./readingTemplateSlots";
@@ -1246,9 +1248,9 @@ function GapInlineSlot({
           aria-label={selectedOption ? `Câu ${question.number}: ${selectedOption.text}` : `Điền đáp án câu ${question.number}`}
           title={selectedOption ? "Bấm dấu x để bỏ đáp án" : "Kéo đáp án vào đây hoặc chọn đáp án rồi bấm vào ô"}
         >
-          {selectedOption?.text || question.number}
+          {selectedOption?.text || textValue || question.number}
         </button>
-        {selectedOption ? (
+        {isFilled ? (
           <button
             type="button"
             className={styles.gapOptionSlotClear}
@@ -1533,14 +1535,23 @@ function GapFillQuestionGroup({
         </div>
       </div>
 
-      {isOptionBank ? (
-        <div className={styles.gapOptionBank}>
+      {isOptionBank ? <GapOptionBank options={group.sharedOptions} selectedOptionKey={selectedOptionKey} setSelectedOptionKey={setSelectedOptionKey} usedOptionKeys={usedOptionKeys} canReuseOptions={canReuseOptions} onDragEnd={() => setDragOverKey("")} /> : null}
+    </section>
+  );
+}
+
+
+function GapOptionBank({ options, selectedOptionKey, setSelectedOptionKey, usedOptionKeys, canReuseOptions, onDragEnd, showCodes = false }: {
+  options: ReadingQuestionGroupModel["sharedOptions"]; selectedOptionKey: string; setSelectedOptionKey: (key: string) => void;
+  usedOptionKeys: Set<string>; canReuseOptions: boolean; onDragEnd: () => void; showCodes?: boolean;
+}) {
+  return (<div className={styles.gapOptionBank} role="group" aria-label="Danh sách lựa chọn">
           <p className={styles.gapOptionHint}>
             <Lightbulb size={16} weight="fill" aria-hidden="true" />
             Kéo đáp án thả vào ô trống, hoặc bấm chọn đáp án rồi bấm vào ô trống để điền.
           </p>
           <div className={styles.gapOptionList}>
-            {group.sharedOptions.map((option) => {
+            {options.map((option) => {
               const isSelected = selectedOptionKey === option.key;
               const isUsed = !canReuseOptions && (usedOptionKeys.has(option.key) || usedOptionKeys.has(option.code ?? ""));
 
@@ -1558,22 +1569,19 @@ function GapFillQuestionGroup({
                     event.dataTransfer.setData("text/plain", option.key);
                     setSelectedOptionKey(option.key);
                   }}
-                  onDragEnd={() => setDragOverKey("")}
+                  onDragEnd={() => onDragEnd()}
                   onClick={() => {
                     if (!isUsed) setSelectedOptionKey(isSelected ? "" : option.key);
                   }}
                   aria-pressed={isSelected}
                   title={isUsed ? "Lựa chọn này đã được sử dụng" : "Bấm hoặc kéo để điền vào ô trống"}
                 >
-                  {option.text || option.code}
+                  {showCodes ? optionLabel(option.code, option.text) : option.text || option.code}
                 </button>
               );
             })}
           </div>
-        </div>
-      ) : null}
-    </section>
-  );
+        </div>);
 }
 
 // ========================================================
@@ -1744,6 +1752,30 @@ function FlowChartCompletionGroup({
       ? group.answerConfig.wordLimitRule
       : undefined;
 
+  const inlineChoices = parseInlineFlowOptions(group.instructions);
+  const choices = group.sharedOptions.length ? group.sharedOptions : inlineChoices.options;
+
+  const [selectedOptionKey, setSelectedOptionKey] = useState("");
+  const [dragOverKey, setDragOverKey] = useState("");
+  const canReuseOptions = group.answerConfig?.allowOptionReused === true;
+  const usedOptionKeys = new Set(group.questions.flatMap(question => answerValues(answers[question.key])));
+  const placeOption = (questionKey: string, optionKey: string) => {
+    const option = choices.find(item => item.key === optionKey || item.code === optionKey);
+    if (!option || !group.questions.some(question => question.key === questionKey)) return;
+    const value = group.answerConfig?.answerSource === "OPTION_BANK" ? option.key : option.code || option.key;
+    if (!canReuseOptions && group.questions.some(question => question.key !== questionKey && answerValues(answers[question.key]).some(answer => answer === option.key || answer === option.code))) return;
+    onAnswer(questionKey, { value });
+    setSelectedOptionKey("");
+  };
+
+  useEffect(() => {
+    for (const question of group.questions) {
+      const current = answerValues(answers[question.key])[0] ?? "";
+      const normalized = flowChartOptionValue(choices, current, group.answerConfig?.answerSource === "OPTION_BANK");
+      if (normalized !== null && normalized !== current) onAnswer(question.key, { value: normalized });
+    }
+  }, [choices, group.questions, group.answerConfig?.answerSource, answers, onAnswer]);
+
   const rawTemplate =
     typeof group.answerConfig?.gapFillTemplate === "string"
       ? cleanDisplayText(group.answerConfig.gapFillTemplate)
@@ -1758,25 +1790,7 @@ function FlowChartCompletionGroup({
   }, [group.questions]);
 
   const steps = useMemo<Array<{ stepNo: number; title?: string; body: string; question?: ReadingQuestion }>>(() => {
-    if (rawTemplate) {
-      const rawChunks = rawTemplate.split(/\r?\n\r?\n/).map((c) => c.trim()).filter(Boolean);
-      if (rawChunks.length > 1) {
-        return rawChunks.map((chunk, idx) => {
-          const lines = chunk.split(/\r?\n/);
-          const firstLine = lines[0].trim();
-          const isTitle = (firstLine.startsWith("#") || firstLine.endsWith(":")) && lines.length > 1;
-          const title = isTitle ? firstLine.replace(/^#+\s*/, "").replace(/:$/, "") : undefined;
-          const body = isTitle ? lines.slice(1).join(" ") : chunk;
-          return { stepNo: idx + 1, title, body };
-        });
-      }
-      const lines = rawTemplate.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-      return lines.map((line, idx) => ({
-        stepNo: idx + 1,
-        title: undefined,
-        body: line,
-      }));
-    }
+    if (rawTemplate) return parseFlowChartSteps(rawTemplate);
 
     return group.questions.map((q, idx) => ({
       stepNo: idx + 1,
@@ -1788,17 +1802,15 @@ function FlowChartCompletionGroup({
 
   return (
     <section className={styles.questionGroup} aria-labelledby={`group-${group.key}`}>
-      <QuestionGroupHeading group={group} isExamMode={isExamMode} wordLimit={wordLimit} />
+      <QuestionGroupHeading group={group} isExamMode={isExamMode} wordLimit={wordLimit} instructionsOverride={inlineChoices.instructions} />
 
       {contentTitle ? <h4 className={styles.gapFillTitle}>{contentTitle}</h4> : null}
+      <div className={choices.length ? styles.flowChoiceLayout : undefined}>
       <div className={styles.flowChartContainer}>
         {steps.map((step, idx) => (
           <Fragment key={idx}>
-            <div className={styles.flowStepCard}>
-              <div className={styles.flowStepHeader}>
-                <span className={styles.flowStepBadge}>Bước {step.stepNo}</span>
-                {step.title ? <h5 className={styles.flowStepTitle}>{step.title}</h5> : null}
-              </div>
+            <div className={styles.flowStepCard} data-flow-step>
+              {step.title ? <div className={styles.flowStepHeader}><h5 className={styles.flowStepTitle}>{step.title}</h5></div> : null}
               <div className={styles.flowStepContent}>
                 {step.body.includes("[[") ? (
                   parseLineTokens(step.body).map((token, tIdx) => {
@@ -1816,6 +1828,12 @@ function FlowChartCompletionGroup({
                         onFocus={onQuestionFocus}
                         onToggleFlag={onToggleFlag}
                         isExamMode={isExamMode}
+                        optionBank={choices}
+                        selectedOptionKey={selectedOptionKey}
+                        dragOver={dragOverKey === q.key}
+                        onOptionDrop={placeOption}
+                        onOptionSlotClick={(key) => { if (selectedOptionKey) placeOption(key, selectedOptionKey); }}
+                        onDragStateChange={setDragOverKey}
                       />
                     );
                   })
@@ -1831,6 +1849,12 @@ function FlowChartCompletionGroup({
                       onFocus={onQuestionFocus}
                       onToggleFlag={onToggleFlag}
                       isExamMode={isExamMode}
+                        optionBank={choices}
+                        selectedOptionKey={selectedOptionKey}
+                        dragOver={dragOverKey === step.question.key}
+                        onOptionDrop={placeOption}
+                        onOptionSlotClick={(key) => { if (selectedOptionKey) placeOption(key, selectedOptionKey); }}
+                        onDragStateChange={setDragOverKey}
                     />
                   </>
                 ) : (
@@ -1840,12 +1864,14 @@ function FlowChartCompletionGroup({
             </div>
 
             {idx < steps.length - 1 ? (
-              <div className={styles.flowStepArrow}>
+              <div className={styles.flowStepArrow} aria-hidden="true">
                 <ArrowDown size={22} weight="bold" />
               </div>
             ) : null}
           </Fragment>
         ))}
+      </div>
+      {choices.length > 0 ? <aside className={styles.flowInteractiveBank} aria-label="Danh sách lựa chọn"><GapOptionBank options={choices} selectedOptionKey={selectedOptionKey} setSelectedOptionKey={setSelectedOptionKey} usedOptionKeys={usedOptionKeys} canReuseOptions={canReuseOptions} onDragEnd={() => setDragOverKey("")} showCodes /></aside> : null}
       </div>
     </section>
   );

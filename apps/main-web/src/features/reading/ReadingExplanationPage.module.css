@@ -2883,6 +2883,12 @@
 }
 
 /* Flow Chart Review */
+.flowChoiceLayout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(140px, .45fr); gap: 16px; align-items: start; }
+.flowOptionsList { display: grid; gap: 8px; padding-top: 14px; color: var(--student-text); font-size: var(--review-passage-size, 14px); }
+.flowOptionsList > div { border: 1px solid var(--student-border); border-radius: 5px; padding: 6px 10px; width: fit-content; max-width: 100%; }
+.flowChoiceLayout .flowStepReviewCard { padding: 10px 14px; border-radius: 6px; text-align: center; box-shadow: none; }
+.flowChoiceLayout .flowStepReviewArrow { height: 24px; }
+@media (max-width: 700px) { .flowChoiceLayout { grid-template-columns: minmax(0, 1fr); gap: 12px; } .flowOptionsList { order: -1; grid-template-columns: repeat(2, minmax(0, 1fr)); padding-top: 0; } }
 .flowChartReviewContainer {
   display: flex;
   flex-direction: column;

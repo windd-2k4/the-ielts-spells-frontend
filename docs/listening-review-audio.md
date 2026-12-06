@@ -16,7 +16,11 @@ Each question can store `reviewAudioTimestamp: "01:13"`. The builder writes thes
 
 The backend materializes the local timestamp map into the published version. It exposes `ReadingSection.reviewAudio` and `answerConfig.reviewAudioSeparate: true` only after submission when the attempt permits viewing results. In-progress attempts keep their original delivery media. Published versions and existing attempts are not rewritten when a draft changes.
 
-Review uses a section's optional review source, otherwise its original delivery source. A section with separate review audio only uses `questionReviewTimestamps`; a missing local timestamp never falls back to a time from the full recording. Selecting another section pauses the previous recording and clears pending seeks. Audio loading failures appear explicitly.
+Review uses a section's optional review source, otherwise its original delivery source. A section with separate review audio only uses `questionReviewTimestamps`; a missing local timestamp never falls back to a time from the full recording. Selecting another section pauses the previous recording and clears pending seeks intended for other recordings. Audio loading failures appear explicitly.
+
+In Listening review, every magnifier/evidence action opens the explanation, locates the quoted evidence, and seeks/plays the recording at that question's configured timestamp. Repeated magnifier clicks keep the explanation open and replay that point. Reading retains its previous toggle behavior. Pending seeks carry the intended media source so changing sections or waiting for metadata cannot apply a time to the previous recording. A missing timestamp leaves the current playback position unchanged. Tests cover the magnifier itself on legacy full/per-part and hybrid sources, including a delayed section audio load.
+
+The four transcripts in `[VOL 10] IELTS Listening Test 1` contain the supplied evidence excerpts, not a complete transcript. Imported `Câu N · MM:SS (mốc theo Section N)` source labels have been removed from the current published transcript; timing remains in the structured question metadata. Older attempt snapshots omit those labels visually while retaining their text offsets for evidence anchors. Existing attempt content and scores are not rewritten.
 
 ## Authoring and checking
 
@@ -26,6 +30,10 @@ Review uses a section's optional review source, otherwise its original delivery 
 4. To inspect student review, publish a separate QA test in an isolated environment, submit an attempt, then open its detailed explanation page. Earlier published attempts intentionally retain their original snapshot.
 
 No database migration is needed. Draft saves use optimistic revisions: conflicts no longer resend stale content over a newer draft. On a save error, preserve local edits and reopen the latest draft in a separate tab before reconciling changes.
+
+Flow-chart questions use content steps separated by arrows. An authored arrow-only line is a connector, never another step. A flow chart can store a shared letter bank without changing its text-answer grading. The bank appears beside the chart on desktop and above it on mobile. Older snapshots with an inline A–G list in their instructions are displayed through the same layout; their stored content and answers remain unchanged. `PW-FLOW-16-20` checks six steps, five letter inputs, seven choices, review rendering, and responsive layout.
+
+Flow-chart choice banks reuse `GapOptionBank` and `GapInlineSlot` from Summary Completion. They support drag/drop, click or keyboard selection, replacement, clearing, and disabling already-used choices unless reuse is allowed. Flow-chart text answers save the letter; explicit `OPTION_BANK` answers keep option IDs. Recognized old values such as `B a picture` are normalized to the corresponding letter when an editable attempt loads. Charts without choices retain ordinary text inputs. Browser tests exercise both legacy and structured flow banks and the existing Summary Completion interaction, including persistence after reload and keyboard use on mobile.
 
 ## Verification
 

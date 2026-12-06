@@ -1945,6 +1945,16 @@
 }
 
 /* 9: Flow-chart Completion (CD-IELTS Standard) */
+.flowChoiceLayout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(160px, .45fr); gap: 24px; align-items: start; }
+.flowOptionsList { display: grid; gap: 8px; padding-top: 14px; font-size: var(--exam-content-size); color: var(--exam-ink); }
+.flowOptionsList > div { border: 1px solid var(--exam-line); border-radius: 5px; padding: 6px 10px; width: fit-content; max-width: 100%; }
+.flowChoiceLayout .flowStepCard { padding: 10px 14px; border-radius: 6px; text-align: center; box-shadow: none; }
+.flowChoiceLayout .flowStepArrow { height: 24px; }
+.flowInteractiveBank { min-width: 0; }
+.flowInteractiveBank .gapOptionList { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; }
+.flowInteractiveBank .gapOptionPill { max-width: 100%; text-align: left; }
+@media (max-width: 700px) { .flowInteractiveBank { order: -1; } .flowInteractiveBank .gapOptionList { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 700px) { .flowChoiceLayout { grid-template-columns: minmax(0, 1fr); gap: 12px; } .flowOptionsList { order: -1; grid-template-columns: repeat(2, minmax(0, 1fr)); padding-top: 0; } }
 .flowChartContainer {
   display: flex;
   flex-direction: column;

@@ -1,5 +1,7 @@
 "use client";
 
+import { parseFlowChartSteps, parseInlineFlowOptions } from "@ielts/ui/flow-chart";
+
 import { useTheme } from "@/features/theme/ThemeContext";
 
 import type { ReadingAnswer, ReadingQuestion, ReadingQuestionGroup, ReadingQuestionResult, ReadingSection, StudentReadingAttempt } from "@ielts/contracts";
@@ -87,16 +89,7 @@ function ReadingExplanationContent({
   const [activeSectionIndex, setActiveSectionIndex] = useState(0);
   const [focusedEvidenceId, setFocusedEvidenceId] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const pendingSeekRef = useRef<number | null>(null);
-
-  const seekAndPlay = useCallback((seconds: number) => {
-    const el = audioRef.current;
-    if (!el) { pendingSeekRef.current = seconds; return; }
-    if (el.readyState < 1) { pendingSeekRef.current = seconds; return; }
-    const clamped = Math.max(0, Math.min(seconds, Number.isFinite(el.duration) ? el.duration : 99999));
-    el.currentTime = clamped;
-    void el.play().catch(() => {});
-  }, []);
+  const pendingSeekRef = useRef<{ source: string; seconds: number } | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -188,10 +181,21 @@ function ReadingExplanationContent({
   const activeAudioUrl = skill === "LISTENING" ? reviewSource.url : activeSection?.audioUrl ?? "";
   const audioUrl = audioState.source === activeAudioUrl ? audioState.url : "";
   const [audioError, setAudioError] = useState("");
+  const seekAndPlay = useCallback((seconds: number, source = activeAudioUrl) => {
+    const player = audioRef.current;
+    if (source !== activeAudioUrl || !audioUrl || !player || player.readyState < 1) {
+      pendingSeekRef.current = { source, seconds };
+      return;
+    }
+    pendingSeekRef.current = null;
+    player.currentTime = Math.max(0, Math.min(seconds, Number.isFinite(player.duration) ? player.duration : seconds));
+    void player.play().catch(() => {});
+  }, [activeAudioUrl, audioUrl]);
+
   useEffect(() => {
     const previousAudio = audioRef.current;
     previousAudio?.pause();
-    pendingSeekRef.current = null;
+    if (pendingSeekRef.current?.source !== activeAudioUrl) pendingSeekRef.current = null;
     setAudioState({ source: activeAudioUrl, url: "" });
     setAudioError("");
     if (!activeAudioUrl) {
@@ -205,7 +209,7 @@ function ReadingExplanationContent({
         if (!disposed) {
           obj = resolvedUrl;
           setAudioState({ source: activeAudioUrl, url: obj });
-        }
+        } else { revokeMediaUrl(resolvedUrl); }
       })
       .catch(() => { if (!disposed) setAudioError("Chưa tải được audio. Hãy mở lại section để thử lại."); });
     return () => {
@@ -224,6 +228,7 @@ function ReadingExplanationContent({
     if (!root || !activeSection) return;
 
     root.innerHTML = activeSection.contentHtml ?? "";
+    hideSourceTimingLabels(root);
     const evidenceMarks = markEvidenceSpans(root, evidenceSpansForResult(selectedResult, selectedMeta));
     const focusedEvidence = focusedEvidenceId
       ? evidenceMarks.find((item) => item.id === focusedEvidenceId)
@@ -269,7 +274,7 @@ function ReadingExplanationContent({
   }
 
   const locateEvidence = useCallback((questionKey: string, evidenceId?: string, isToggle = false) => {
-    if (isToggle && selectedKey === questionKey && isExplanationOpen && !evidenceId) {
+    if (skill !== "LISTENING" && isToggle && selectedKey === questionKey && isExplanationOpen && !evidenceId) {
       setIsExplanationOpen(false);
       return;
     }
@@ -293,6 +298,15 @@ function ReadingExplanationContent({
       }
     }
 
+    if (skill === "LISTENING") {
+      const meta = questionByKey.get(questionKey);
+      if (meta) {
+        const timestamp = getQuestionTimestamp(meta.question, meta.group);
+        const source = listeningReviewSource(meta.section).url;
+        if (timestamp !== null && source) seekAndPlay(timestamp, source);
+      }
+    }
+
     window.setTimeout(() => {
       const root = passageRef.current;
       const passagePane = passagePaneRef.current;
@@ -311,7 +325,7 @@ function ReadingExplanationContent({
         });
       }
     }, 120);
-  }, [attempt, activeSectionIndex, selectedKey, isExplanationOpen, skill]);
+  }, [attempt, activeSectionIndex, selectedKey, isExplanationOpen, skill, questionByKey, seekAndPlay]);
 
   if (loading) {
     return (
@@ -462,7 +476,7 @@ function ReadingExplanationContent({
               <div className={styles.transcriptDisplayArea}>
                 <div className={styles.reviewAudioTop}>
                   <p className={styles.reviewAudioCaption}>{reviewSource.separate ? `Audio sửa bài · Section ${activeSection?.sectionNo ?? activeSectionIndex + 1}` : "Audio bài nghe"}</p>
-                  {audioError ? <p role="alert">{audioError}</p> : audioUrl ? <ListeningAudioPlayer key={activeAudioUrl} audioUrl={audioUrl} audioFilename={reviewSource.filename} sectionTitle={`Section ${activeSection?.sectionNo ?? activeSectionIndex + 1}`} audioRef={audioRef} onReady={() => { const pending = pendingSeekRef.current; pendingSeekRef.current = null; if (pending !== null) seekAndPlay(pending); }} /> : <p role="status">{activeAudioUrl ? "Đang tải audio..." : "Section này chưa có audio."}</p>}
+                  {audioError ? <p role="alert">{audioError}</p> : audioUrl ? <ListeningAudioPlayer key={activeAudioUrl} audioUrl={audioUrl} audioFilename={reviewSource.filename} sectionTitle={`Section ${activeSection?.sectionNo ?? activeSectionIndex + 1}`} audioRef={audioRef} onReady={() => { const pending = pendingSeekRef.current; pendingSeekRef.current = null; if (pending?.source === activeAudioUrl) seekAndPlay(pending.seconds, pending.source); }} /> : <p role="status">{activeAudioUrl ? "Đang tải audio..." : "Section này chưa có audio."}</p>}
                 </div>
                 <div className={styles.transcriptCardHeader}>
                   <h3 className={styles.transcriptCardTitle}>
@@ -580,7 +594,7 @@ function ReadingExplanationContent({
                       <div className={styles.groupHeading}>
                         <span className={styles.groupEyebrow}>{groupQuestionLabel(group)}</span>
                         <h3 className={styles.groupTitle}>{group.title}</h3>
-                        {group.instructions ? <p className={styles.groupInstructions}>{group.instructions}</p> : null}
+                        {group.instructions ? <p className={styles.groupInstructions}>{parseInlineFlowOptions(group.instructions).instructions}</p> : null}
                       </div>
 
                       <FlowChartReviewCard
@@ -925,6 +939,28 @@ function parseTimestampSeconds(val: unknown): number | null {
   }
   const num = Number(trimmed);
   return Number.isFinite(num) && num >= 0 ? num : null;
+}
+
+function hideSourceTimingLabels(root: HTMLElement) {
+  // Old imported excerpts include source notes, not transcript speech. Keep their
+  // text nodes for persisted evidence offsets while omitting the notes visually.
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const nodes: Text[] = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode as Text);
+  const pattern = /(?:^|\n)(Câu\s+\d+\s*·\s*\d{1,3}:[0-5]\d\s*\(mốc theo Section \d+\))(?=\s|$)/gu;
+  for (const node of nodes) {
+    for (const match of [...node.data.matchAll(pattern)].reverse()) {
+      const start = match.index + match[0].length - match[1].length;
+      const range = document.createRange();
+      range.setStart(node, start);
+      range.setEnd(node, start + match[1].length);
+      const label = document.createElement("span");
+      label.hidden = true;
+      label.style.display = "none";
+      label.dataset.sourceTimingLabel = "true";
+      range.surroundContents(label);
+    }
+  }
 }
 
 function getQuestionTimestamp(question: ReadingQuestion, group?: ReadingQuestionGroup): number | null {
@@ -2358,6 +2394,9 @@ function FlowChartReviewCard({
   onLocateEvidence?: (questionKey: string, evidenceId?: string, isToggle?: boolean) => void;
   onSeekAndPlay?: (seconds: number) => void;
 }) {
+  const inlineChoices = parseInlineFlowOptions(group.instructions);
+  const choices = group.sharedOptions.length ? group.sharedOptions : inlineChoices.options;
+
   const rawTemplate =
     typeof group.answerConfig?.gapFillTemplate === "string"
       ? group.answerConfig.gapFillTemplate.trim()
@@ -2372,25 +2411,7 @@ function FlowChartReviewCard({
   }, [group.questions]);
 
   const steps = useMemo<Array<{ stepNo: number; title?: string; body: string; question?: ReadingQuestion }>>(() => {
-    if (rawTemplate) {
-      const rawChunks = rawTemplate.split(/\r?\n\r?\n/).map((c) => c.trim()).filter(Boolean);
-      if (rawChunks.length > 1) {
-        return rawChunks.map((chunk, idx) => {
-          const lines = chunk.split(/\r?\n/);
-          const firstLine = lines[0].trim();
-          const isTitle = (firstLine.startsWith("#") || firstLine.endsWith(":")) && lines.length > 1;
-          const title = isTitle ? firstLine.replace(/^#+\s*/, "").replace(/:$/, "") : undefined;
-          const body = isTitle ? lines.slice(1).join(" ") : chunk;
-          return { stepNo: idx + 1, title, body };
-        });
-      }
-      const lines = rawTemplate.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-      return lines.map((line, idx) => ({
-        stepNo: idx + 1,
-        title: undefined,
-        body: line,
-      }));
-    }
+    if (rawTemplate) return parseFlowChartSteps(rawTemplate);
 
     return group.questions.map((q, idx) => ({
       stepNo: idx + 1,
@@ -2403,14 +2424,12 @@ function FlowChartReviewCard({
   return (
     <div>
       {contentTitle ? <h4 className={styles.gapFillReviewTitle}>{contentTitle}</h4> : null}
+      <div className={choices.length ? styles.flowChoiceLayout : undefined}>
       <div className={styles.flowChartReviewContainer}>
       {steps.map((step, idx) => (
         <Fragment key={idx}>
-          <div className={styles.flowStepReviewCard}>
-            <div className={styles.flowStepReviewHeader}>
-              <span className={styles.flowStepReviewBadge}>Bước {step.stepNo}</span>
-              {step.title ? <h5 className={styles.flowStepReviewTitle}>{step.title}</h5> : null}
-            </div>
+          <div className={styles.flowStepReviewCard} data-flow-step>
+            {step.title ? <div className={styles.flowStepReviewHeader}><h5 className={styles.flowStepReviewTitle}>{step.title}</h5></div> : null}
             <div className={styles.flowStepReviewContent}>
               {step.body.includes("[[") ? (
                 parseLineTokensReview(step.body).map((token, tIdx) => {
@@ -2469,12 +2488,14 @@ function FlowChartReviewCard({
           </div>
 
           {idx < steps.length - 1 ? (
-            <div className={styles.flowStepReviewArrow}>
+            <div className={styles.flowStepReviewArrow} aria-hidden="true">
               <ArrowDown size={20} weight="bold" />
             </div>
           ) : null}
         </Fragment>
       ))}
+      </div>
+      {choices.length > 0 ? <aside className={styles.flowOptionsList} aria-label="Danh sách lựa chọn">{choices.map(option => <div key={option.key}><strong>{option.code}</strong> {option.text}</div>)}</aside> : null}
       </div>
     </div>
   );
