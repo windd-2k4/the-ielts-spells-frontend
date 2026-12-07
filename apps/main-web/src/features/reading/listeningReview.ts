@@ -13,5 +13,7 @@ export function sectionReviewTimestamp(group: ReadingQuestionGroup | undefined, 
   const value = values[key] ?? values[String(number)];
   if (typeof value !== "string" || !/^\d{1,3}:[0-5]\d$/.test(value.trim())) return null;
   const [minutes, seconds] = value.trim().split(":").map(Number);
-  return minutes * 60 + seconds;
+  const rawOffset = group?.answerConfig.reviewAudioOffsetSeconds;
+  const offset = typeof rawOffset === "number" && Number.isFinite(rawOffset) && rawOffset >= 0 ? rawOffset : 0;
+  return minutes * 60 + seconds + offset;
 }

@@ -1767,13 +1767,15 @@ function FlowChartCompletionGroup({
   isExamMode,
   renderQuestionPrompt,
 }: ReadingQuestionGroupProps) {
-  const wordLimit =
+  const configuredWordLimit =
     typeof group.answerConfig?.wordLimitRule === "string" && group.answerConfig.wordLimitRule.trim()
       ? group.answerConfig.wordLimitRule
       : undefined;
 
   const inlineChoices = parseInlineFlowOptions(group.instructions);
   const choices = group.sharedOptions.length ? group.sharedOptions : inlineChoices.options;
+  // Legacy drafts may retain a default word limit when the slots actually take letters.
+  const wordLimit = choices.length ? undefined : configuredWordLimit;
 
   const [selectedOptionKey, setSelectedOptionKey] = useState("");
   const [dragOverKey, setDragOverKey] = useState("");

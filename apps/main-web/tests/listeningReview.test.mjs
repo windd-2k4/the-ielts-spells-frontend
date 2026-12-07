@@ -19,3 +19,8 @@ test("section-local seeking uses stable question keys and never inherits global 
   assert.equal(sectionReviewTimestamp(group, "q12", 12), null);
   assert.equal(sectionReviewTimestamp({ answerConfig: { questionReviewTimestamps: { 11: "01:99" } } }, "q11", 11), null);
 });
+
+test("section-local timestamps seek the correct Part inside a shared full recording", () => {
+  const group = { answerConfig: { reviewAudioOffsetSeconds: 498.9, questionReviewTimestamps: { 11: "01:16" } } };
+  assert.equal(sectionReviewTimestamp(group, "q11", 11), 574.9);
+});

@@ -1,4 +1,4 @@
-import { test, expect, qaOrigin, staffSession } from "./fixtures";
+import { test, expect, qaOrigin, staffSession, silentWav } from "./fixtures";
 
 for (const kind of ["legacy", "structured", "summary"]) {
 test(`PW-FLOW-16-20 ${kind} drag, click, replace, clear and persist`, async ({ page }, testInfo) => {
@@ -12,10 +12,11 @@ test(`PW-FLOW-16-20 ${kind} drag, click, replace, clear and persist`, async ({ p
     answerConfig: { gapFillTitle: "Baytown Gazette competition", gapFillTemplate: "Buy the Baytown Gazette and check [[1]]\n↓\nCut out and complete the form\n↓\nChoose [[2]]\n↓\nPut [[3]] on the back\n↓\nAdd [[4]] on a separate sheet\n↓\nSecure [[5]] and submit your entry" },
     sharedOptions: structured ? choices.map((text, index) => ({ key: `opt${index}`, code: String.fromCharCode(65 + index), text })) : [], questions: [16, 17, 18, 19, 20].map(number => ({ key: `q${number}`, number, typeFormat: "FLOW_CHART_COMPLETION", prompt: "", maxScore: 1, options: [] })) };
   const attempt = { attemptId: "qa-flow", testVersionId: "flow-version", title: "QA Baytown flow chart", status: "IN_PROGRESS", remainingSeconds: 1800,
-    sections: [{ key: "s2", sectionNo: 2, title: "Section 2", contentHtml: "<p>QA transcript</p>", audioMode: "FULL_AUDIO", questionGroups: [group] }], responses: [] as unknown[], annotations: [], showResultAfterSubmit: true };
+    sections: [{ key: "s2", sectionNo: 2, title: "Section 2", contentHtml: "<p>QA transcript</p>", audioMode: "FULL_AUDIO", audioUrl: "/audio/qa-full", questionGroups: [group] }], responses: [] as unknown[], annotations: [], showResultAfterSubmit: true };
   const correct = ["D", "B", "F", "A", "E"];
   const expectedValues = isSummary ? correct.map(code => "opt" + (code.charCodeAt(0) - 65)) : correct;
   await page.route(`${qaOrigin}/api/v1/student/access-plan`, route => route.fulfill({ json: { plan: "BASIC", weeklyLimit: 0, weeklyUsed: 0 } }));
+  await page.route(`${qaOrigin}/api/v1/audio/qa-full`, route => route.fulfill({ contentType: "audio/wav", body: silentWav() }));
   await page.route(`${qaOrigin}/api/v1/student/notifications**`, route => route.fulfill({ json: route.request().url().includes("preferences") ? {} : [] }));
   await page.route(`${qaOrigin}/api/v1/student/listening/attempts/qa-flow**`, async route => {
     if (route.request().url().endsWith("/result")) return route.fulfill({ json: { resultVisible: true, questions: group.questions.map((question, index) => ({ questionKey: question.key, questionNo: question.number, correct: true, score: 1, maxScore: 1, correctAnswers: [correct[index]], explanation: "QA explanation", evidenceSpans: [] })) } });
