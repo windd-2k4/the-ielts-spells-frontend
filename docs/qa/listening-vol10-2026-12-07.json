@@ -1,0 +1,114 @@
+{
+  "date": "2026-12-07",
+  "branch": "yami",
+  "systemUnderTest": "Student main-web localhost:3000 and backend localhost:8081",
+  "reference": "https://realieltsexams.com/san-pham/listening/",
+  "scope": {
+    "publishedTests": 10,
+    "parts": 40,
+    "questions": 400,
+    "realStudentUi": "Entered answers through every Part and submitted all ten published tests against the actual backend; confirmed results and zero unanswered questions.",
+    "realPerfectAnswerRegression": [1, 3, 4, 10],
+    "publishedGradingAudit": "Readonly audit of normalized published questions: all ten answer keys score 40/40, invalid answers rejected. No historical attempts were regraded.",
+    "reviewAudit": "Actual student UI review checked every question of Tests 3 and 5–10; an additional isolated browser suite uses all ten published snapshots, normalized transcript HTML and original local recordings.",
+    "limitations": "Desktop functional audit, not a load test or a claim of listening to all ten recordings from start to finish. Media seek is compared with authored timestamps; Test 2 Part boundaries additionally verified from the source recording. Isolated review fixtures do not establish backend authorization or actual image fidelity."
+  },
+  "fixes": [
+    {
+      "issue": "Legacy letter answers and submitted option IDs could be graded differently.",
+      "changes": "Canonicalize option IDs to their codes within each question's own option bank; normalize six Test 4 map answer keys in a new published revision.",
+      "verification": "Backend scorer tests and real Test 4 regression: 40/40, including 6/6 map questions."
+    },
+    {
+      "issue": "41 evidence quotations in Tests 1–3 did not exactly match the transcript.",
+      "changes": "Replace paraphrases and ellipses with reviewed source excerpts: Test 1 seven, Test 2 thirteen, Test 3 twenty-one. Publish through the normal revision, validation and materialization workflow.",
+      "verification": "All 400 published questions now have an explicit quote found in the builder transcript; normalized HTML additionally exercised by browser regression."
+    },
+    {
+      "issue": "Punctuation spacing, smart apostrophes and multiple speaker paragraphs prevented full evidence highlights.",
+      "changes": "Normalize typography for matching, preserve original DOM offsets and add virtual block separators; prefer a complete quote over a partial sentence match."
+    },
+    {
+      "issue": "Test 2 used relative Part timestamps with a full recording.",
+      "changes": "Retain relative authoring timestamps and add review-only offsets: Part 1 zero, Part 2 498.9 seconds, Part 3 839.7 seconds, Part 4 1259.55 seconds. Exam playback remains continuous.",
+      "publishedVersion": "10378d17-a46c-4d9b-8ad0-122d0fff0f2a"
+    },
+    {
+      "issue": "Test 3 exam audio stopped and changed recording on Part navigation.",
+      "changes": "Expose examAudioUrl from the published full recording; use it in exam mode while preserving per-Part practice and review audio.",
+      "verification": "Real Test 3 audio retained duration 1776.1 seconds and continued playing across Parts; perfect-answer submission scored 40/40."
+    },
+    {
+      "issue": "Countdown ran before Start; audio progress was lost on reload.",
+      "changes": "Pause the budget under the intro, start after successful audio playback, keep exam countdown running on background tabs, and restore per-attempt audio progress from session storage.",
+      "verification": "Real Test 9 restored 81 seconds; isolated browser regression checks waiting, playback continuity and reload."
+    },
+    {
+      "issue": "Part footer said completed while no answers had been entered.",
+      "changes": "Show the actual answered count and allow navigation back to the Part."
+    },
+    {
+      "issue": "Test 4 flow-chart had an irrelevant word limit and blocked a repeated answer in the retained key.",
+      "changes": "Hide word limits for flow-charts with a choice bank and allow Test 4 option reuse. Preserve Q27 E and Q30 B as requested.",
+      "publishedVersion": "2d8f8560-51a5-4282-a963-37078ac645ce"
+    },
+    {
+      "issue": "Listening catalog omitted completion, diagram and matching categories for legacy authoring enums.",
+      "changes": "Map the authoring type aliases into existing catalog categories for both chips and filtering."
+    },
+    {
+      "issue": "Self-practice result duration included paused hours.",
+      "changes": "Return timeSpentSeconds from the remaining budget and use it on the result page."
+    }
+  ],
+  "recommendationsComparedWithRealIelts": [
+    {
+      "priority": 1,
+      "area": "Audio readiness",
+      "recommendation": "Add explicit loading, retry and connection recovery status; support authorized range streaming or preloading to reduce waiting for large audio blobs."
+    },
+    {
+      "priority": 1,
+      "area": "Autosave feedback",
+      "recommendation": "Keep a small saved/saving/offline indicator visible in exam mode so candidates know whether answers reached the server."
+    },
+    {
+      "priority": 2,
+      "area": "Map and diagram layout",
+      "recommendation": "Offer image zoom and keep the map with its answer grid visible together on typical laptop screens."
+    },
+    {
+      "priority": 2,
+      "area": "Keyboard and review consistency",
+      "recommendation": "Make matching targets keyboard accessible and provide the same explanation affordance for correct and incorrect answers."
+    },
+    {
+      "priority": 2,
+      "area": "Result interpretation",
+      "recommendation": "Show a clearly labelled estimated IELTS band beside the raw score once the product's conversion policy is agreed."
+    }
+  ],
+  "strengthsToKeep": [
+    "Transcript evidence tied to individual questions and audio seeks",
+    "Text size, sepia and dark appearance options",
+    "Review flags, answered counters and confirmation before submission",
+    "Choice placement by click as an alternative to drag and drop"
+  ],
+  "verification": {
+    "backendFocusedTests": "16 passed",
+    "backendFullVerify": "Attempted: 513 tests, 0 assertion failures, 132 errors, 20 skipped; integration setup blocked by unavailable Docker/Testcontainers.",
+    "frontendUnitTests": "27 main-web tests passed; initial workspace run also passed 18 management-web tests.",
+    "frontendExamFlowBrowserRegressions": "5 passed: legacy/structured/summary flow charts, exam audio lifecycle, descriptive diagram choices.",
+    "frontendTypecheck": "pnpm typecheck passed for both main-web and management-web after the final changes.",
+    "frontendBuild": "Initial pnpm build passed for the workspace; final pnpm --filter @ielts/main-web build passed after all transcript matching and review-offset changes.",
+    "frontendReviewAudit": "10/10 editorial browser cases passed across the initial run and targeted final reruns: 400 question evidence/audio checks. The initial run found two failures; Test 2 passed after complete-quote/BR-boundary fixes and review offset publication, Test 9 passed its isolated rerun."
+  },
+  "delivery": "Code changes are local on yami. Data corrections are new published versions in the database used by this backend; existing published versions and attempts are preserved."
+  ,"contractChanges": {
+    "endpoints": "Existing student Listening/Reading attempt and result endpoints retained.",
+    "optionalFields": ["ReadingSection.examAudioUrl", "ReadingSection.reviewAudio.offsetSeconds", "ReadingAttemptResult.timeSpentSeconds"],
+    "migrations": "None; editorial changes use new immutable test versions.",
+    "environment": "Optional NEXT_DEV_DIST_DIR isolates Playwright's .next-qa output from the user's .next-dev server.",
+    "verificationCommands": ["mvn -Dtest=ReadingAutoGraderTests,ReadingAttemptTimingTests,StudentPracticeCatalogServiceTests,ListeningReviewMetadataTests test", "mvn verify", "pnpm test", "pnpm typecheck", "pnpm build", "pnpm --filter @ielts/main-web build", "pnpm test:e2e:main --grep 'PW-FLOW-16-20|Listening exam waits|Listening diagram displays'", "pnpm test:e2e:main --grep 'published Listening review'"]
+  }
+}

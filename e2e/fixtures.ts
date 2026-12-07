@@ -3,6 +3,14 @@ import { test as base, expect, type Page } from "@playwright/test";
 // Browser UI/contract tests only. Every service request stays inside the test.
 // These fixtures do not prove backend authorization, persistence or delivery.
 export const qaOrigin = "http://127.0.0.1:54329";
+export function silentWav(seconds = 90) {
+  const data = Buffer.alloc(44 + seconds * 8000);
+  data.write("RIFF", 0); data.writeUInt32LE(data.length - 8, 4); data.write("WAVEfmt ", 8);
+  data.writeUInt32LE(16, 16); data.writeUInt16LE(1, 20); data.writeUInt16LE(1, 22);
+  data.writeUInt32LE(8000, 24); data.writeUInt32LE(8000, 28); data.writeUInt16LE(1, 32);
+  data.writeUInt16LE(8, 34); data.write("data", 36); data.writeUInt32LE(data.length - 44, 40);
+  data.fill(128, 44); return data;
+}
 export const test = base.extend<{ isolatedRequests: string[] }>({
   isolatedRequests: [async ({ context }, use) => {
     const unexpected: string[] = [];

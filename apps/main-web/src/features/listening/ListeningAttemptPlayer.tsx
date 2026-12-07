@@ -34,7 +34,7 @@ import {
   READING_FONT_SCALE_STORAGE_KEY,
   type ReadingFontScale,
 } from "@/features/reading/readingFontScale";
-import { pauseReadingAttempt, resumeReadingAttempt, saveReadingResponses, submitReadingAttempt } from "@/features/reading/readingApi";
+import { getReadingAttempt, pauseReadingAttempt, resumeReadingAttempt, saveReadingResponses, submitReadingAttempt } from "@/features/reading/readingApi";
 import {
   readCachedStudentPreferences,
   STUDENT_PREFERENCES_EVENT,
@@ -102,6 +102,7 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
     return false;
   });
   const [hasStartedAudio, setHasStartedAudio] = useState(false);
+  const [startingExam, setStartingExam] = useState(false);
 
   useEffect(() => {
     if (isExamMode && typeof window !== "undefined") {
@@ -144,7 +145,7 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
   const [submitError, setSubmitError] = useState("");
 
   const [secondsRemaining, setSecondsRemaining] = useState<number | null>(null);
-  const [timerRunning, setTimerRunning] = useState(true);
+  const [timerRunning, setTimerRunning] = useState(false);
   const [hideTimer, setHideTimer] = useState(false);
 
   // Audio player state
@@ -265,8 +266,10 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
       setAttempt(res);
       setAnnotations(res.annotations ?? []);
       const fullAudioOnly = res.sections.some((sec) => sec.audioMode === "FULL_AUDIO");
+      let showExamIntro = fullAudioOnly || searchParams.get("mode") === "exam";
       if (typeof window !== "undefined") {
         const savedMode = localStorage.getItem(`ielts_attempt_mode_${attemptId}`) || localStorage.getItem(`ielts_test_mode_${res.testVersionId}`);
+        showExamIntro = showExamIntro || savedMode === "exam";
         if (savedMode === "exam" || fullAudioOnly) {
           setIsExamMode(true);
           if (fullAudioOnly) {
@@ -277,6 +280,10 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
           }
         }
       }
+
+      // The candidate can check their headphones without spending the exam budget.
+      if (showExamIntro) await pauseReadingAttempt(attemptId, "listening");
+      setTimerRunning(!showExamIntro);
 
       if (res.sections.length > 0) {
         setActiveSectionKey((prev) => prev || res.sections[0].key);
@@ -303,15 +310,17 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
     } finally {
       setLoading(false);
     }
-  }, [attemptId]);
+  }, [attemptId, searchParams]);
 
   useEffect(() => {
     void loadAttempt();
   }, [loadAttempt]);
 
   useEffect(() => {
+    if (isExamMode && !hasStartedAudio) return;
     const requestPause = () => { void pauseReadingAttempt(attemptId, "listening").catch(() => undefined); };
     const pauseTimer = () => {
+      if (isExamMode) return;
       setTimerRunning(false);
       requestPause();
     };
@@ -320,7 +329,8 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
         pauseTimer();
         return;
       }
-      void resumeReadingAttempt(attemptId, "listening").then((value) => {
+      const refresh = isExamMode ? getReadingAttempt : resumeReadingAttempt;
+      void refresh(attemptId, "listening").then((value) => {
         setAttempt(value);
         setSecondsRemaining(value.remainingSeconds);
         setTimerRunning(true);
@@ -331,9 +341,9 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
     return () => {
       document.removeEventListener("visibilitychange", syncVisibility);
       window.removeEventListener("pagehide", pauseTimer);
-      requestPause();
+      if (!isExamMode) requestPause();
     };
-  }, [attemptId]);
+  }, [attemptId, isExamMode, hasStartedAudio]);
 
   // Active section
   const activeSection = useMemo(() => {
@@ -350,7 +360,7 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
       setIsExamMode(true);
     }
   }, [isExamMode, isFullAudioOnly]);
-  const activeAudioUrl = activeSection?.audioUrl ?? "";
+  const activeAudioUrl = (isExamMode ? activeSection?.examAudioUrl : null) || activeSection?.audioUrl || "";
 
   // Audio object URL management: only reload when the audio URL actually changes so
   // switching between sections sharing a single full audio track plays continuously.
@@ -371,10 +381,10 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
 
     void apiMediaUrl(activeAudioUrl)
       .then((resolvedUrl) => {
+        objectUrl = resolvedUrl;
         if (!disposed) {
-          objectUrl = resolvedUrl;
           setAudioObjectUrl(objectUrl);
-        }
+        } else revokeMediaUrl(objectUrl);
       })
       .catch((reason) => {
         if (!disposed) {
@@ -538,13 +548,26 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
     }
   }, [nextSection, selectQuestion]);
 
-  const handleStartExam = useCallback(() => {
-    setHasStartedAudio(true);
-    if (audioRef.current) {
-      void audioRef.current.play().catch(() => undefined);
-      setIsPlaying(true);
+  const handleStartExam = useCallback(async () => {
+    const player = audioRef.current;
+    if (!player || audioLoading || startingExam) return;
+    setStartingExam(true);
+    setAudioError("");
+    try {
+      const value = await resumeReadingAttempt(attemptId, "listening");
+      await player.play();
+      setSecondsRemaining(value.remainingSeconds);
+      setTimerRunning(true);
+      setHasStartedAudio(true);
+    } catch (failure) {
+      player.pause();
+      setTimerRunning(false);
+      await pauseReadingAttempt(attemptId, "listening").catch(() => undefined);
+      setAudioError(requestMessage(failure));
+    } finally {
+      setStartingExam(false);
     }
-  }, []);
+  }, [attemptId, audioLoading, startingExam]);
 
   // Autosave answers
   const dirtyAnswersRef = useRef<Record<string, ReadingAnswer>>({});
@@ -819,6 +842,7 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
   const firstPartQ = activeSectionQuestions[0]?.number;
   const lastPartQ = activeSectionQuestions.at(-1)?.number;
   const partQuestionRange = firstPartQ && lastPartQ ? `${firstPartQ}–${lastPartQ}` : "các câu hỏi";
+  const partAnswered = activeSectionQuestions.filter(question => isAnswered(answers[question.key])).length;
 
   return (
     <div className={`${styles.examShell} ${isExamMode ? styles.cbtExamShell : styles.ypListeningShell} ${themeClass} ${fontClass}`} style={examStyle}>
@@ -827,10 +851,22 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
         <audio
           ref={audioRef}
           src={audioObjectUrl}
-          onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+          onTimeUpdate={(e) => {
+            const time = e.currentTarget.currentTime;
+            setCurrentTime(time);
+            if (isExamMode && hasStartedAudio) {
+              try { sessionStorage.setItem(`listening-progress:${attemptId}:${activeAudioUrl}`, String(Math.floor(time))); } catch {}
+            }
+          }}
           onLoadedMetadata={(e) => {
             const d = e.currentTarget.duration;
             if (Number.isFinite(d)) setAudioDuration(d);
+            if (isExamMode && Number.isFinite(d)) {
+              try {
+                const saved = Number(sessionStorage.getItem(`listening-progress:${attemptId}:${activeAudioUrl}`));
+                if (saved > 0 && saved < d) { e.currentTarget.currentTime = saved; setCurrentTime(saved); }
+              } catch {}
+            }
             e.currentTarget.volume = isMuted ? 0 : volume;
             e.currentTarget.muted = isMuted || volume === 0;
             e.currentTarget.playbackRate = playbackSpeed;
@@ -849,7 +885,7 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
               <Headphones size={42} weight="duotone" />
             </div>
             <div>
-              <span className={styles.examIntroBadge}>Mô phỏng thi máy chuẩn 100% IDP / British Council</span>
+              <span className={styles.examIntroBadge}>Mô phỏng bài thi IELTS Listening trên máy tính</span>
             </div>
             <h2 id="exam-intro-title" className={styles.examIntroTitle}>{attempt.title}</h2>
 
@@ -890,11 +926,13 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
             <button
               type="button"
               onClick={handleStartExam}
+              disabled={audioLoading || !audioObjectUrl || startingExam}
               className={styles.examIntroStartBtn}
             >
               <Play size={18} weight="fill" />
-              <span>Bắt đầu làm bài &amp; Phát Audio</span>
+              <span>{startingExam ? "Đang bắt đầu..." : audioLoading ? "Đang tải audio..." : "Bắt đầu làm bài & Phát Audio"}</span>
             </button>
+            {audioError ? <p role="alert">{audioError}</p> : null}
           </div>
         </div>
       ) : null}
@@ -979,8 +1017,8 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
 
               {nextSection ? (
                 <div className={styles.examPartTransitionCard}>
-                  <h4 className={styles.examPartTransitionTitle}>Đã hoàn thành {activeSection?.title || `Part ${currentSectionIndex + 1}`}</h4>
-                  <p className={styles.examPartTransitionNotice}>Nhấn &quot;Tiếp tục&quot; để chuyển sang phần thi tiếp theo.</p>
+                  <h4 className={styles.examPartTransitionTitle}>Cuối {activeSection?.title || `Part ${currentSectionIndex + 1}`}</h4>
+                  <p className={styles.examPartTransitionNotice}>Đã trả lời {partAnswered}/{activeSectionQuestions.length} câu. Bạn có thể chuyển Part và quay lại kiểm tra.</p>
                   <button
                     type="button"
                     onClick={handleNextPart}

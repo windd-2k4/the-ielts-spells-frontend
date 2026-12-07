@@ -10,6 +10,7 @@ const qaEnv = {
   VITE_SUPABASE_URL: "http://127.0.0.1:54329",
   VITE_SUPABASE_ANON_KEY: "test-only-not-a-real-key",
   NEXT_TELEMETRY_DISABLED: "1",
+  NEXT_DEV_DIST_DIR: ".next-qa",
 };
 
 export default defineConfig({
@@ -36,7 +37,7 @@ export default defineConfig({
     video: "on",
   },
   projects: [
-    { name: "main-web", testMatch: "main-web.spec.ts", use: { baseURL: "http://127.0.0.1:3300" } },
+    { name: "main-web", testMatch: /(?:main-web|listening-exam|listening-review-audit)\.spec\.ts/, use: { baseURL: "http://127.0.0.1:3300" } },
     { name: "management-web", testMatch: "management-web.spec.ts", use: { baseURL: "http://127.0.0.1:5374" } },
   ],
   webServer: [

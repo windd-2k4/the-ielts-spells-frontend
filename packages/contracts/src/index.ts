@@ -237,10 +237,12 @@ export interface ReadingSection {
   contentHtml: string | null;
   questionGroups: ReadingQuestionGroup[];
   audioUrl?: string | null;
+  /** Continuous published recording for exam mode; practice may use per-Part audio. */
+  examAudioUrl?: string | null;
   audioFilename?: string | null;
   audioDurationSeconds?: number | null;
   audioMode?: ListeningAudioMode | null;
-  reviewAudio?: { url: string; filename?: string; durationSeconds?: number } | null;
+  reviewAudio?: { url: string; filename?: string; durationSeconds?: number; offsetSeconds?: number } | null;
 }
 
 export interface SavedReadingResponse {
@@ -455,6 +457,7 @@ export interface ReadingQuestionSolution {
 }
 
 export interface ReadingAttemptResult {
+  timeSpentSeconds?: number | null;
   attemptId: string;
   status: Exclude<ReadingAttemptStatus, "IN_PROGRESS">;
   attemptOrigin: "ASSIGNMENT" | "SELF_PRACTICE";

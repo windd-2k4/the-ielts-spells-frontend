@@ -1,4 +1,5 @@
 "use client";
+import { normalizeEvidenceText, normalizedTextWithOffsets, joinEvidenceText } from "./readingEvidenceText";
 
 import { parseFlowChartSteps, parseInlineFlowOptions } from "@ielts/ui/flow-chart";
 
@@ -2989,49 +2990,6 @@ function evidenceSpansForResult(
   return [...unique.values()];
 }
 
-function normalizeEvidenceText(value: string) {
-  return value
-    .replace(/[\u00AD\u200B\u200C\u200D\u2060\uFEFF]/g, "")
-    .replace(/[\u00A0\u202F]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .toLocaleLowerCase();
-}
-
-function normalizedTextWithOffsets(value: string) {
-  let normalized = "";
-  const starts: number[] = [];
-  const ends: number[] = [];
-  let whitespaceOpen = false;
-
-  for (let index = 0; index < value.length; index += 1) {
-    const char = value[index];
-    if (/^[\u00AD\u200B\u200C\u200D\u2060\uFEFF]$/.test(char)) continue;
-    if (/\s|\u00A0|\u202F/u.test(char)) {
-      if (normalized && !whitespaceOpen) {
-        normalized += " ";
-        starts.push(index);
-        ends.push(index + 1);
-        whitespaceOpen = true;
-      } else if (whitespaceOpen && ends.length) {
-        ends[ends.length - 1] = index + 1;
-      }
-      continue;
-    }
-    normalized += char.toLocaleLowerCase();
-    starts.push(index);
-    ends.push(index + 1);
-    whitespaceOpen = false;
-  }
-
-  if (normalized.endsWith(" ")) {
-    normalized = normalized.slice(0, -1);
-    starts.pop();
-    ends.pop();
-  }
-  return { normalized, starts, ends };
-}
-
 function longestContextMatch(left: string, right: string, fromEnd: boolean) {
   const maximum = Math.min(left.length, right.length);
   let length = 0;
@@ -3044,7 +3002,7 @@ function longestContextMatch(left: string, right: string, fromEnd: boolean) {
   return length;
 }
 
-function resolveEvidenceOffsets(text: string, evidence: EvidenceForView) {
+function resolveEvidenceOffsets(text: string, evidence: EvidenceForView, allowPartial = true) {
   const quote = evidence.quote?.trim() ?? "";
   const hasExplicitOffsets =
     typeof evidence.start === "number" &&
@@ -3082,7 +3040,7 @@ function resolveEvidenceOffsets(text: string, evidence: EvidenceForView) {
   }
 
   // Fallback: if quote contains multiple sentences, try finding individual sentence in text
-  if (!candidates.length && quote.length > 25) {
+  if (allowPartial && !candidates.length && quote.length > 25) {
     const sentences = quote.split(/[.!?]\s+/).map((s) => normalizeEvidenceText(s.replace(/^["'“”«»]+|["'“”«»]+$/g, "").trim())).filter((s) => s.length >= 15);
     for (const sentence of sentences) {
       const idx = source.normalized.indexOf(sentence);
@@ -3206,10 +3164,28 @@ function markEvidenceSpans(root: HTMLElement, evidenceSpans: EvidenceForView[]):
   root.normalize();
 
   const text = root.textContent ?? "";
+  const segments: Array<{ text: string; startsBlock: boolean }> = [];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let previousBlock: Element | null = null;
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    const block = node.parentElement?.closest("p, li, blockquote, h1, h2, h3, h4, div") ?? null;
+    let boundary: Node | null = node;
+    while (boundary && boundary !== root && !boundary.previousSibling) boundary = boundary.parentNode;
+    const followsBreak = boundary?.previousSibling?.nodeName === "BR";
+    segments.push({ text: node.textContent ?? "", startsBlock: block !== previousBlock || followsBreak });
+    previousBlock = block;
+  }
+  const separated = joinEvidenceText(segments);
   const intervals = evidenceSpans.flatMap((evidence, index) => {
     if (evidence.mode === "NO_DIRECT_EVIDENCE") return [];
     const id = evidenceIdentifier(evidence, index);
-    const offsets = resolveEvidenceOffsets(text, evidence)
+    const separatedMatch = evidence.quote ? resolveEvidenceOffsets(separated.text, { ...evidence, start: null, end: null }, false) : null;
+    const separatedOffsets = separatedMatch ? {
+      start: separated.offsets[separatedMatch.start],
+      end: separated.offsets[separatedMatch.end - 1] + 1,
+    } : null;
+    const offsets = resolveEvidenceOffsets(text, evidence, false) ?? separatedOffsets ?? resolveEvidenceOffsets(text, evidence)
       ?? (evidence.mode === "WHOLE_PARAGRAPH" ? wholeParagraphOffsets(root, evidence) : null);
     return offsets ? [{ ...offsets, ids: [id] }] : [];
   });

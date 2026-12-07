@@ -316,7 +316,9 @@ function ReadingResultContent({
   }
 
   const totalQuestions = result.correctCount + result.incorrectCount + result.unansweredCount;
-  const timeTaken = formatDurationTime(attempt?.startedAt, result.submittedAt);
+  const timeTaken = result.timeSpentSeconds != null
+    ? formatElapsedSeconds(result.timeSpentSeconds)
+    : formatDurationTime(attempt?.startedAt, result.submittedAt);
 
   const filteredQuestions = result.questions.filter((q) => {
     if (filter === "CORRECT") return q.correct === true;
@@ -980,7 +982,11 @@ function formatDurationTime(startedAt?: string | null, submittedAt?: string | nu
   const start = Date.parse(startedAt);
   const end = Date.parse(submittedAt);
   if (isNaN(start) || isNaN(end) || end <= start) return null;
-  const seconds = Math.floor((end - start) / 1000);
+  return formatElapsedSeconds(Math.floor((end - start) / 1000));
+}
+
+function formatElapsedSeconds(value: number) {
+  const seconds = Math.max(0, Math.floor(value));
   const hrs = Math.floor(seconds / 3600);
   const mins = Math.floor((seconds % 3600) / 60);
   const secs = seconds % 60;
