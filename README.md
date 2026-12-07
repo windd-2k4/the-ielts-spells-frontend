@@ -316,6 +316,10 @@ Thêm `http://localhost:3000` và `http://localhost:5174` vào `CORS_ALLOWED_ORI
 
 Xem [AGENTS.md](./AGENTS.md) để nắm workflow phối hợp giữa các agent AI và thành viên dự án.
 
+## Triển khai production
+
+CI chạy test, typecheck và build trên Pull Request/main. Cách cấu hình và chạy deploy Main Web + Management Web qua GitHub Actions xem tại [docs/deployment.md](docs/deployment.md).
+
 ## Adaptive Learning Studio
 
 Management mở `/adaptive-learning/overview` cho Admin/Admissions; chỉnh sửa mô hình, ánh xạ, sandbox và audit dành cho Admin. Hồ sơ học viên chỉ giữ tóm tắt và liên kết mở Studio theo học viên. Main web giữ mục “Spellie & Lỗi sai” trong nhóm bộ lọc của Bài tập.
