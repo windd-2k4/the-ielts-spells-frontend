@@ -472,7 +472,7 @@ function MCQuestionGroup({
                 nextValues = selectedValues.filter((v) => v !== optionKey);
               } else {
                 if (selectedValues.length >= requiredCount) {
-                  nextValues = [...selectedValues.slice(1), optionKey];
+                  return;
                 } else {
                   nextValues = [...selectedValues, optionKey];
                 }
@@ -550,14 +550,13 @@ function MCQuestionGroup({
                   )}
                 </div>
 
-                {!isExamMode ? (
-                  <div className={styles.mcCounterWrapper}>
-                    <span className={`${styles.mcCounterBadge} ${currentCount === requiredCount ? styles.mcCounterBadgeDone : ""}`}>
+                <div className={styles.mcCounterWrapper} aria-live="polite">
+                  <span className={`${styles.mcCounterBadge} ${currentCount === requiredCount ? styles.mcCounterBadgeDone : ""}`}>
                       <CheckSquare size={14} weight="bold" />
-                      Đã chọn {currentCount} / {requiredCount} đáp án
-                    </span>
-                  </div>
-                ) : null}
+                    Đã chọn {currentCount} / {requiredCount} đáp án
+                  </span>
+                  {currentCount === requiredCount ? <span>Bỏ chọn một đáp án trước khi chọn đáp án khác.</span> : null}
+                </div>
 
                 <div className={styles.mcOptionsList} style={{ marginLeft: 0 }}>
                   {options.map((option) => {
@@ -575,6 +574,7 @@ function MCQuestionGroup({
                           type="checkbox"
                           name={`mc-cluster-${primaryQuestion.key}`}
                           checked={isChecked}
+                          disabled={!isChecked && currentCount >= requiredCount}
                           onChange={() => handleClusterOptionToggle(option.key)}
                           className={styles.customCheckbox}
                         />
@@ -863,6 +863,16 @@ function MatchingQuestionGroup({
                     setSelectedOptionKey("");
                   }
                 }}
+                role="button"
+                tabIndex={0}
+                aria-label={`Câu ${question.number}: ${val ? displayLabel : "chọn đáp án"}`}
+                onKeyDown={(event) => {
+                  if (event.target !== event.currentTarget) return;
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    handleSlotClick(question.key);
+                  }
+                }}
                 onClick={() => handleSlotClick(question.key)}
                 className={`${
                   isExamMode
@@ -971,6 +981,16 @@ function MatchingQuestionGroup({
                         if (droppedKey) {
                           onAnswer(question.key, { value: droppedKey });
                           setSelectedOptionKey("");
+                        }
+                      }}
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`Câu ${question.number}: ${val ? displayLabel : "chọn đáp án"}`}
+                      onKeyDown={(event) => {
+                        if (event.target !== event.currentTarget) return;
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          handleSlotClick(question.key);
                         }
                       }}
                       onClick={() => handleSlotClick(question.key)}

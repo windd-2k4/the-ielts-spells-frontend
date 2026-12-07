@@ -1,4 +1,7 @@
 .shell {
+  width: 100%;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
   height: 100dvh;
   min-height: 0;
   max-height: none;
@@ -264,7 +267,7 @@
 
 .workspaceContainer {
   display: grid;
-  grid-template-columns: 1fr 244px;
+  grid-template-columns: minmax(0, 1fr) 244px;
   min-height: 0;
   height: 100%;
   overflow: hidden;
@@ -272,7 +275,7 @@
 
 @media (max-width: 1100px) {
   .workspaceContainer {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .reviewSidebar {
     display: none !important;
@@ -290,6 +293,7 @@
 
 /* Main Split Workspace */
 .workspace {
+  min-width: 0;
   --review-body-size: var(--review-content-size, 14px);
   --review-body-line-height: var(--review-content-line-height, 1.6);
   --review-passage-size: var(--review-content-size, 14px);
@@ -2220,6 +2224,7 @@
 }
 
 .stepRowBody {
+  white-space: pre-line;
   color: var(--student-text);
 }
 

@@ -1,0 +1,85 @@
+name: Deploy frontend
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frontend-production-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: windows-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11.9.0
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Prepare production settings
+        shell: pwsh
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.PRODUCTION_DEPLOY_SSH_KEY }}
+          MAIN_SUPABASE_URL: ${{ secrets.PRODUCTION_MAIN_SUPABASE_URL }}
+          MAIN_SUPABASE_ANON_KEY: ${{ secrets.PRODUCTION_MAIN_SUPABASE_ANON_KEY }}
+          MANAGEMENT_SUPABASE_URL: ${{ secrets.PRODUCTION_MANAGEMENT_SUPABASE_URL }}
+          MANAGEMENT_SUPABASE_ANON_KEY: ${{ secrets.PRODUCTION_MANAGEMENT_SUPABASE_ANON_KEY }}
+        run: |
+          $required = @{
+            DEPLOY_SSH_KEY = $env:DEPLOY_SSH_KEY
+            MAIN_SUPABASE_URL = $env:MAIN_SUPABASE_URL
+            MAIN_SUPABASE_ANON_KEY = $env:MAIN_SUPABASE_ANON_KEY
+            MANAGEMENT_SUPABASE_URL = $env:MANAGEMENT_SUPABASE_URL
+            MANAGEMENT_SUPABASE_ANON_KEY = $env:MANAGEMENT_SUPABASE_ANON_KEY
+          }
+          foreach ($entry in $required.GetEnumerator()) {
+            if ([string]::IsNullOrWhiteSpace($entry.Value)) {
+              throw "Missing production environment secret: $($entry.Key)"
+            }
+          }
+
+          $keyPath = Join-Path $env:RUNNER_TEMP 'production-deploy.pem'
+          [IO.File]::WriteAllText($keyPath, $env:DEPLOY_SSH_KEY, [Text.UTF8Encoding]::new($false))
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "DEPLOY_KEY_PATH=$keyPath"
+
+          @(
+            'VITE_SUPABASE_URL=' + $env:MANAGEMENT_SUPABASE_URL
+            'VITE_SUPABASE_ANON_KEY=' + $env:MANAGEMENT_SUPABASE_ANON_KEY
+          ) | Set-Content -LiteralPath '.env.local' -Encoding utf8
+
+          @(
+            'NEXT_PUBLIC_API_URL=https://api.theieltsspells.io.vn/api/v1'
+            'NEXT_PUBLIC_SUPABASE_URL=' + $env:MAIN_SUPABASE_URL
+            'NEXT_PUBLIC_SUPABASE_ANON_KEY=' + $env:MAIN_SUPABASE_ANON_KEY
+          ) | Set-Content -LiteralPath 'apps/main-web/.env.local' -Encoding utf8
+
+      - name: Deploy Main Web and Management Web
+        shell: pwsh
+        env:
+          DEPLOY_SERVER: ${{ vars.PRODUCTION_DEPLOY_SERVER }}
+          DEPLOY_USER: ${{ vars.PRODUCTION_DEPLOY_USER }}
+        run: |
+          $server = if ($env:DEPLOY_SERVER) { $env:DEPLOY_SERVER } else { '13.213.114.80' }
+          $user = if ($env:DEPLOY_USER) { $env:DEPLOY_USER } else { 'ubuntu' }
+          ./scripts/deploy-frontend.ps1 -Server $server -RemoteUser $user -KeyPath $env:DEPLOY_KEY_PATH
+
+      - name: Remove temporary credentials
+        if: always()
+        shell: pwsh
+        run: |
+          if ($env:DEPLOY_KEY_PATH -and (Test-Path -LiteralPath $env:DEPLOY_KEY_PATH)) {
+            Remove-Item -LiteralPath $env:DEPLOY_KEY_PATH -Force
+          }
+          Remove-Item -LiteralPath '.env.local', 'apps/main-web/.env.local' -Force -ErrorAction SilentlyContinue

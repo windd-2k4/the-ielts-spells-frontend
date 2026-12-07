@@ -37,6 +37,7 @@ export function answerValues(answer: ReadingAnswer | undefined) {
 }
 
 export function isAnswered(answer: ReadingAnswer | undefined) {
+  if (typeof answer?.value === "string") return answer.value.trim().length > 0;
   return answerValues(answer).length > 0;
 }
 

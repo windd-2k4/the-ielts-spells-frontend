@@ -48,11 +48,11 @@ export function getReadingAttempt(attemptId: string, skill: string = "reading") 
   return apiFetch<StudentReadingAttempt>(`${resolvePath(skill)}/attempts/${attemptId}`);
 }
 
-export async function resumeReadingAttempt(attemptId: string, skill: string = "reading") {
+export async function resumeReadingAttempt(attemptId: string, skill: string = "reading", mode?: "EXAM" | "PRACTICE") {
   if (!timerControlAvailable) return getReadingAttempt(attemptId, skill);
   await pendingPauses.get(`${resolvePath(skill)}:${attemptId}`);
   try {
-    return await apiFetch<StudentReadingAttempt>(`${resolvePath(skill)}/attempts/${attemptId}/resume`, { method: "POST" });
+    return await apiFetch<StudentReadingAttempt>(`${resolvePath(skill)}/attempts/${attemptId}/resume${mode ? `?mode=${mode}` : ""}`, { method: "POST" });
   } catch (error) {
     if (!timerControlMissing(error)) throw error;
     timerControlAvailable = false;

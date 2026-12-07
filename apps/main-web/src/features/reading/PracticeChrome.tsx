@@ -724,9 +724,10 @@ export interface PracticeExitConfirmModalProps {
   open: boolean;
   onCancel: () => void;
   onConfirmExit: () => void;
+  continuousTimer?: boolean;
 }
 
-export function PracticeExitConfirmModal({ open, onCancel, onConfirmExit }: PracticeExitConfirmModalProps) {
+export function PracticeExitConfirmModal({ open, onCancel, onConfirmExit, continuousTimer = false }: PracticeExitConfirmModalProps) {
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -749,7 +750,9 @@ export function PracticeExitConfirmModal({ open, onCancel, onConfirmExit }: Prac
       <section className={styles.modalCard} role="dialog" aria-modal="true" aria-labelledby="exit-practice-title">
         <h2 id="exit-practice-title" className={styles.modalTitle}>Thoát khỏi bài làm?</h2>
         <p className={styles.modalBody}>
-          Đáp án đã làm của bạn đã được lưu tự động. Bạn có thể quay lại làm tiếp bất cứ lúc nào từ danh sách luyện tập.
+          {continuousTimer
+            ? "Đáp án được tự động lưu. Đồng hồ thi vẫn tiếp tục chạy khi bạn thoát; hãy quay lại trước hạn nộp."
+            : "Đáp án đã làm của bạn đã được lưu tự động. Bạn có thể quay lại làm tiếp bất cứ lúc nào từ danh sách luyện tập."}
         </p>
         <div className={styles.modalActions}>
           <button type="button" onClick={onCancel} className={styles.modalSecondaryBtn}>

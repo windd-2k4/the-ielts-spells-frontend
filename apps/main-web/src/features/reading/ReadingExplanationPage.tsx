@@ -31,7 +31,7 @@ import {
   type ReadingFontScale,
 } from "./readingFontScale";
 import {
-  allReadingQuestions, answerValues, buildReadingOptionMap,
+  allReadingQuestions, answerValues, buildReadingOptionMap, cleanDisplayText,
   formatReadingAnswerList, formatReadingAnswerValue, groupQuestionLabel,
   optionLabel, questionOptions, ReadingOptionMapContext, requestMessage,
   useReadingOptionMap,
@@ -2741,8 +2741,8 @@ function QuestionExplanationPanel({
 }) {
   const optionMap = useReadingOptionMap();
   const solution = result.solution ?? null;
-  const explanation = solution?.explanation ?? result.explanation;
-  const reasoningSteps = solution?.reasoningSteps?.filter((step) => step.trim()) ?? [];
+  const explanation = cleanDisplayText(solution?.explanation ?? result.explanation);
+  const reasoningSteps = solution?.reasoningSteps?.map(cleanDisplayText).filter((step) => step.trim()) ?? [];
   const evidenceSpans = evidenceSpansForResult(result, meta);
   const relatedLessonUrl = safeHttpUrl(solution?.relatedLessonUrl);
 

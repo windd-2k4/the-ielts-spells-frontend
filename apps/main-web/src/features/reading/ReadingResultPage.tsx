@@ -316,7 +316,7 @@ function ReadingResultContent({
   }
 
   const totalQuestions = result.correctCount + result.incorrectCount + result.unansweredCount;
-  const timeTaken = formatDurationTime(attempt?.startedAt, result.submittedAt);
+  const timeTaken = formatDurationTime(attempt?.startedAt, result.submittedAt, attempt?.elapsedSeconds);
 
   const filteredQuestions = result.questions.filter((q) => {
     if (filter === "CORRECT") return q.correct === true;
@@ -349,7 +349,7 @@ function ReadingResultContent({
           <span className="text-xs font-extrabold uppercase tracking-wider text-[var(--student-accent)]">The IELTS Spells</span>
           <span className="hidden text-slate-300 sm:inline">|</span>
           <span className="hidden truncate text-sm font-semibold text-[var(--student-text)] sm:inline max-w-md">{attempt?.title ?? `Kết quả bài ${skillLabel}`}</span>
-          {attempt ? <span className="hidden rounded-full bg-[var(--student-accent-soft)] px-2 py-1 text-[10px] font-bold text-[var(--student-accent)] md:inline">{isAssignedAttempt ? "Bài được giao" : "Tự luyện"}</span> : null}
+          {attempt ? <span className="hidden rounded-full bg-[var(--student-accent-soft)] px-2 py-1 text-[10px] font-bold text-[var(--student-accent)] md:inline">{isAssignedAttempt ? "Bài được giao" : attempt.timerMode === "EXAM" ? "Thi thật" : "Tự luyện"}</span> : null}
         </div>
         <div className="flex items-center gap-2">
           <span className="text-xs font-semibold text-[var(--student-text-muted)]">Nộp lúc: {formatDateTime(result.submittedAt)}</span>
@@ -975,12 +975,12 @@ function DonutChart({ correct, incorrect, unanswered }: { correct: number; incor
 }
 
 /** Formats duration between startedAt and submittedAt */
-function formatDurationTime(startedAt?: string | null, submittedAt?: string | null) {
+function formatDurationTime(startedAt?: string | null, submittedAt?: string | null, elapsedSeconds?: number) {
   if (!startedAt || !submittedAt) return null;
   const start = Date.parse(startedAt);
   const end = Date.parse(submittedAt);
   if (isNaN(start) || isNaN(end) || end <= start) return null;
-  const seconds = Math.floor((end - start) / 1000);
+  const seconds = elapsedSeconds ?? Math.floor((end - start) / 1000);
   const hrs = Math.floor(seconds / 3600);
   const mins = Math.floor((seconds % 3600) / 60);
   const secs = seconds % 60;

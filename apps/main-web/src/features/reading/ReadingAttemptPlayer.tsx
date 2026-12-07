@@ -239,13 +239,14 @@ function ReadingAttemptContent({ attemptId }: { attemptId: string }) {
   const savePromiseRef = useRef<Promise<boolean> | null>(null);
   const flushRef = useRef<() => Promise<boolean>>(async () => true);
   const autoSubmitTriedRef = useRef(false);
+  const timerDeadlineRef = useRef(0);
   const workspaceRef = useRef<HTMLDivElement | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
     setLoadError("");
     try {
-      const value = await resumeReadingAttempt(attemptId);
+      const value = await resumeReadingAttempt(attemptId, "reading", isExamMode ? "EXAM" : undefined);
       if (value.status !== "IN_PROGRESS") {
         clearLocalDraft(attemptId);
         const fromPlacement = searchParams?.get("from") === "placement";
@@ -267,12 +268,14 @@ function ReadingAttemptContent({ attemptId }: { attemptId: string }) {
       for (const response of localResponses) mergedAnswers[response.questionKey] = response.answer;
 
       setAttempt(value);
+      if (value.timerMode === "EXAM") setIsExamMode(true);
       if (typeof window !== "undefined") {
         const savedMode = localStorage.getItem(`ielts_attempt_mode_${attemptId}`) || localStorage.getItem(`ielts_test_mode_${value.testVersionId}`);
         if (savedMode === "exam") {
           setIsExamMode(true);
         }
       }
+      timerDeadlineRef.current = performance.now() + value.remainingSeconds * 1000;
       setRemainingSeconds(value.remainingSeconds);
       setActiveSectionKey(value.sections[0]?.key ?? "");
       setActiveQuestionKey(firstQuestion);
@@ -292,7 +295,7 @@ function ReadingAttemptContent({ attemptId }: { attemptId: string }) {
     } finally {
       setLoading(false);
     }
-  }, [attemptId, router]);
+  }, [attemptId, router, isExamMode]);
 
   useEffect(() => { setIsOnline(navigator.onLine); }, []);
   useEffect(() => {
@@ -310,17 +313,17 @@ function ReadingAttemptContent({ attemptId }: { attemptId: string }) {
   }, []);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
-    const requestPause = () => { void pauseReadingAttempt(attemptId).catch(() => undefined); };
+    const requestPause = () => { if (!isExamMode) void pauseReadingAttempt(attemptId).catch(() => undefined); };
     const pauseTimer = () => {
       setTimerRunning(false);
       requestPause();
     };
     const syncVisibility = () => {
       if (document.visibilityState === "hidden") {
-        pauseTimer();
+        if (!isExamMode) pauseTimer();
         return;
       }
-      void resumeReadingAttempt(attemptId).then((value) => {
+      void resumeReadingAttempt(attemptId, "reading", isExamMode ? "EXAM" : undefined).then((value) => {
         if (value.status !== "IN_PROGRESS") {
           const fromPlacement = searchParams?.get("from") === "placement";
       if (fromPlacement) {
@@ -331,18 +334,19 @@ function ReadingAttemptContent({ attemptId }: { attemptId: string }) {
           return;
         }
         setAttempt(value);
+        timerDeadlineRef.current = performance.now() + value.remainingSeconds * 1000;
         setRemainingSeconds(value.remainingSeconds);
         setTimerRunning(true);
-      }).catch(() => setTimerRunning(false));
+      }).catch(() => setTimerRunning(isExamMode));
     };
     document.addEventListener("visibilitychange", syncVisibility);
-    window.addEventListener("pagehide", pauseTimer);
+    window.addEventListener("pagehide", requestPause);
     return () => {
       document.removeEventListener("visibilitychange", syncVisibility);
-      window.removeEventListener("pagehide", pauseTimer);
+      window.removeEventListener("pagehide", requestPause);
       requestPause();
     };
-  }, [attemptId, router]);
+  }, [attemptId, router, isExamMode]);
 
   const flushPending = useCallback(async () => {
     if (savePromiseRef.current) return savePromiseRef.current;
@@ -414,10 +418,10 @@ function ReadingAttemptContent({ attemptId }: { attemptId: string }) {
   }, [attemptId, autoSaveEnabled]);
 
   useEffect(() => {
-    if (!attempt || !timerRunning || remainingSeconds === 0) return undefined;
-    const interval = window.setInterval(() => setRemainingSeconds((value) => Math.max(0, value - 1)), 1000);
+    if (!attempt || !timerRunning) return undefined;
+    const interval = window.setInterval(() => setRemainingSeconds(Math.max(0, Math.ceil((timerDeadlineRef.current - performance.now()) / 1000))), 250);
     return () => window.clearInterval(interval);
-  }, [attempt, remainingSeconds, timerRunning]);
+  }, [attempt?.status, timerRunning, attemptId]);
 
   const submit = useCallback(async (automatic: boolean) => {
     if (isSubmitting) return;
@@ -596,7 +600,7 @@ function ReadingAttemptContent({ attemptId }: { attemptId: string }) {
   async function confirmExitPlayer() {
     setTimerRunning(false);
     try {
-      await pauseReadingAttempt(attemptId);
+      if (!isExamMode) await pauseReadingAttempt(attemptId);
     } catch {
       // Navigation still proceeds; pagehide keeps a second chance to persist the pause.
     } finally {
@@ -794,7 +798,7 @@ function ReadingAttemptContent({ attemptId }: { attemptId: string }) {
 
             {isExamMode && nextSection ? (
               <div className={styles.examPartTransitionCard}>
-                <h4 className={styles.examPartTransitionTitle}>Đã hoàn thành Passage {activeSection.sectionNo}</h4>
+                <h4 className={styles.examPartTransitionTitle}>Cuối Passage {activeSection.sectionNo}</h4>
                 <p className={styles.examPartTransitionNotice}>Nhấn &quot;Tiếp tục&quot; để chuyển sang phần thi tiếp theo.</p>
                 <button
                   type="button"
@@ -856,6 +860,7 @@ function ReadingAttemptContent({ attemptId }: { attemptId: string }) {
 
     <PracticeExitConfirmModal
       open={showExitConfirm}
+      continuousTimer={isExamMode}
       onCancel={() => setShowExitConfirm(false)}
       onConfirmExit={() => {
         setShowExitConfirm(false);

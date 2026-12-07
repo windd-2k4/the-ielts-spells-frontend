@@ -291,6 +291,8 @@ export interface StudentReadingAttempt {
   startedAt: string;
   expiresAt: string;
   remainingSeconds: number;
+  timerMode?: ReadingAssignmentMode;
+  elapsedSeconds?: number;
   title: string;
   description: string | null;
   allowResultAfterSubmit: boolean;
