@@ -13,7 +13,7 @@ import type {
 import { apiMediaUrl, revokeMediaUrl } from "../../lib/api";
 import AuthenticatedMediaImage from "./AuthenticatedMediaImage";
 import {
-  questionTypeUsesGapTemplate, questionTypeUsesQuestionOptions, questionTypeUsesSharedOptions,
+  gradePreviewAnswerCluster, isPreviewAnswerCorrect, questionTypeUsesGapTemplate, questionTypeUsesQuestionOptions, questionTypeUsesSharedOptions,
   readingQuestionTypeLabels, readingQuestionTypes,
 } from "./readingQuestionGroupConfig";
 
@@ -338,21 +338,6 @@ function readSpeakingParts(content: Record<string, unknown>): SpeakingPartSectio
   });
 }
 
-function normalized(value: string) {
-  return value.trim().toLocaleLowerCase("en").replace(/\s+/g, " ");
-}
-
-function isCorrect(question: QuestionCardItem, response: string[]) {
-  if (!response.length) return false;
-  if (questionTypeUsesQuestionOptions(question.typeFormat)) {
-    const actual = [...response].sort();
-    const expected = [...question.correctAnswers].sort();
-    return actual.length === expected.length && actual.every((value, index) => value === expected[index]);
-  }
-  const accepted = [...question.correctAnswers, ...(question.acceptableAnswers ?? [])].map(normalized);
-  return response.every((value) => accepted.includes(normalized(value)));
-}
-
 function answerLabel(question: QuestionCardItem, group: QuestionGroupItem) {
   const options = question.options.length ? question.options : group.sharedOptions ?? [];
   return question.correctAnswers.map((answer) => {
@@ -410,14 +395,15 @@ function SolutionFeedback({ question }: { question: QuestionCardItem }) {
   </div>;
 }
 
-function ReviewFeedback({ question, group, response, showAnswer, showExplanation }: {
+function ReviewFeedback({ question, group, response, showAnswer, showExplanation, clusterCorrect }: {
   question: QuestionCardItem;
   group: QuestionGroupItem;
   response: string[];
   showAnswer: boolean;
   showExplanation: boolean;
+  clusterCorrect?: boolean;
 }) {
-  const correct = isCorrect(question, response);
+  const correct = clusterCorrect ?? isPreviewAnswerCorrect(question, group, response);
   return <div className="mt-3 space-y-2">
     <div className={`flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold ${correct ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-[#B42335]"}`}>
       {correct ? <CheckCircle size={16} weight="fill" /> : <XCircle size={16} weight="fill" />}
@@ -440,11 +426,11 @@ function QuestionInput({ question, group, response, disabled, onChange }: {
     return <label className="mt-3 block"><span className="sr-only">Trả lời câu {question.number}</span><select disabled={disabled} value={response[0] ?? ""} onChange={(event) => onChange(event.target.value ? [event.target.value] : [])} className="min-h-11 w-full rounded-xl border border-[#DED7DA] bg-white px-3 text-sm focus:border-[#C85F78] focus:outline-none focus:ring-2 focus:ring-[#F7E5EA] disabled:bg-[#F2ECEE]"><option value="">Chọn đáp án</option>{shared.map((option) => <option key={option.id} value={option.id}>{option.code}. {option.text}</option>)}</select></label>;
   }
   const fixedOptions = question.typeFormat === "TRUE_FALSE_NOT_GIVEN"
-    ? ["TRUE", "FALSE", "NOT GIVEN"]
-    : question.typeFormat === "YES_NO_NOT_GIVEN" ? ["YES", "NO", "NOT GIVEN"] : [];
+    ? ["TRUE", "FALSE", "NOT_GIVEN"]
+    : question.typeFormat === "YES_NO_NOT_GIVEN" ? ["YES", "NO", "NOT_GIVEN"] : [];
   const options = question.options.length
     ? question.options.map((option) => ({ id: option.id, label: `${option.label}. ${option.text}` }))
-    : fixedOptions.map((value) => ({ id: value, label: value }));
+    : fixedOptions.map((value) => ({ id: value, label: value.replace("_", " ") }));
   if (options.length) {
     const multiple = question.typeFormat === "MULTIPLE_ANSWERS";
     return <fieldset className="mt-3 grid gap-2"><legend className="sr-only">Các lựa chọn câu {question.number}</legend>{options.map((option) => {
@@ -609,6 +595,7 @@ function QuestionGroup({ group, responses, review, showAnswers, showExplanations
             const endNum = cluster.at(-1)?.number ?? startNum;
             const hasMultiple = startNum !== endNum;
             const clusterResponse = Array.from(new Set(cluster.flatMap((q) => responses[q.id] ?? [])));
+            const clusterGrades = hasMultiple ? gradePreviewAnswerCluster(cluster, responses) : [];
             const options = primary.options.map((opt) => ({ id: opt.id, label: `${opt.label}. ${opt.text}` }));
 
             const handleToggle = (optId: string) => {
@@ -660,10 +647,10 @@ function QuestionGroup({ group, responses, review, showAnswers, showExplanations
                     </fieldset>
                     {review && (
                       <div className="mt-3 space-y-2">
-                        {cluster.map((q) => (
+                        {cluster.map((q, index) => (
                           <div key={q.id}>
                             <p className="text-xs font-bold text-[#292528]">Câu {q.number}:</p>
-                            <ReviewFeedback question={q} group={group} response={responses[q.id] ?? []} showAnswer={showAnswers} showExplanation={showExplanations} />
+                            <ReviewFeedback question={q} group={group} response={responses[q.id] ?? []} clusterCorrect={clusterGrades[index]} showAnswer={showAnswers} showExplanation={showExplanations} />
                           </div>
                         ))}
                       </div>

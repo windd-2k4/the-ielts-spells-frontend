@@ -4,11 +4,13 @@ import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent
 import type { ReadingAnnotation, ReadingAnnotationColor, ReadingAnnotationType, SaveReadingAnnotationRequest } from "@ielts/contracts";
 import { Cards, Check, Highlighter, NotePencil, PencilSimpleLine, SpinnerGap, Translate, Trash, WarningCircle, X } from "@phosphor-icons/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { addVocabularyCard } from "@/features/flashcards/flashcardApi";
+import { useVocabularySave } from "@/features/flashcards/VocabularySaveDialog";
+import { vocabularyExample, vocabularyExampleAtOffsets } from "@/features/flashcards/vocabularyExample";
 import { deleteReadingAnnotation, saveReadingAnnotation } from "./readingApi";
 import { requestMessage } from "./readingFormat";
 import type { PracticeToolMode } from "./PracticeChrome";
 import styles from "./ReadingAnnotations.module.css";
+import { SelectionToolbar } from "./SelectionToolbar";
 
 export interface ReadingTextAnchor {
   startOffset: number;
@@ -39,6 +41,8 @@ interface ReadingAnnotationsProps {
   onLookupVocab?: (term: string, contextSentence: string) => void;
   pendingAnchor?: ReadingTextAnchor | null;
   onPendingAnchorChange?: (anchor: ReadingTextAnchor | null) => void;
+  annotationOffsetBase?: number;
+  annotationOffsetStart?: number;
 }
 
 const CONTEXT_LENGTH = 80;
@@ -59,6 +63,8 @@ interface ReadingQuestionTextProps {
   examMode?: boolean;
   onLookupVocab?: (term: string, contextSentence: string) => void;
   onRequestNote?: (anchor: ReadingTextAnchor) => void;
+  annotationOffsetBase?: number;
+  annotationOffsetStart?: number;
 }
 
 export function ReadingQuestionText({
@@ -74,6 +80,8 @@ export function ReadingQuestionText({
   examMode = false,
   onLookupVocab,
   onRequestNote,
+  annotationOffsetBase,
+  annotationOffsetStart = 0,
 }: ReadingQuestionTextProps) {
   const contentRef = useRef<HTMLSpanElement | null>(null);
   const toolbarRef = useRef<HTMLDivElement | null>(null);
@@ -82,8 +90,24 @@ export function ReadingQuestionText({
   const [selectedAnnotationId, setSelectedAnnotationId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const offsetBase = QUESTION_ANNOTATION_OFFSET + questionNumber * QUESTION_ANNOTATION_STRIDE;
-  const offsetLimit = offsetBase + QUESTION_ANNOTATION_STRIDE;
+  const [addingVocabulary, setAddingVocabulary] = useState(false);
+  const { saveVocabularyCard, vocabularySaveDialog } = useVocabularySave({ examMode });
+  const [vocabularyMessage, setVocabularyMessage] = useState("");
+  async function addQuestionVocabulary() {
+    const target = anchor ?? questionAnnotations.find(item => item.id === selectedAnnotationId);
+    if (!target || addingVocabulary) return;
+    const term = target.selectedText.trim().replace(/\s+/g, " ");
+    if (term.length > 200) { setError("Flashcard chỉ nhận một từ hoặc cụm từ tối đa 200 ký tự."); return; }
+    setAddingVocabulary(true); setError("");
+    try {
+      const saved = await saveVocabularyCard({ term, exampleSentence: vocabularyExample(text, target.startOffset - offsetBase, target.endOffset - offsetBase), sourceLabel: `${skill} · ${sectionKey}` });
+      if (!saved) return;
+      setVocabularyMessage(`Đã thêm “${saved.term}” vào Sổ từ vựng.`); clearSelection();
+    } catch (failure) { setError(requestMessage(failure)); }
+    finally { setAddingVocabulary(false); }
+  }
+  const offsetBase = (annotationOffsetBase ?? QUESTION_ANNOTATION_OFFSET + questionNumber * QUESTION_ANNOTATION_STRIDE) + annotationOffsetStart;
+  const offsetLimit = offsetBase + text.length + 1;
   const questionAnnotations = useMemo(
     () => annotations
       .filter((annotation) => annotation.sectionKey === sectionKey
@@ -101,6 +125,12 @@ export function ReadingQuestionText({
   }, [sectionKey, questionNumber]);
 
   useEffect(() => {
+    if (!error) return;
+    const timeoutId = window.setTimeout(() => setError(""), 4000);
+    return () => window.clearTimeout(timeoutId);
+  }, [error]);
+
+  useEffect(() => {
     if (!toolbarPosition) return;
 
     const dismissOnOutsidePointerDown = (event: PointerEvent) => {
@@ -116,10 +146,47 @@ export function ReadingQuestionText({
     return () => document.removeEventListener("pointerdown", dismissOnOutsidePointerDown);
   }, [toolbarPosition]);
 
-  const persistHighlightWithAnchor = useCallback(async (targetAnchor: ReadingTextAnchor, color: ReadingAnnotationColor) => {
+  const persistHighlightWithAnchor = useCallback(async (targetAnchor: ReadingTextAnchor, color: ReadingAnnotationColor, type: ReadingAnnotationType = "HIGHLIGHT") => {
     if (saving) return;
+    const existingHighlight = questionAnnotations.find((annotation) =>
+      annotation.type === type
+      && annotation.startOffset === targetAnchor.startOffset
+      && annotation.endOffset === targetAnchor.endOffset);
+    if (existingHighlight) {
+      setError("");
+      window.getSelection()?.removeAllRanges();
+      setAnchor(null);
+      setToolbarPosition(null);
+      setSelectedAnnotationId(null);
+      if (existingHighlight.color === color) return;
+
+      setSaving(true);
+      setError("");
+      const previous = annotations;
+      const timestamp = new Date().toISOString();
+      onAnnotationsChange(previous.map((annotation) => annotation.id === existingHighlight.id
+        ? { ...annotation, color, updatedAt: timestamp }
+        : annotation));
+      const request: SaveReadingAnnotationRequest = {
+        sectionKey,
+        type,
+        color,
+        ...targetAnchor,
+        note: null,
+      };
+      try {
+        const saved = await saveReadingAnnotation(attemptId, existingHighlight.id, request, skill);
+        onAnnotationsChange(previous.map((annotation) => annotation.id === saved.id ? saved : annotation));
+      } catch (failure) {
+        onAnnotationsChange(previous);
+        setError(requestMessage(failure));
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
     if (questionAnnotations.some((annotation) =>
-      targetAnchor.startOffset < annotation.endOffset && targetAnchor.endOffset > annotation.startOffset)) {
+      annotation.type === type && targetAnchor.startOffset < annotation.endOffset && targetAnchor.endOffset > annotation.startOffset)) {
       setError("Đoạn này đã được tô sáng.");
       window.getSelection()?.removeAllRanges();
       setAnchor(null);
@@ -132,7 +199,7 @@ export function ReadingQuestionText({
     const annotationId = crypto.randomUUID();
     const request: SaveReadingAnnotationRequest = {
       sectionKey,
-      type: "HIGHLIGHT",
+      type,
       color,
       ...targetAnchor,
       note: null,
@@ -183,9 +250,9 @@ export function ReadingQuestionText({
         suffix: text.slice(localEnd, localEnd + CONTEXT_LENGTH),
       };
 
-      if (activeTool === "vocab" && onLookupVocab) {
+      if (!examMode && activeTool === "vocab" && onLookupVocab) {
         selection.removeAllRanges();
-        onLookupVocab(selectedText.trim(), `${nextAnchor.prefix}${selectedText}${nextAnchor.suffix}`.trim());
+        onLookupVocab(selectedText.trim(), vocabularyExample(text, localStart, localEnd));
         return;
       }
 
@@ -206,7 +273,40 @@ export function ReadingQuestionText({
       setToolbarPosition(toolbarAt(rect));
       setError("");
     }, 0);
-  }, [activeHighlightColor, activeTool, offsetBase, onLookupVocab, onRequestNote, persistHighlightWithAnchor, text]);
+  }, [examMode, activeHighlightColor, activeTool, offsetBase, onLookupVocab, onRequestNote, persistHighlightWithAnchor, text]);
+
+  useEffect(() => {
+    let selectionChangeTimer: number | null = null;
+    const questionHasSelection = () => {
+      const root = contentRef.current;
+      const selection = window.getSelection();
+      if (!root || !selection || selection.isCollapsed || selection.rangeCount === 0) return false;
+      const range = selection.getRangeAt(0);
+      return root.contains(range.startContainer) && root.contains(range.endContainer);
+    };
+    const detectQuestionSelection = (event: MouseEvent) => {
+      if (event.button === 2 || !questionHasSelection()) return;
+      detectSelection();
+    };
+    const detectQuestionSelectionChange = () => {
+      if (!questionHasSelection()) return;
+      if (selectionChangeTimer !== null) window.clearTimeout(selectionChangeTimer);
+      selectionChangeTimer = window.setTimeout(() => {
+        selectionChangeTimer = null;
+        if (questionHasSelection()) detectSelection();
+      }, 60);
+    };
+
+    document.addEventListener("pointerup", detectQuestionSelection, true);
+    document.addEventListener("mouseup", detectQuestionSelection, true);
+    document.addEventListener("selectionchange", detectQuestionSelectionChange);
+    return () => {
+      if (selectionChangeTimer !== null) window.clearTimeout(selectionChangeTimer);
+      document.removeEventListener("pointerup", detectQuestionSelection, true);
+      document.removeEventListener("mouseup", detectQuestionSelection, true);
+      document.removeEventListener("selectionchange", detectQuestionSelectionChange);
+    };
+  }, [detectSelection]);
 
   function clearSelection() {
     window.getSelection()?.removeAllRanges();
@@ -244,35 +344,23 @@ export function ReadingQuestionText({
   }
 
   const content: ReactNode[] = [];
-  let cursor = 0;
-  for (const annotation of questionAnnotations) {
-    const start = Math.max(0, annotation.startOffset - offsetBase);
-    const end = Math.min(text.length, annotation.endOffset - offsetBase);
-    if (start > cursor) content.push(text.slice(cursor, start));
-    if (end > start) {
-      content.push(
-        <mark
-          key={annotation.id}
-          data-reading-annotation={annotation.id}
-          data-annotation-type={annotation.type}
-          className={`${styles.annotationMark} ${colorClass(annotation.color)}`}
-          role="button"
-          tabIndex={0}
-          aria-label={`Đã tô sáng: ${annotation.selectedText.trim().slice(0, 120)}`}
-          onClick={(event) => { event.stopPropagation(); selectExisting(annotation, event.currentTarget); }}
-          onKeyDown={(event) => {
-            if (event.key !== "Enter" && event.key !== " ") return;
-            event.preventDefault();
-            selectExisting(annotation, event.currentTarget);
-          }}
-        >
-          {text.slice(start, end)}
-        </mark>,
-      );
-      cursor = end;
-    }
+  const boundaries = [...new Set([0, text.length, ...questionAnnotations.flatMap(item => [Math.max(0, item.startOffset - offsetBase), Math.min(text.length, item.endOffset - offsetBase)])])].sort((a, b) => a - b);
+  for (let index = 0; index < boundaries.length - 1; index++) {
+    const start = boundaries[index], end = boundaries[index + 1];
+    if (end <= start) continue;
+    const marks = questionAnnotations.filter(item => item.startOffset - offsetBase <= start && item.endOffset - offsetBase >= end);
+    if (!marks.length) { content.push(text.slice(start, end)); continue; }
+    const selected = marks.find(item => item.type === "NOTE") ?? marks[0];
+    const highlight = [...marks].reverse().find(item => item.type === "HIGHLIGHT" || item.type === "NOTE");
+    const decoration = [marks.some(item => item.type === "UNDERLINE") ? "underline" : "", marks.some(item => item.type === "STRIKETHROUGH") ? "line-through" : ""].filter(Boolean).join(" ");
+    content.push(<mark key={`${start}-${selected.id}`} data-reading-annotation={selected.id} data-annotation-type={selected.type === "NOTE" ? "NOTE" : "HIGHLIGHT"}
+      className={`${styles.annotationMark} ${highlight ? colorClass(highlight.color) : ""}`}
+      style={{ backgroundColor: highlight ? undefined : "transparent", textDecorationLine: decoration || undefined, textDecorationColor: "#e11d48", textDecorationThickness: "2px" }}
+      role="button" tabIndex={0} aria-label={`${annotationLabel(selected.type)}: ${selected.selectedText.trim().slice(0, 120)}`}
+      onClick={event => { event.stopPropagation(); selectExisting(selected, event.currentTarget); }}
+      onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); selectExisting(selected, event.currentTarget); } }}
+    >{text.slice(start, end)}</mark>);
   }
-  if (cursor < text.length) content.push(text.slice(cursor));
 
   const handleQuestionContextMenu = useCallback((event: ReactMouseEvent<HTMLSpanElement>) => {
     if (!examMode) return;
@@ -299,111 +387,20 @@ export function ReadingQuestionText({
   }, [detectSelection, examMode]);
 
   return <>
-    <span ref={contentRef} onMouseUp={detectSelection} onTouchEnd={detectSelection} onContextMenu={handleQuestionContextMenu}>{content}</span>
-    {toolbarPosition && (anchor || selectedAnnotationId) ? (
-      examMode ? (
-        <div
-          ref={toolbarRef}
-          className={styles.examContextMenu}
-          style={{ left: toolbarPosition.left, top: toolbarPosition.top }}
-          role="menu"
-          aria-label="Công cụ phòng thi CBT"
-          onMouseDown={(event) => event.preventDefault()}
-        >
-          {selectedAnnotationId ? (
-            <button
-              type="button"
-              className={`${styles.examContextBtn} ${styles.examContextBtnDanger}`}
-              onClick={() => void removeHighlight()}
-              disabled={saving}
-            >
-              <Trash size={15} weight="bold" aria-hidden="true" />
-              <span>Xóa tô sáng</span>
-            </button>
-          ) : (
-            <>
-              <button
-                type="button"
-                className={styles.examContextBtn}
-                onClick={() => void persistHighlight("YELLOW")}
-                disabled={saving}
-              >
-                <span className={styles.examContextSwatch} aria-hidden="true" />
-                <span>Highlight</span>
-              </button>
-              {onRequestNote && anchor ? (
-                <button
-                  type="button"
-                  className={styles.examContextBtn}
-                  onClick={() => {
-                    const pending = anchor;
-                    clearSelection();
-                    onRequestNote(pending);
-                  }}
-                  disabled={saving}
-                >
-                  <PencilSimpleLine size={15} weight="bold" aria-hidden="true" />
-                  <span>Notes</span>
-                </button>
-              ) : null}
-            </>
-          )}
-        </div>
-      ) : (
-        <div
-          ref={toolbarRef}
-          className={styles.selectionToolbar}
-          style={{ left: toolbarPosition.left, top: toolbarPosition.top }}
-          role="toolbar"
-          aria-label={selectedAnnotationId ? "Công cụ cho đoạn đã tô sáng" : "Chọn màu tô sáng câu hỏi"}
-          onMouseDown={(event) => event.preventDefault()}
-        >
-          <button type="button" className={styles.toolButton} onClick={() => void (selectedAnnotationId ? removeHighlight() : clearSelection())} disabled={saving} aria-label={selectedAnnotationId ? "Xóa tô sáng" : "Bỏ chọn đoạn văn"} title={selectedAnnotationId ? "Xóa tô sáng" : "Bỏ chọn"}>
-            <Trash size={18} weight="fill" aria-hidden="true" />
-          </button>
-          {!selectedAnnotationId ? <>
-            {onRequestNote && anchor ? (
-              <button
-                type="button"
-                className={styles.toolButton}
-                onClick={() => {
-                  const pending = anchor;
-                  clearSelection();
-                  onRequestNote(pending);
-                }}
-                disabled={saving}
-                aria-label="Ghi chú cho đoạn đã chọn"
-                title="Thêm ghi chú"
-              >
-                <PencilSimpleLine size={18} weight="bold" aria-hidden="true" />
-              </button>
-            ) : null}
-            <span className={styles.toolDivider} aria-hidden="true" />
-            <ColorTool color="CYAN" label="Tô xanh dương" disabled={saving} onSelect={(color) => void persistHighlight(color)} />
-            <ColorTool color="PINK" label="Tô hồng" disabled={saving} onSelect={(color) => void persistHighlight(color)} />
-            <ColorTool color="GREEN" label="Tô xanh lá" disabled={saving} onSelect={(color) => void persistHighlight(color)} />
-            <ColorTool color="YELLOW" label="Tô vàng" disabled={saving} onSelect={(color) => void persistHighlight(color)} />
-            {onLookupVocab && anchor ? (
-              <button
-                type="button"
-                className={styles.toolButton}
-                onClick={() => {
-                  const term = anchor.selectedText.trim();
-                  const ctx = `${anchor.prefix}${anchor.selectedText}${anchor.suffix}`.trim();
-                  clearSelection();
-                  onLookupVocab(term, ctx);
-                }}
-                disabled={saving}
-                aria-label="Tra từ vựng"
-                title="Tra từ vựng"
-              >
-                <Translate size={18} weight="bold" aria-hidden="true" />
-              </button>
-            ) : null}
-          </> : null}
-        </div>
-      )
-    ) : null}
+    {vocabularySaveDialog}
+    <span ref={contentRef} onContextMenu={handleQuestionContextMenu}>{content}</span>
+    {toolbarPosition && (anchor || selectedAnnotationId) ? <div ref={toolbarRef}>
+      <SelectionToolbar position={toolbarPosition} busy={saving || addingVocabulary} selected={!!selectedAnnotationId}
+        onClear={clearSelection} onDelete={() => void removeHighlight()}
+        onHighlight={color => { const target = anchor ?? questionAnnotations.find(item => item.id === selectedAnnotationId); if (target) void persistHighlightWithAnchor(target, color); }}
+        onUnderline={() => { const target = anchor ?? questionAnnotations.find(item => item.id === selectedAnnotationId); if (target) void persistHighlightWithAnchor(target, "RED", "UNDERLINE"); }}
+        onStrike={() => { const target = anchor ?? questionAnnotations.find(item => item.id === selectedAnnotationId); if (target) void persistHighlightWithAnchor(target, "INK", "STRIKETHROUGH"); }}
+        onNote={onRequestNote ? () => { const target = anchor ?? questionAnnotations.find(item => item.id === selectedAnnotationId); if (target) { clearSelection(); onRequestNote(target); } } : undefined}
+        onFlashcard={() => void addQuestionVocabulary()}
+        onLookup={!examMode && onLookupVocab ? () => { const target = anchor ?? questionAnnotations.find(item => item.id === selectedAnnotationId); if (target) { clearSelection(); onLookupVocab(target.selectedText.trim(), vocabularyExample(text, target.startOffset - offsetBase, target.endOffset - offsetBase)); } } : undefined}
+      />
+    </div> : null}
+    {vocabularyMessage ? <div className={styles.annotationSuccess} role="status"><Check size={18} /><span>{vocabularyMessage}</span><button type="button" aria-label="Đóng thông báo" onClick={() => setVocabularyMessage("")}><X size={18} /></button></div> : null}
     {error ? <div className={styles.annotationToast} role="alert">
       <WarningCircle size={19} weight="fill" aria-hidden="true" />
       <span>{error}</span>
@@ -437,12 +434,14 @@ export function ReadingAnnotations({
   onPendingAnchorChange,
 }: ReadingAnnotationsProps) {
   const contentRef = useRef<HTMLDivElement | null>(null);
+  const renderedContentRef = useRef<{ root: HTMLDivElement; signature: string } | null>(null);
   const toolbarRef = useRef<HTMLDivElement | null>(null);
   const [anchor, setAnchor] = useState<ReadingTextAnchor | null>(null);
   const [toolbarPosition, setToolbarPosition] = useState<ToolbarPosition | null>(null);
   const [selectedAnnotationId, setSelectedAnnotationId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [addingVocabulary, setAddingVocabulary] = useState(false);
+  const { saveVocabularyCard, vocabularySaveDialog } = useVocabularySave({ examMode });
   const [vocabularyMessage, setVocabularyMessage] = useState("");
   const [error, setError] = useState("");
 
@@ -458,6 +457,12 @@ export function ReadingAnnotations({
     setVocabularyMessage("");
     setError("");
   }, [sectionKey]);
+
+  useEffect(() => {
+    if (!error) return;
+    const timeoutId = window.setTimeout(() => setError(""), 4000);
+    return () => window.clearTimeout(timeoutId);
+  }, [error]);
 
   useEffect(() => {
     if (!toolbarPosition) return;
@@ -498,6 +503,13 @@ export function ReadingAnnotations({
   useEffect(() => {
     const root = contentRef.current;
     if (!root) return;
+    // A save acknowledgement changes timestamps but must not replace the DOM
+    // again: the learner may already be selecting the next phrase.
+    const signature = JSON.stringify([html, sectionAnnotations.map(mark => [
+      mark.id, mark.type, mark.color, mark.startOffset, mark.endOffset, mark.selectedText, mark.note,
+    ])]);
+    if (renderedContentRef.current?.root === root && renderedContentRef.current.signature === signature) return;
+    renderedContentRef.current = { root, signature };
     root.innerHTML = html;
 
     [...sectionAnnotations]
@@ -511,9 +523,9 @@ export function ReadingAnnotations({
     setToolbarPosition(null);
   }
 
-  function overlapsExisting(candidate: ReadingTextAnchor) {
+  function overlapsExisting(candidate: ReadingTextAnchor, type: ReadingAnnotationType) {
     return sectionAnnotations.some((annotation) =>
-      candidate.startOffset < annotation.endOffset && candidate.endOffset > annotation.startOffset);
+      annotation.type === type && candidate.startOffset < annotation.endOffset && candidate.endOffset > annotation.startOffset);
   }
 
   const persistAnnotationWithAnchor = useCallback(async (
@@ -523,7 +535,35 @@ export function ReadingAnnotations({
     note: string | null,
   ) => {
     if (saving) return;
-    if (overlapsExisting(targetAnchor)) {
+    const existingHighlight = sectionAnnotations.find((annotation) => annotation.type === type
+        && annotation.startOffset === targetAnchor.startOffset
+        && annotation.endOffset === targetAnchor.endOffset);
+    if (existingHighlight) {
+      setError("");
+      setAnchor(null);
+      clearSelection();
+      if (existingHighlight.color === color && existingHighlight.note === note) return;
+
+      setSaving(true);
+      setError("");
+      const previous = annotations;
+      const timestamp = new Date().toISOString();
+      onAnnotationsChange(previous.map((annotation) => annotation.id === existingHighlight.id
+        ? { ...annotation, color, updatedAt: timestamp }
+        : annotation));
+      const request: SaveReadingAnnotationRequest = { sectionKey, type, color, ...targetAnchor, note };
+      try {
+        const saved = await saveReadingAnnotation(attemptId, existingHighlight.id, request, skill);
+        onAnnotationsChange(previous.map((annotation) => annotation.id === saved.id ? saved : annotation));
+      } catch (failure) {
+        onAnnotationsChange(previous);
+        setError(requestMessage(failure));
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
+    if (overlapsExisting(targetAnchor, type)) {
       setError("Đoạn này đã có định dạng hoặc ghi chú. Hãy chọn một đoạn khác.");
       clearSelection();
       return;
@@ -588,9 +628,9 @@ export function ReadingAnnotations({
         suffix: text.slice(endOffset, endOffset + CONTEXT_LENGTH),
       };
 
-      if (activeTool === "vocab" && onLookupVocab) {
+      if (!examMode && activeTool === "vocab" && onLookupVocab) {
         selection.removeAllRanges();
-        onLookupVocab(selectedText.trim(), `${nextAnchor.prefix}${selectedText}${nextAnchor.suffix}`.trim());
+        onLookupVocab(selectedText.trim(), vocabularyExampleAtOffsets(root, startOffset, endOffset));
         return;
       }
 
@@ -616,16 +656,17 @@ export function ReadingAnnotations({
       });
       setError("");
     }, 0);
-  }, [activeHighlightColor, activeTool, onLookupVocab, onNotesOpenChange, onPendingAnchorChange, persistAnnotationWithAnchor]);
+  }, [examMode, activeHighlightColor, activeTool, onLookupVocab, onNotesOpenChange, onPendingAnchorChange, persistAnnotationWithAnchor]);
 
   async function persistAnnotation(type: ReadingAnnotationType, color: ReadingAnnotationColor, note: string | null) {
     if (!anchor) return;
     await persistAnnotationWithAnchor(anchor, type, color, note);
   }
 
-  function beginNote() {
-    if (anchor) {
-      onPendingAnchorChange?.(anchor);
+  function beginNote(target = anchor) {
+    if (target) {
+      setAnchor(target);
+      onPendingAnchorChange?.(target);
     }
     clearSelection();
     setSelectedAnnotationId(null);
@@ -638,8 +679,9 @@ export function ReadingAnnotations({
   }
 
   async function addSelectedToVocabulary() {
-    if (!anchor || addingVocabulary) return;
-    const term = anchor.selectedText.trim().replace(/\s+/g, " ");
+    const target = anchor ?? sectionAnnotations.find(item => item.id === selectedAnnotationId);
+    if (!target || addingVocabulary) return;
+    const term = target.selectedText.trim().replace(/\s+/g, " ");
     if (term.length > 200) {
       setError("Flashcard chỉ nhận một từ hoặc cụm từ tối đa 200 ký tự.");
       return;
@@ -648,12 +690,13 @@ export function ReadingAnnotations({
     setError("");
     setVocabularyMessage("");
     try {
-      await addVocabularyCard({
+      const saved = await saveVocabularyCard({
         term,
-        exampleSentence: `${anchor.prefix}${anchor.selectedText}${anchor.suffix}`.trim(),
+        exampleSentence: vocabularyExampleAtOffsets(contentRef.current, target.startOffset, target.endOffset),
         sourceLabel: `${skill === "listening" ? "Listening" : "Reading"} · ${sectionKey}`,
       });
-      setVocabularyMessage(`Đã thêm “${term}” vào Sổ từ vựng.`);
+      if (!saved) return;
+      setVocabularyMessage(`Đã thêm “${saved.term}” vào Sổ từ vựng.`);
       setAnchor(null);
       clearSelection();
     } catch (failure) {
@@ -669,8 +712,7 @@ export function ReadingAnnotations({
     if (!mark) return;
     setSelectedAnnotationId(mark.dataset.readingAnnotation ?? null);
     setAnchor(null);
-    setToolbarPosition(null);
-    onNotesOpenChange(true);
+    setToolbarPosition(toolbarAt(mark.getBoundingClientRect()));
   }
 
   function onContentContextMenu(event: ReactMouseEvent<HTMLDivElement>) {
@@ -720,6 +762,7 @@ export function ReadingAnnotations({
   const effectivePendingAnchor = pendingAnchor !== undefined ? pendingAnchor : anchor;
 
   return <>
+    {vocabularySaveDialog}
     <div
       ref={contentRef}
       className={contentClassName}
@@ -730,113 +773,17 @@ export function ReadingAnnotations({
       onContextMenu={onContentContextMenu}
     />
 
-    {toolbarPosition && (anchor || (examMode && selectedAnnotationId)) ? (
-      examMode ? (
-        <div
-          ref={toolbarRef}
-          className={styles.examContextMenu}
-          style={{ left: toolbarPosition.left, top: toolbarPosition.top }}
-          role="menu"
-          aria-label="Công cụ phòng thi CBT"
-          onMouseDown={(event) => event.preventDefault()}
-        >
-          {selectedAnnotationId ? (
-            <>
-              <button
-                type="button"
-                className={styles.examContextBtn}
-                onClick={() => {
-                  setToolbarPosition(null);
-                  onNotesOpenChange(true);
-                }}
-                disabled={saving}
-              >
-                <PencilSimpleLine size={15} weight="bold" aria-hidden="true" />
-                <span>Xem ghi chú</span>
-              </button>
-              <button
-                type="button"
-                className={`${styles.examContextBtn} ${styles.examContextBtnDanger}`}
-                onClick={() => void removeExistingMark()}
-                disabled={saving}
-              >
-                <Trash size={15} weight="bold" aria-hidden="true" />
-                <span>Xóa tô sáng</span>
-              </button>
-            </>
-          ) : (
-            <>
-              <button
-                type="button"
-                className={styles.examContextBtn}
-                onClick={() => void persistAnnotation("HIGHLIGHT", "YELLOW", null)}
-                disabled={saving}
-              >
-                <span className={styles.examContextSwatch} aria-hidden="true" />
-                <span>Highlight</span>
-              </button>
-              <button
-                type="button"
-                className={styles.examContextBtn}
-                onClick={beginNote}
-                disabled={saving}
-              >
-                <PencilSimpleLine size={15} weight="bold" aria-hidden="true" />
-                <span>Notes</span>
-              </button>
-            </>
-          )}
-        </div>
-      ) : anchor ? (
-        <div
-          ref={toolbarRef}
-          className={styles.selectionToolbar}
-          style={{ left: toolbarPosition.left, top: toolbarPosition.top }}
-          role="toolbar"
-          aria-label="Công cụ cho đoạn văn đã chọn"
-          onMouseDown={(event) => event.preventDefault()}
-        >
-          <button type="button" className={styles.toolButton} onClick={dismissSelection} disabled={saving} aria-label="Bỏ chọn đoạn văn" title="Bỏ chọn">
-            <Trash size={18} weight="fill" aria-hidden="true" />
-          </button>
-          <button type="button" className={styles.toolButton} onClick={beginNote} disabled={saving} aria-label="Thêm ghi chú cho đoạn đã chọn" title="Thêm ghi chú">
-            <PencilSimpleLine size={19} weight="bold" aria-hidden="true" />
-          </button>
-          <span className={styles.toolDivider} aria-hidden="true" />
-          <ColorTool color="CYAN" label="Tô xanh dương" disabled={saving} onSelect={(color) => void persistAnnotation("HIGHLIGHT", color, null)} />
-          <ColorTool color="PINK" label="Tô hồng" disabled={saving} onSelect={(color) => void persistAnnotation("HIGHLIGHT", color, null)} />
-          <ColorTool color="GREEN" label="Tô xanh lá" disabled={saving} onSelect={(color) => void persistAnnotation("HIGHLIGHT", color, null)} />
-          <ColorTool color="YELLOW" label="Tô vàng" disabled={saving} onSelect={(color) => void persistAnnotation("HIGHLIGHT", color, null)} />
-          <button type="button" className={styles.textToolButton} onClick={() => void persistAnnotation("UNDERLINE", "RED", null)} disabled={saving} aria-label="Gạch chân đoạn đã chọn" title="Gạch chân">
-            <span className={styles.underlineGlyph}>abc</span>
-          </button>
-          <button type="button" className={styles.textToolButton} onClick={() => void persistAnnotation("STRIKETHROUGH", "INK", null)} disabled={saving} aria-label="Gạch ngang đoạn đã chọn" title="Gạch ngang">
-            <span className={styles.strikeGlyph}>abc</span>
-          </button>
-          {onLookupVocab ? (
-            <button
-              type="button"
-              className={styles.toolButton}
-              onClick={() => {
-                const term = anchor.selectedText.trim();
-                const ctx = `${anchor.prefix}${anchor.selectedText}${anchor.suffix}`.trim();
-                setAnchor(null);
-                clearSelection();
-                onLookupVocab(term, ctx);
-              }}
-              disabled={saving}
-              aria-label="Tra từ vựng"
-              title="Tra từ vựng"
-            >
-              <Translate size={18} weight="bold" aria-hidden="true" />
-            </button>
-          ) : null}
-          <button type="button" className={styles.toolButton} onClick={() => void addSelectedToVocabulary()} disabled={saving || addingVocabulary} aria-label="Thêm từ đã chọn vào flashcard" title="Thêm vào flashcard">
-            {addingVocabulary ? <SpinnerGap size={18} className={styles.spin} aria-hidden="true" /> : <Cards size={19} weight="bold" aria-hidden="true" />}
-          </button>
-        </div>
-      ) : null
-    ) : null}
+    {toolbarPosition && (anchor || selectedAnnotationId) ? <div ref={toolbarRef}>
+      <SelectionToolbar position={toolbarPosition} busy={saving || addingVocabulary} selected={!!selectedAnnotationId}
+        onClear={dismissSelection} onDelete={() => void removeExistingMark()}
+        onHighlight={color => { const target = anchor ?? sectionAnnotations.find(item => item.id === selectedAnnotationId); if (target) void persistAnnotationWithAnchor(target, "HIGHLIGHT", color, null); }}
+        onUnderline={() => { const target = anchor ?? sectionAnnotations.find(item => item.id === selectedAnnotationId); if (target) void persistAnnotationWithAnchor(target, "UNDERLINE", "RED", null); }}
+        onStrike={() => { const target = anchor ?? sectionAnnotations.find(item => item.id === selectedAnnotationId); if (target) void persistAnnotationWithAnchor(target, "STRIKETHROUGH", "INK", null); }}
+        onNote={() => { const target = anchor ?? sectionAnnotations.find(item => item.id === selectedAnnotationId); if (target) beginNote(target); else onNotesOpenChange(true); }}
+        onFlashcard={() => void addSelectedToVocabulary()}
+        onLookup={!examMode && onLookupVocab ? () => { const target = anchor ?? sectionAnnotations.find(item => item.id === selectedAnnotationId); if (target) { setAnchor(null); clearSelection(); onLookupVocab(target.selectedText.trim(), vocabularyExampleAtOffsets(contentRef.current, target.startOffset, target.endOffset)); } } : undefined}
+      />
+    </div> : null}
 
     {vocabularyMessage ? <div className={styles.annotationSuccess} role="status">
       <Check size={19} weight="bold" aria-hidden="true" />

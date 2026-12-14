@@ -34,8 +34,8 @@ import {
   X,
 } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
-import { addVocabularyCard } from "@/features/flashcards/flashcardApi";
-import { lookupSpeakingVocab } from "@/features/speaking/speakingApi";
+import { useVocabularySave } from "@/features/flashcards/VocabularySaveDialog";
+import { lookupQuickDictionary } from "./quickDictionaryApi";
 import { READING_FONT_SCALE_OPTIONS, type ReadingFontScale } from "./readingFontScale";
 import { formatDuration, isAnswered, requestMessage } from "./readingFormat";
 import styles from "./PracticeChrome.module.css";
@@ -105,6 +105,7 @@ export function PracticeTopBar({
       }
     };
     const onKeyDown = (event: KeyboardEvent) => {
+      if (document.querySelector("dialog[open][data-vocabulary-save]")) return;
       if (event.key === "Escape") setSettingsOpen(false);
     };
     document.addEventListener("pointerdown", onPointerDown);
@@ -544,8 +545,14 @@ export function VocabLookupModal({
   const [result, setResult] = useState<SpeakingVocabLookupResponse | null>(null);
   const [error, setError] = useState("");
   const [savingCard, setSavingCard] = useState(false);
+  const { saveVocabularyCard, vocabularySaveDialog } = useVocabularySave();
   const [savedMessage, setSavedMessage] = useState("");
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const dialogRef = useRef<HTMLElement | null>(null);
+  const lookupId = useRef(0);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  const [resolvedTerm, setResolvedTerm] = useState("");
 
   useEffect(() => {
     if (!open) return;
@@ -562,26 +569,35 @@ export function VocabLookupModal({
 
   useEffect(() => {
     if (!open) return;
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    inputRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (document.querySelector("dialog[open][data-vocabulary-save]")) return;
+      if (event.key === "Escape") closeRef.current();
+      if (event.key !== "Tab") return;
+      const controls = [...(dialogRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),a[href]') ?? [])];
+      const first = controls[0], last = controls.at(-1);
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
     };
     document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [open, onClose]);
+    return () => { lookupId.current++; document.body.style.overflow = overflow; document.removeEventListener("keydown", onKeyDown); previous?.focus(); };
+  }, [open]);
 
   async function runLookup(term: string) {
-    const clean = term.trim().slice(0, 50);
+    const clean = term.trim().slice(0, 200);
     if (!clean) return;
-    setLoading(true);
-    setError("");
-    setSavedMessage("");
+    const id = ++lookupId.current;
+    setLoading(true); setResult(null); setError(""); setSavedMessage("");
     try {
-      const response = await lookupSpeakingVocab({ query: clean, direction: "EN_VI" });
-      setResult(response);
+      const response = await lookupQuickDictionary(clean);
+      if (id === lookupId.current) { setResult(response); setResolvedTerm(clean); }
     } catch (failure) {
-      setError(requestMessage(failure));
+      if (id === lookupId.current) setError(requestMessage(failure));
     } finally {
-      setLoading(false);
+      if (id === lookupId.current) setLoading(false);
     }
   }
 
@@ -593,19 +609,20 @@ export function VocabLookupModal({
 
   async function handleSaveFlashcard() {
     if (!result || savingCard) return;
-    const term = query.trim().slice(0, 200);
+    const term = resolvedTerm;
     if (!term) return;
     setSavingCard(true);
     setError("");
     try {
-      await addVocabularyCard({
+      const saved = await saveVocabularyCard({
         term,
         meaning: result.mainTranslation,
         partOfSpeech: result.partOfSpeech ?? null,
         exampleSentence: contextSentence || result.examples?.[0]?.english || null,
         sourceLabel,
-      });
-      setSavedMessage(`Đã lưu “${term}” vào Sổ từ vựng.`);
+      }, result.phonetic);
+      if (!saved) return;
+      setSavedMessage(`Đã lưu “${saved.term}” vào Sổ từ vựng.`);
     } catch (failure) {
       setError(requestMessage(failure));
     } finally {
@@ -623,7 +640,8 @@ export function VocabLookupModal({
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <section className={styles.vocabCard} role="dialog" aria-modal="true" aria-labelledby="vocab-lookup-title">
+      {vocabularySaveDialog}
+      <section ref={dialogRef} className={styles.vocabCard} role="dialog" aria-modal="true" aria-labelledby="vocab-lookup-title">
         <header className={styles.vocabHeader}>
           <div className={styles.vocabHeaderTitle} id="vocab-lookup-title">
             <Translate size={18} weight="bold" aria-hidden="true" />
@@ -640,14 +658,14 @@ export function VocabLookupModal({
               ref={inputRef}
               type="text"
               value={query}
-              maxLength={50}
-              onChange={(event) => setQuery(event.target.value)}
+              maxLength={200}
+              onChange={(event) => { lookupId.current++; setLoading(false); setResult(null); setQuery(event.target.value); }}
               placeholder="Nhập từ hoặc cụm từ tiếng Anh..."
               className={styles.vocabSearchInput}
               aria-label="Từ cần tra"
             />
             <button type="submit" disabled={!query.trim() || loading} className={styles.vocabSearchBtn}>
-              {loading ? <CircleNotch size={15} className="animate-spin" aria-hidden="true" /> : <MagnifyingGlass size={15} weight="bold" aria-hidden="true" />}
+              {loading ? <CircleNotch size={15} className="animate-spin" aria-hidden="true" /> : <Translate size={15} weight="bold" aria-hidden="true" />}
               <span>Tra từ</span>
             </button>
           </form>
@@ -673,7 +691,7 @@ export function VocabLookupModal({
             <div className={styles.vocabResultBox}>
               <div className={styles.vocabWordTop}>
                 <div>
-                  <div className={styles.vocabWordTerm}>{query.trim()}</div>
+                  <div className={styles.vocabWordTerm}>{resolvedTerm}</div>
                   {result.phonetic || result.partOfSpeech ? (
                     <div className={styles.vocabWordMeta}>
                       {[result.phonetic, result.partOfSpeech].filter(Boolean).join(" · ")}
@@ -731,6 +749,7 @@ export function PracticeExitConfirmModal({ open, onCancel, onConfirmExit, contin
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
+      if (document.querySelector("dialog[open][data-vocabulary-save]")) return;
       if (event.key === "Escape") onCancel();
     };
     document.addEventListener("keydown", onKeyDown);

@@ -1,0 +1,15 @@
+.notesToggle { position: fixed; right: 20px; bottom: 88px; z-index: 75; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 12px; border: 1px solid var(--student-border); border-radius: 10px; background: var(--student-surface); color: var(--student-text); font-size: 13px; }
+.error { position: fixed; z-index: 110; bottom: 140px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; max-width: calc(100vw - 24px); padding: 12px; border: 1px solid var(--student-danger); border-radius: 10px; background: var(--student-surface); color: var(--student-danger); }
+.error button, .dialog button { min-width: 44px; min-height: 44px; padding: 8px; }
+.dialog { width: min(520px, calc(100vw - 24px)); max-height: 80dvh; overflow-y: auto; padding: 20px; border: 1px solid var(--student-border); border-radius: 16px; background: var(--student-surface); color: var(--student-text); }
+.dialog::backdrop { background: #17141888; }
+.dialog header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.dialog h2 { font-size: 18px; font-weight: 650; }
+.dialog blockquote { margin: 12px 0; padding: 8px 12px; border-left: 3px solid var(--student-accent); }
+.dialog label { display: grid; gap: 8px; }
+.dialog textarea { width: 100%; min-height: 120px; padding: 12px; border: 1px solid var(--student-border); border-radius: 8px; background: var(--student-surface); color: var(--student-text); }
+.dialog button[type=submit] { margin-top: 12px; background: var(--student-accent-soft); border-radius: 8px; }
+.dialog button:disabled { opacity: .5; }
+.item { padding: 12px 0; border-top: 1px solid var(--student-border); overflow-wrap: anywhere; }
+.item > button { color: var(--student-danger); }
+.notesToggle:focus-visible, .dialog button:focus-visible, .dialog textarea:focus-visible { outline: 2px solid var(--student-accent); outline-offset: 2px; }

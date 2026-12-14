@@ -1,7 +1,10 @@
 "use client";
+import { AttemptAnnotationsProvider } from "./AttemptAnnotations";
+import { VocabularySelection } from "@/features/flashcards/VocabularySelection";
 
 import type {
   ReadingAttemptResult,
+  ReadingQuestionType,
   SaveTestAttemptQuestionReviewRequest,
   StudentReadingAttempt,
   TestAttemptErrorReason,
@@ -10,9 +13,12 @@ import type {
 import {
   ArrowLeft, CheckCircle, CircleNotch, Clock, ClockCountdown,
   FileText, ListChecks, Sparkle, Trophy, X, XCircle, ArrowRight, CaretDown,
-  MinusCircle, Lightbulb, MagnifyingGlass, MapPin
+  MinusCircle, Lightbulb, MagnifyingGlass, MapPin,
+  ListBullets, Checks, CheckSquare, ListNumbers, TextAlignLeft, LinkSimple,
+  TextT, PencilLine, Textbox, Article, NotePencil, Table, FlowArrow, ImageSquare
 } from "@phosphor-icons/react";
 import Link from "next/link";
+import { calculateRawToBand } from "@/features/placement-test/placementTestApi";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { StudentSessionGate } from "@/features/student-auth/StudentSessionGate";
@@ -22,6 +28,7 @@ import { StudentPageHeader } from "./StudentPageHeader";
 import {
   answerValues,
   buildReadingOptionMap,
+  cleanDisplayText,
   formatDateTime,
   formatReadingAnswerList,
   groupQuestionLabel,
@@ -40,6 +47,18 @@ import {
   updateStudentProgressSummary,
   type StudentProgressTask,
 } from "@/features/student-hub/studentPortalApi";
+
+import styles from "./ReadingResultPage.module.css";
+
+const QUESTION_TYPE_ICONS: Record<ReadingQuestionType, typeof FileText> = {
+  MULTIPLE_CHOICE: ListBullets, MULTIPLE_ANSWERS: Checks,
+  TRUE_FALSE_NOT_GIVEN: CheckSquare, YES_NO_NOT_GIVEN: CheckCircle,
+  MATCHING_HEADINGS: ListNumbers, MATCHING_INFORMATION: TextAlignLeft,
+  MATCHING_FEATURES: LinkSimple, MATCHING_SENTENCE_ENDINGS: TextT,
+  FILL_IN_BLANK: PencilLine, SHORT_ANSWER: Textbox, SENTENCE_COMPLETION: TextT,
+  SUMMARY_COMPLETION: Article, NOTE_COMPLETION: NotePencil,
+  TABLE_COMPLETION: Table, FLOW_CHART_COMPLETION: FlowArrow, DIAGRAM_LABELING: ImageSquare,
+};
 
 type QuestionFilter = "ALL" | "CORRECT" | "INCORRECT" | "UNANSWERED";
 
@@ -239,15 +258,15 @@ function ReadingResultContent({
 
   const typeBreakdown = useMemo(() => {
     if (!result) return [];
-    const map = new Map<string, { typeName: string; total: number; correct: number; incorrect: number; unanswered: number }>();
+    const map = new Map<string, { typeName: string; typeFormat?: ReadingQuestionType; total: number; correct: number; incorrect: number; unanswered: number }>();
 
-    const typeLabelMap = new Map<string, string>();
+    const typeLabelMap = new Map<string, { label: string; typeFormat: ReadingQuestionType }>();
     if (attempt) {
       for (const section of attempt.sections) {
         for (const group of section.questionGroups) {
           const label = groupQuestionLabel(group);
           for (const q of group.questions) {
-            typeLabelMap.set(q.key, label);
+            typeLabelMap.set(q.key, { label, typeFormat: group.typeFormat });
           }
         }
       }
@@ -255,8 +274,9 @@ function ReadingResultContent({
 
     for (const q of result.questions) {
       const fallbackLabel = skill === "LISTENING" ? "Listening Questions" : "Reading Questions";
-      const typeName = typeLabelMap.get(q.questionKey) || fallbackLabel;
-      const current = map.get(typeName) || { typeName, total: 0, correct: 0, incorrect: 0, unanswered: 0 };
+      const questionType = typeLabelMap.get(q.questionKey);
+      const typeName = questionType?.label || fallbackLabel;
+      const current = map.get(typeName) || { typeName, typeFormat: questionType?.typeFormat, total: 0, correct: 0, incorrect: 0, unanswered: 0 };
       current.total += 1;
       if (!q.answered) {
         current.unanswered += 1;
@@ -269,7 +289,7 @@ function ReadingResultContent({
     }
 
     return Array.from(map.values());
-  }, [attempt, result]);
+  }, [attempt, result, skill]);
 
   useEffect(() => {
     if (!result || !progressTask || errorAnalysis.trim()) return;
@@ -329,16 +349,15 @@ function ReadingResultContent({
 
   const percentage = totalQuestions > 0 ? Math.round((result.correctCount / totalQuestions) * 100) : 0;
 
-  let mascotTitle = "Hơi khó bạn nhỉ, bình tĩnh cùng luyện tập với The IELTS Spells nha!";
-  if (percentage === 100) {
-    mascotTitle = "Xuất sắc tuyệt đối! Bạn đã chinh phục trọn vẹn bài thi cùng The IELTS Spells!";
-  } else if (percentage >= 80) {
-    mascotTitle = `Kết quả tuyệt vời! Kỹ năng ${skillLabel} của bạn rất ấn tượng cùng The IELTS Spells!`;
-  } else if (percentage >= 50) {
-    mascotTitle = "Kết quả tốt! Bình tĩnh cùng luyện tập tiếp với The IELTS Spells nhé!";
-  }
+  const equivalentRawScore = totalQuestions > 0 ? Math.round(result.correctCount * 40 / totalQuestions) : 0;
+  const completeStructure = totalQuestions === 40 || (attempt?.sections.length ?? 0) >= (skill === "READING" ? 3 : 4);
+  const estimatedBand = totalQuestions > 0 && result.maxScore === totalQuestions && completeStructure
+    ? calculateRawToBand(equivalentRawScore, skill)
+    : null;
+  const bandLabel = estimatedBand == null ? "—" : equivalentRawScore < 4 ? "< 2.5" : estimatedBand.toFixed(1);
 
-  return <div className="min-h-dvh bg-[var(--student-canvas)] text-[var(--student-text)]">
+
+  return <AttemptAnnotationsProvider attemptId={attemptId} initialAnnotations={attempt?.annotations}><div className={`${styles.page} min-h-dvh bg-[var(--student-canvas)] text-[var(--student-text)]`}>
     <a href="#test-result" className="student-skip-link">Đến kết quả bài thi {skillLabel}</a>
 
     {/* Clean Top Navigation Bar */}
@@ -359,7 +378,7 @@ function ReadingResultContent({
       </div>
     </div>
 
-    <main id="reading-result" className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 lg:px-8 space-y-8">
+    <main id="test-result" className={styles.main}>
 
       {!result.resultVisible ? (
         <section className="rounded-2xl border border-[var(--student-border)] bg-[var(--student-surface)] p-8 text-center shadow-sm">
@@ -369,85 +388,52 @@ function ReadingResultContent({
         </section>
       ) : (
         <>
-          {skillPath === "reading" && <AdaptivePracticeOutcome attemptId={attemptId} />}
-          {/* Top 2 Main Cards (Side by Side) */}
-          <div className="grid gap-6 sm:grid-cols-2">
-
-            {/* Left Card: Motivational Mascot Card */}
-            <div className="relative flex flex-col justify-between overflow-hidden rounded-2xl border border-[#eadca5] dark:border-[var(--student-border)] bg-[#fff7d9] dark:bg-[#3A3222] p-7 text-[#4d3f21] dark:text-[#DCCDAD] shadow-md">
-              <div className="relative z-10 space-y-3">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f3e4a8] dark:bg-[#3A3222] px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-[#6d571a] dark:text-[#E8D5A0]">
-                  <Sparkle size={14} weight="fill" /> The IELTS Spells
-                </span>
-                <h2 className="text-xl font-extrabold leading-snug tracking-tight text-[#433519] dark:text-[#DFCDAA] sm:text-2xl">
-                  {mascotTitle}
-                </h2>
+          <div className={styles.summaryGrid}>
+            <section className={`${styles.card} ${styles.scoreCard}`} aria-label="Bảng điểm IELTS">
+              <div className={styles.scoreHeading}><span className={styles.eyebrow}><Trophy size={16} weight="duotone" aria-hidden="true" />{skillLabel}</span><span className={styles.estimateBadge} title="An estimate, not an official IELTS score.">Estimated band</span></div>
+              <h1 className={styles.testTitle}>{attempt?.title ?? `${skillLabel} test`}</h1>
+              <div className={styles.scoreHero}>
+                <div className={styles.bandRow}><strong className={styles.band}>{bandLabel}</strong><span className={styles.bandMax}>/ 9.0</span></div>
+                <div className={styles.correctMetric}><strong>{result.correctCount}<span>/{totalQuestions}</span></strong><span><CheckCircle size={14} weight="fill" aria-hidden="true" />Correct</span></div>
               </div>
-
-              <div className="relative z-10 mt-6 flex items-center justify-between border-t border-[#e6d99d] dark:border-[var(--student-border)] pt-4">
-                <div className="flex items-center gap-3">
-                  <div className="grid size-12 place-items-center rounded-xl bg-[#f0d56c] dark:bg-[#3A3222] text-[#6b5312] dark:text-[#EAD69E]">
-                    <Trophy size={26} weight="fill" />
-                  </div>
-                  <div>
-                    <span className="block text-xs font-medium text-[#786532] dark:text-[#DCCFAC]">Kết quả đạt được</span>
-                    <strong className="text-lg font-black tracking-tight text-[#433519] dark:text-[#DFCDAA]">{result.correctCount}/{totalQuestions} câu đúng ({percentage}%)</strong>
-                  </div>
+              <div className={styles.scoreFooter}>
+                <div className={styles.accuracyLabels}><span>Accuracy</span><strong>{percentage}%</strong></div>
+                <div className={styles.accuracyTrack} role="progressbar" aria-label="Answer accuracy" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percentage}>
+                  {Array.from({ length: 20 }, (_, index) => <span key={index}><i style={{ width: `${Math.max(0, Math.min(100, (percentage / 5 - index) * 100))}%` }} /></span>)}
                 </div>
+                {estimatedBand == null ? <p className={styles.bandUnavailable}>Band tham khảo cần đủ cấu trúc bài thi và mỗi câu 1 điểm.</p>
+                  : totalQuestions !== 40 ? <p className={styles.bandUnavailable}>Band tham khảo từ {totalQuestions} câu, quy đổi tỷ lệ đúng về thang 40 câu.</p> : null}
               </div>
-
-              {/* Decorative Circle Background Pattern */}
-              <div className="pointer-events-none absolute -right-12 -bottom-12 size-48 rounded-full bg-white/5 blur-2xl" />
-            </div>
-
-            {/* Right Card: Summary Donut Chart & Statistics */}
-            <div className="flex flex-col justify-between rounded-2xl border border-[var(--student-border)] bg-[var(--student-surface)] p-6 shadow-sm">
-              <div className="flex items-center justify-between border-b border-[var(--student-border)] pb-3">
-                <h3 className="font-extrabold text-[var(--student-text)] text-lg">Kết quả làm bài</h3>
-                {timeTaken ? (
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--student-text-muted)]">
-                    <Clock size={15} className="text-[var(--student-accent)]" />
-                    <span>Thời gian làm bài: <strong className="font-bold text-[var(--student-text)]">{timeTaken}</strong></span>
-                  </div>
-                ) : null}
-              </div>
-
-              <div className="my-4 flex flex-col items-center justify-center gap-6 sm:flex-row sm:justify-around">
-                {/* SVG Donut Chart */}
+            </section>
+            <section className={`${styles.card} ${styles.summaryCard}`} aria-label="Tổng kết bài làm">
+              <header className={styles.cardHeader}><h2>Kết quả làm bài</h2>{timeTaken ? <span className={styles.time}><Clock size={14} aria-hidden="true" /> Thời gian <strong>{timeTaken}</strong></span> : null}</header>
+              <div className={styles.chartRow}>
                 <DonutChart correct={result.correctCount} incorrect={result.incorrectCount} unanswered={result.unansweredCount} />
-
-                {/* Donut Legend */}
-                <div className="space-y-2.5 text-sm font-semibold">
-                  <div className="flex items-center gap-2.5">
-                    <span className="size-3 rounded-full bg-emerald-500" />
-                    <span className="text-[var(--student-text-muted)]">Đúng:</span>
-                    <strong className="font-bold text-[var(--student-text)]">{result.correctCount} câu</strong>
-                  </div>
-                  <div className="flex items-center gap-2.5">
-                    <span className="size-3 rounded-full bg-rose-500" />
-                    <span className="text-[var(--student-text-muted)]">Sai:</span>
-                    <strong className="font-bold text-[var(--student-text)]">{result.incorrectCount} câu</strong>
-                  </div>
-                  <div className="flex items-center gap-2.5">
-                    <span className="size-3 rounded-full bg-slate-300" />
-                    <span className="text-[var(--student-text-muted)]">Bỏ qua:</span>
-                    <strong className="font-bold text-[var(--student-text)]">{result.unansweredCount} câu</strong>
-                  </div>
-                </div>
+                <dl className={styles.legend}>
+                  <div><dt><CheckCircle size={16} weight="fill" className={styles.correct} aria-hidden="true" />Đúng</dt><dd>{result.correctCount}<span> câu</span></dd></div>
+                  <div><dt><XCircle size={16} weight="fill" className={styles.incorrect} aria-hidden="true" />Sai</dt><dd>{result.incorrectCount}<span> câu</span></dd></div>
+                  <div><dt><MinusCircle size={16} weight="fill" className={styles.unanswered} aria-hidden="true" />Bỏ qua</dt><dd>{result.unansweredCount}<span> câu</span></dd></div>
+                </dl>
               </div>
-
-              <div className="pt-2 text-center">
-                <Link
-                  href={`/student/${skillPath}/attempts/${attemptId}/explanations#question-${result.questions[0]?.questionKey ?? "overview"}`}
-                  className="inline-flex min-h-11 items-center gap-2 rounded-full border border-[var(--student-border)] bg-[var(--student-canvas)] px-5 py-2 text-xs font-extrabold text-[var(--student-text)] transition hover:border-[#8f4458] dark:hover:border-[var(--student-border)] hover:bg-[#8f4458] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8f4458]"
-                >
-                  Xem giải thích <span className="rounded-full bg-[#8f4458] px-2 py-0.5 text-[10px] font-black uppercase text-white">FREE</span>
-                </Link>
-              </div>
-            </div>
-
+              <Link className={styles.explanationLink} href={`/student/${skillPath}/attempts/${attemptId}/explanations#question-${result.questions[0]?.questionKey ?? "overview"}`}><MagnifyingGlass size={16} aria-hidden="true" />Xem đáp án và giải thích<ArrowRight size={15} aria-hidden="true" /></Link>
+            </section>
           </div>
 
+          <section className={`${styles.card} ${styles.breakdown}`} aria-labelledby="question-type-heading">
+            <header className={styles.cardHeader}><div><h2 id="question-type-heading">Phân tích theo dạng bài</h2><p className={styles.caption}>{typeBreakdown.length} dạng bài · {totalQuestions} câu hỏi</p></div><span className={styles.tableBadge}><ListChecks size={16} aria-hidden="true" /> Bảng kỹ năng</span></header>
+            <div className={styles.tableScroll} tabIndex={0} aria-label="Bảng kỹ năng theo dạng bài, có thể cuộn">
+              <table className={styles.table}>
+                <caption className="sr-only">Bảng dữ liệu chi tiết theo loại câu hỏi</caption>
+                <thead><tr><th scope="col">Loại câu hỏi</th><th scope="col">Số câu</th><th scope="col" className={styles.correct}>Đúng</th><th scope="col" className={styles.incorrect}>Sai</th><th scope="col">Bỏ qua</th></tr></thead>
+                <tbody>{typeBreakdown.map(row => {
+                  const Icon = row.typeFormat ? QUESTION_TYPE_ICONS[row.typeFormat] : FileText;
+                  return <tr key={row.typeName}><th scope="row"><span className={styles.typeCell}><span className={styles.typeIcon}><Icon size={17} aria-hidden="true" /></span>{row.typeName}</span></th><td>{row.total}</td><td className={styles.correct}>{row.correct}</td><td className={styles.incorrect}>{row.incorrect}</td><td className={styles.muted}>{row.unanswered}</td></tr>;
+                })}{!typeBreakdown.length ? <tr><td colSpan={5} className={styles.empty}>Không có dữ liệu loại câu hỏi.</td></tr> : null}</tbody>
+              </table>
+            </div>
+          </section>
+
+          {skillPath === "reading" && <AdaptivePracticeOutcome attemptId={attemptId} />}
           {isAssignedAttempt && (progressLoading || progressTask) ? (
             <section className="relative overflow-hidden rounded-2xl border border-[#E8D5DC] dark:border-[var(--student-border)] bg-[var(--student-surface)] p-5 shadow-[0_12px_32px_rgba(136,68,88,0.08)]" aria-label="Báo cáo sau bài làm">
               <span className="absolute inset-y-0 left-0 w-1.5 bg-[#D96E91]" aria-hidden="true" />
@@ -469,41 +455,6 @@ function ReadingResultContent({
               </div>
             </section>
           ) : null}
-
-          {/* Detailed Question Type Breakdown Table ("Bảng dữ liệu chi tiết") */}
-          <section className="rounded-2xl border border-[var(--student-border)] bg-[var(--student-surface)] p-6 shadow-sm">
-            <h3 className="text-lg font-extrabold text-[var(--student-text)]">Bảng dữ liệu chi tiết</h3>
-
-            <div className="mt-4 overflow-hidden rounded-xl border border-[var(--student-border)]">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-[var(--student-canvas)] text-xs font-extrabold text-[var(--student-text-muted)] uppercase tracking-wider border-b border-[var(--student-border)]">
-                  <tr>
-                    <th scope="col" className="px-5 py-3.5">Loại câu hỏi</th>
-                    <th scope="col" className="px-4 py-3.5 text-center">Số câu hỏi</th>
-                    <th scope="col" className="px-4 py-3.5 text-center bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">Đúng</th>
-                    <th scope="col" className="px-4 py-3.5 text-center">Sai</th>
-                    <th scope="col" className="px-4 py-3.5 text-center">Bỏ qua</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 bg-[var(--student-surface)] font-medium text-[var(--student-text)]">
-                  {typeBreakdown.map((row, index) => (
-                    <tr key={index} className="transition hover:bg-[var(--student-surface-raised)]">
-                      <td className="px-5 py-4 font-bold text-[var(--student-text)]">{row.typeName}</td>
-                      <td className="px-4 py-4 text-center font-semibold text-[var(--student-text-muted)]">{row.total}</td>
-                      <td className="px-4 py-4 text-center font-bold text-emerald-600 dark:text-emerald-300 bg-emerald-50/40 dark:bg-emerald-950/40">{row.correct}</td>
-                      <td className="px-4 py-4 text-center font-bold text-rose-500 dark:text-rose-300">{row.incorrect}</td>
-                      <td className="px-4 py-4 text-center font-bold text-slate-400">{row.unanswered}</td>
-                    </tr>
-                  ))}
-                  {typeBreakdown.length === 0 && (
-                    <tr>
-                      <td colSpan={5} className="px-5 py-6 text-center text-slate-400">Không có dữ liệu loại câu hỏi.</td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </section>
 
           {/* Detailed Question Review List with Explanations */}
           <section id="detailed-explanations" className="rounded-2xl border border-[var(--student-border)] bg-[var(--student-surface)] p-6 shadow-sm space-y-6">
@@ -627,6 +578,22 @@ function ReadingResultContent({
         </>
       )}
 
+      {result.resultVisible && attempt ? <details className="rounded-xl border border-[var(--student-border)] bg-[var(--student-surface)] p-5">
+        <summary className="cursor-pointer font-semibold">Bài đọc, transcript và đánh dấu của lượt làm bài</summary>
+        <div className="mt-4 space-y-6">{attempt.sections.map(section => <section key={section.key}>
+          <h2 className="mb-3 text-lg font-semibold">{section.title}</h2>
+          <VocabularySelection sectionKey={section.key} sourceLabel={`${skillLabel} · ${attempt.title} · ${section.title}`}>
+            <div className="prose max-w-none text-[var(--student-text)]" dangerouslySetInnerHTML={{ __html: section.contentHtml ?? "" }} />
+          </VocabularySelection>
+          {section.questionGroups.flatMap(group => group.questions).map(question => <p key={question.key} className="mt-3">
+            <span className="mr-2 font-semibold">{question.number}.</span>
+            <VocabularySelection inline sectionKey={section.key} offsetBase={1_000_000 + question.number * 100_000} sourceLabel={`Câu ${question.number}`}>
+              {cleanDisplayText(question.prompt) || `Câu hỏi ${question.number}`}
+            </VocabularySelection>
+          </p>)}
+        </section>)}</div>
+      </details> : null}
+
       {/* Return Buttons */}
       <div className="pt-4 flex flex-wrap items-center justify-center gap-3">
         {fromPlacement && (
@@ -667,7 +634,7 @@ function ReadingResultContent({
       onSave={saveProgressSummary}
       onDefer={deferProgressReview}
     /> : null}
-  </div>;
+  </div></AttemptAnnotationsProvider>;
 }
 
 function PostAttemptReviewModal({
@@ -910,8 +877,8 @@ function MistakeReviewForm({
 /** SVG Donut Chart Component */
 function DonutChart({ correct, incorrect, unanswered }: { correct: number; incorrect: number; unanswered: number }) {
   const total = Math.max(1, correct + incorrect + unanswered);
-  const size = 160;
-  const strokeWidth = 16;
+  const size = 120;
+  const strokeWidth = 11;
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
 
@@ -924,7 +891,7 @@ function DonutChart({ correct, incorrect, unanswered }: { correct: number; incor
   const unansweredOffset = -(correctArc + incorrectArc);
 
   return (
-    <div className="relative flex items-center justify-center shrink-0">
+    <div className={styles.donut} role="img" aria-label={`${correct} câu đúng, ${incorrect} câu sai, ${unanswered} câu bỏ qua`}>
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="rotate-[-90deg]">
         {/* Background base circle */}
         <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="var(--student-border)" strokeWidth={strokeWidth} />
@@ -969,8 +936,8 @@ function DonutChart({ correct, incorrect, unanswered }: { correct: number; incor
         )}
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-        <span className="text-2xl font-black text-[var(--student-text)] tracking-tight">{correct}/{total}</span>
-        <span className="text-[11px] font-bold text-[var(--student-text-muted)]">câu đúng</span>
+        <span className={styles.donutValue}>{correct}/{total}</span>
+        <span className={styles.caption}>câu đúng</span>
       </div>
     </div>
   );

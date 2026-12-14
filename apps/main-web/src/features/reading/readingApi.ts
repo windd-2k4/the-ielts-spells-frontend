@@ -12,6 +12,18 @@ import type {
 import { ApiClientError } from "@ielts/api-client";
 import { apiFetch, apiKeepalivePost } from "@/lib/api";
 
+/** Global assignments have no course by the server's audience constraint. */
+export function requiresExamInterface(attempt: StudentReadingAttempt | null | undefined): boolean {
+  return Boolean(attempt?.examInterfaceRequired || (attempt?.attemptOrigin === "ASSIGNMENT" && attempt.assignmentId && attempt.courseId === null));
+}
+
+export function shouldUseExamInterface(attempt: StudentReadingAttempt, requested: string | null, saved: string | null): boolean {
+  if (requiresExamInterface(attempt)) return true;
+  if (saved === "exam" || saved === "practice") return saved === "exam";
+  if (requested === "exam" || requested === "practice") return requested === "exam";
+  return attempt.timerMode === "EXAM";
+}
+
 let timerControlAvailable = true;
 const pendingPauses = new Map<string, Promise<void>>();
 
@@ -129,4 +141,14 @@ export function deleteReadingAttemptReview(attemptId: string, questionKey: strin
   return apiFetch<void>(`${resolvePath(skill)}/attempts/${attemptId}/reviews/${encodeURIComponent(questionKey)}`, {
     method: "DELETE",
   });
+}
+
+export function configureListeningTiming(attemptId: string, audioSeconds: number, reviewSeconds: number) {
+  return apiFetch<StudentReadingAttempt>(`/student/listening/attempts/${attemptId}/listening-timing?audioSeconds=${audioSeconds}&reviewSeconds=${reviewSeconds}`, {
+    method: "POST",
+  });
+}
+
+export function finishListeningAudio(attemptId: string) {
+  return apiFetch<StudentReadingAttempt>(`/student/listening/attempts/${attemptId}/listening-audio-finished`, { method: "POST" });
 }

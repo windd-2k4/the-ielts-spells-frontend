@@ -1,4 +1,6 @@
 "use client";
+import { AttemptAnnotationsProvider } from "@/features/reading/AttemptAnnotations";
+import { VocabularySelection } from "@/features/flashcards/VocabularySelection";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -931,6 +933,7 @@ export function SpeakingAttemptPlayer({ attemptId }: SpeakingAttemptPlayerProps)
   }
 
   return (
+    <AttemptAnnotationsProvider attemptId={attemptId}>
     <div className={styles.container}>
       {/* TOP HEADER */}
       <header className={styles.topHeader}>
@@ -1306,7 +1309,7 @@ export function SpeakingAttemptPlayer({ attemptId }: SpeakingAttemptPlayerProps)
 
               <div className={styles.questionCenterArea}>
                 {alwaysShowQuestion || revealedQuestions[currentKey] ? (
-                  <p className={styles.questionPromptOrange}>{activeQuestion?.promptText}</p>
+                  <VocabularySelection sectionKey={`surface:speaking:${activeQuestion?.questionKey ?? "current"}:prompt`} sourceLabel="Speaking" examMode={searchParams.get("mode") === "exam" || searchParams.get("from") === "placement"}><p className={styles.questionPromptOrange}>{activeQuestion?.promptText}</p></VocabularySelection>
                 ) : (
                   <button
                     type="button"
@@ -2102,5 +2105,6 @@ export function SpeakingAttemptPlayer({ attemptId }: SpeakingAttemptPlayerProps)
         </div>
       </footer>
     </div>
+    </AttemptAnnotationsProvider>
   );
 }

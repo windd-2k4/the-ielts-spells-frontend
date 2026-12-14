@@ -1,4 +1,7 @@
 "use client";
+import { shouldUseExamInterface, requiresExamInterface } from "../reading/readingApi";
+
+import { configureListeningTiming, finishListeningAudio } from "@/features/reading/readingApi";
 
 import { useTheme } from "@/features/theme/ThemeContext";
 
@@ -40,6 +43,8 @@ import {
   STUDENT_PREFERENCES_EVENT,
 } from "@/features/student-hub/studentPortalPreferences";
 import styles from "./ListeningAttemptPlayer.module.css";
+
+import { listeningExamTracks, listeningAudioDuration } from "./listeningExamAudio";
 
 type SaveState = "idle" | "saving" | "saved" | "failed";
 type ColorTheme = "standard" | "eye-care" | "dark";
@@ -146,6 +151,19 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
 
   const [secondsRemaining, setSecondsRemaining] = useState<number | null>(null);
   const [timerRunning, setTimerRunning] = useState(false);
+  const countdownDeadline = useRef<number | null>(null);
+  function syncRemaining(seconds: number) {
+    countdownDeadline.current = Date.now() + seconds * 1000;
+    setSecondsRemaining(seconds);
+  }
+  const [reviewSeconds, setReviewSeconds] = useState(120);
+  const [examTrackIndex, setExamTrackIndex] = useState(0);
+  const [totalAudioSeconds, setTotalAudioSeconds] = useState<number | null>(null);
+  const [timingError, setTimingError] = useState("");
+  const [timingRetry, setTimingRetry] = useState(0);
+  const finishingAudio = useRef(false);
+  const autoSubmitStarted = useRef(false);
+  const expiredSubmission = useRef<{ id: string; promise: ReturnType<typeof submitReadingAttempt> } | null>(null);
   const [hideTimer, setHideTimer] = useState(false);
 
   // Audio player state
@@ -261,25 +279,60 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
   const loadAttempt = useCallback(async () => {
     setLoading(true);
     setError("");
+    let navigating = false;
     try {
-      const res = await resumeReadingAttempt(attemptId, "listening");
+      const current = await getReadingAttempt(attemptId, "listening");
+      if (current.status !== "IN_PROGRESS") {
+        navigating = true;
+        router.replace(`/student/listening/attempts/${attemptId}/result`);
+        return;
+      }
+      const res = await resumeReadingAttempt(attemptId, "listening", isExamMode ? "EXAM" : undefined);
+      if (res.status !== "IN_PROGRESS") {
+        navigating = true;
+        router.replace(`/student/listening/attempts/${attemptId}/result`);
+        return;
+      }
+      if (res.remainingSeconds <= 0) {
+        autoSubmitStarted.current = true;
+        if (expiredSubmission.current?.id !== attemptId) {
+          expiredSubmission.current = {
+            id: attemptId,
+            promise: submitReadingAttempt(attemptId, "listening").catch(failure => {
+              expiredSubmission.current = null;
+              autoSubmitStarted.current = false;
+              throw failure;
+            }),
+          };
+        }
+        await expiredSubmission.current.promise;
+        navigating = true;
+        router.replace(`/student/listening/attempts/${attemptId}/result`);
+        return;
+      }
       setAttempt(res);
+      setReviewSeconds(res.listeningReviewSeconds ?? 120);
+      const tracks = listeningExamTracks(res.sections);
+      try {
+        const index = Number(sessionStorage.getItem(`listening-track:${attemptId}`));
+        setExamTrackIndex(Number.isInteger(index) && index >= 0 && index < tracks.length ? index : 0);
+      } catch { setExamTrackIndex(0); }
       setAnnotations(res.annotations ?? []);
       const fullAudioOnly = res.sections.some((sec) => sec.audioMode === "FULL_AUDIO");
-      let showExamIntro = fullAudioOnly || searchParams.get("mode") === "exam";
-      if (typeof window !== "undefined") {
-        const savedMode = localStorage.getItem(`ielts_attempt_mode_${attemptId}`) || localStorage.getItem(`ielts_test_mode_${res.testVersionId}`);
-        showExamIntro = showExamIntro || savedMode === "exam";
-        if (savedMode === "exam" || fullAudioOnly) {
-          setIsExamMode(true);
-          if (fullAudioOnly) {
-            try {
-              localStorage.setItem(`ielts_attempt_mode_${attemptId}`, "exam");
-              localStorage.setItem(`ielts_test_mode_${res.testVersionId}`, "exam");
-            } catch {}
-          }
-        }
+      const savedMode = typeof window !== "undefined"
+        ? localStorage.getItem(`ielts_attempt_mode_${attemptId}`) || localStorage.getItem(`ielts_test_mode_${res.testVersionId}`)
+        : null;
+      const examSelected = shouldUseExamInterface(res, searchParams.get("mode"), savedMode);
+      setIsExamMode(examSelected || Boolean(res.listeningAudioFinished));
+      if (examSelected && fullAudioOnly) {
+        try {
+          localStorage.setItem(`ielts_attempt_mode_${attemptId}`, "exam");
+          localStorage.setItem(`ielts_test_mode_${res.testVersionId}`, "exam");
+        } catch {}
       }
+      const audioPreviouslyStarted = res.listeningReviewSeconds != null;
+      const showExamIntro = examSelected && !audioPreviouslyStarted && !res.listeningAudioFinished;
+      if (res.listeningAudioFinished || (examSelected && audioPreviouslyStarted)) setHasStartedAudio(true);
 
       // The candidate can check their headphones without spending the exam budget.
       if (showExamIntro) await pauseReadingAttempt(attemptId, "listening");
@@ -304,13 +357,13 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
       }
       setAnswers(initialAnswers);
 
-      setSecondsRemaining(res.remainingSeconds);
+      syncRemaining(res.remainingSeconds);
     } catch (failure) {
       setError(requestMessage(failure));
     } finally {
-      setLoading(false);
+      if (!navigating) setLoading(false);
     }
-  }, [attemptId, searchParams]);
+  }, [attemptId, isExamMode, router, searchParams]);
 
   useEffect(() => {
     void loadAttempt();
@@ -332,7 +385,7 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
       const refresh = isExamMode ? getReadingAttempt : resumeReadingAttempt;
       void refresh(attemptId, "listening").then((value) => {
         setAttempt(value);
-        setSecondsRemaining(value.remainingSeconds);
+        syncRemaining(value.remainingSeconds);
         setTimerRunning(true);
       }).catch(() => setTimerRunning(false));
     };
@@ -356,11 +409,12 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
     [attempt],
   );
   useEffect(() => {
-    if (isFullAudioOnly && !isExamMode) {
+    if (requiresExamInterface(attempt) && !isExamMode) {
       setIsExamMode(true);
     }
-  }, [isExamMode, isFullAudioOnly]);
-  const activeAudioUrl = (isExamMode ? activeSection?.examAudioUrl : null) || activeSection?.audioUrl || "";
+  }, [attempt, isExamMode]);
+  const examTracks = useMemo(() => listeningExamTracks(attempt?.sections ?? []), [attempt?.sections]);
+  const activeAudioUrl = isExamMode || isFullAudioOnly ? examTracks[examTrackIndex]?.url ?? "" : activeSection?.audioUrl ?? "";
 
   // Audio object URL management: only reload when the audio URL actually changes so
   // switching between sections sharing a single full audio track plays continuously.
@@ -400,6 +454,30 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
       if (objectUrl) revokeMediaUrl(objectUrl);
     };
   }, [activeAudioUrl]);
+
+  // Timing is persisted when playback starts. A refresh/return resumes the
+  // existing track checkpoint without presenting the start/configuration flow again.
+  useEffect(() => {
+    const player = audioRef.current;
+    if (!player || !audioObjectUrl || !isExamMode || !hasStartedAudio || attempt?.listeningAudioFinished) return;
+    let active = true;
+    void player.play().catch(() => {
+      if (active) setAudioError("Không thể tự tiếp tục audio. Hãy nhấn Thử lại để tiếp tục vị trí đã lưu.");
+    });
+    return () => { active = false; };
+  }, [audioObjectUrl, isExamMode, hasStartedAudio, attempt?.listeningAudioFinished]);
+
+  useEffect(() => {
+    if (!isExamMode || hasStartedAudio || !examTracks.length) return;
+    let active = true;
+    setTotalAudioSeconds(null); setTimingError("");
+    if (!audioDuration || audioDuration <= 0) return;
+    void Promise.all(examTracks.map((track, index) => index === examTrackIndex ? Math.ceil(audioDuration)
+      : track.durationSeconds && track.durationSeconds > 0 ? Math.ceil(track.durationSeconds) : listeningAudioDuration(track.url)))
+      .then(durations => { if (active) setTotalAudioSeconds(durations.reduce((sum, duration) => sum + duration, 0)); })
+      .catch(failure => { if (active) setTimingError(requestMessage(failure)); });
+    return () => { active = false; };
+  }, [isExamMode, hasStartedAudio, examTracks, examTrackIndex, audioDuration, timingRetry]);
 
   // Playback speed sync
   useEffect(() => {
@@ -551,12 +629,18 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
   const handleStartExam = useCallback(async () => {
     const player = audioRef.current;
     if (!player || audioLoading || startingExam) return;
+    if (reviewSeconds > 0 && (!totalAudioSeconds || totalAudioSeconds <= 0)) {
+      setAudioError("Chưa đọc được thời lượng audio. Vui lòng đợi tải xong rồi thử lại.");
+      return;
+    }
     setStartingExam(true);
     setAudioError("");
     try {
-      const value = await resumeReadingAttempt(attemptId, "listening");
-      await player.play();
-      setSecondsRemaining(value.remainingSeconds);
+      const value = await configureListeningTiming(attemptId, totalAudioSeconds ?? 1, reviewSeconds);
+      setAttempt(value);
+      if (!value.listeningAudioFinished) await player.play();
+      setReviewSeconds(value.listeningReviewSeconds ?? reviewSeconds);
+      syncRemaining(value.remainingSeconds);
       setTimerRunning(true);
       setHasStartedAudio(true);
     } catch (failure) {
@@ -567,7 +651,28 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
     } finally {
       setStartingExam(false);
     }
-  }, [attemptId, audioLoading, startingExam]);
+  }, [attemptId, audioLoading, reviewSeconds, startingExam, totalAudioSeconds]);
+
+  function handleExamAudioEnded() {
+    if (!attempt) return;
+            setIsPlaying(false);
+            if (!isExamMode || attempt.listeningAudioFinished || finishingAudio.current) return;
+            if (examTrackIndex + 1 < examTracks.length) {
+              const next = examTrackIndex + 1;
+              try { sessionStorage.setItem(`listening-track:${attemptId}`, String(next)); } catch {}
+              setExamTrackIndex(next);
+              const section = attempt.sections.find(section => section.key === examTracks[next].sectionKey);
+              if (section) { setActiveSectionKey(section.key); setActiveQuestionKey(section.questionGroups.flatMap(group => group.questions)[0]?.key ?? ""); }
+              return;
+            }
+            if (reviewSeconds > 0) {
+              finishingAudio.current = true;
+              void finishListeningAudio(attemptId).then((value) => {
+                setAttempt(value); syncRemaining(value.remainingSeconds); setTimerRunning(true);
+              }).catch((failure) => setAudioError(requestMessage(failure)))
+                .finally(() => { finishingAudio.current = false; });
+            }
+  }
 
   // Autosave answers
   const dirtyAnswersRef = useRef<Record<string, ReadingAnswer>>({});
@@ -637,20 +742,16 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
     };
   }, [flushSave]);
 
-  // Countdown timer
+  // Compare against the server-synchronised deadline so background throttling
+  // or delayed React renders cannot stretch the review window.
   useEffect(() => {
-    if (!timerRunning || secondsRemaining == null || secondsRemaining <= 0) return undefined;
-    const timer = setInterval(() => {
-      setSecondsRemaining((prev) => {
-        if (prev == null || prev <= 1) {
-          clearInterval(timer);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [secondsRemaining, timerRunning]);
+    if (!timerRunning) return undefined;
+    const tick = () => {
+      if (countdownDeadline.current != null) setSecondsRemaining(Math.max(0, Math.ceil((countdownDeadline.current - Date.now()) / 1000)));
+    };
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [timerRunning]);
 
   // Submit attempt
   const handleSubmit = useCallback(async () => {
@@ -665,6 +766,14 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
       setSubmitting(false);
     }
   }, [attemptId, flushSave, router]);
+
+  useEffect(() => {
+    if (!isExamMode || !hasStartedAudio || secondsRemaining !== 0 || autoSubmitStarted.current) return;
+    autoSubmitStarted.current = true;
+    setTimerRunning(false);
+    setShowSubmitModal(true);
+    void handleSubmit();
+  }, [handleSubmit, hasStartedAudio, isExamMode, secondsRemaining]);
 
   const confirmExitPlayer = useCallback(async () => {
     setTimerRunning(false);
@@ -698,7 +807,7 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
   }, [attempt?.testVersionId, attemptId]);
 
   const switchToPracticeMode = useCallback(() => {
-    if (isFullAudioOnly) return;
+    if (requiresExamInterface(attempt)) return;
     setIsExamMode(false);
     if (typeof window !== "undefined") {
       try {
@@ -708,7 +817,7 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
         }
       } catch {}
     }
-  }, [attempt?.testVersionId, attemptId, isFullAudioOnly]);
+  }, [attempt, attemptId, isFullAudioOnly]);
 
   const handleSelectSection = useCallback((section: ReadingSection) => {
     setActiveSectionKey(section.key);
@@ -839,6 +948,9 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
   const volumePercent = (isMuted ? 0 : volume) * 100;
   const currentQuestion = allQuestions[currentIndex] ?? allQuestions[0] ?? null;
   const activeSectionQuestions = activeSection?.questionGroups.flatMap((g) => g.questions) ?? [];
+  const activeSectionHasDiagram = activeSection?.questionGroups.some(
+    (group) => group.typeFormat === "DIAGRAM_LABELING" && (group.sharedOptions?.length ?? 0) > 0,
+  ) ?? false;
   const firstPartQ = activeSectionQuestions[0]?.number;
   const lastPartQ = activeSectionQuestions.at(-1)?.number;
   const partQuestionRange = firstPartQ && lastPartQ ? `${firstPartQ}–${lastPartQ}` : "các câu hỏi";
@@ -869,11 +981,14 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
             }
             e.currentTarget.volume = isMuted ? 0 : volume;
             e.currentTarget.muted = isMuted || volume === 0;
-            e.currentTarget.playbackRate = playbackSpeed;
+            e.currentTarget.playbackRate = isExamMode ? 1 : playbackSpeed;
+            if (isExamMode && hasStartedAudio && !attempt.listeningAudioFinished) {
+              void e.currentTarget.play().catch(() => setAudioError("Không thể tự phát Part tiếp theo. Hãy nhấn phát audio để tiếp tục."));
+            }
           }}
           onPlay={() => setIsPlaying(true)}
           onPause={() => setIsPlaying(false)}
-          onEnded={() => setIsPlaying(false)}
+          onEnded={handleExamAudioEnded}
         />
       ) : null}
 
@@ -897,6 +1012,24 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
                 <li>Vui lòng kiểm tra tai nghe và điều chỉnh âm lượng phù hợp trước khi bấm Bắt đầu.</li>
               </ul>
             </div>
+
+            {isExamMode ? (
+              <label>
+                Thời lượng làm bài
+                <select
+                  value={reviewSeconds}
+                  onChange={(event) => setReviewSeconds(Number(event.target.value))}
+                  disabled={startingExam || attempt.listeningReviewSeconds != null}
+                  style={{ display: "block", width: "100%", padding: "10px", marginTop: "8px" }}
+                >
+                  <option value={0}>Thời lượng gốc của đề</option>
+                  <option value={60}>Hết audio + 1 phút kiểm tra</option>
+                  <option value={120}>Hết audio + 2 phút kiểm tra rồi tự nộp</option>
+                </select>
+                <p>Nghe hết toàn bộ audio của đề, kiểm tra câu trả lời rồi tự động nộp.</p>
+                {timingError ? <p role="alert">{timingError} <button type="button" onClick={() => setTimingRetry(value => value + 1)}>Thử lại thời lượng</button></p> : reviewSeconds > 0 && !totalAudioSeconds ? <p role="status">Đang đọc thời lượng toàn bộ audio…</p> : null}
+              </label>
+            ) : null}
 
             <div className={styles.examIntroVolumeTest}>
               <span className={styles.examIntroVolumeLabel}>Âm lượng tai nghe:</span>
@@ -926,7 +1059,7 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
             <button
               type="button"
               onClick={handleStartExam}
-              disabled={audioLoading || !audioObjectUrl || startingExam}
+              disabled={audioLoading || !audioObjectUrl || startingExam || (reviewSeconds > 0 && !totalAudioSeconds)}
               className={styles.examIntroStartBtn}
             >
               <Play size={18} weight="fill" />
@@ -958,7 +1091,7 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
             onChangeFontScale={changeFontScale}
             isFullscreen={isFullscreen}
             onToggleFullscreen={() => void toggleFullscreen()}
-            allowPracticeMode={!isFullAudioOnly}
+            allowPracticeMode={!requiresExamInterface(attempt) && reviewSeconds === 0}
             onSwitchToPracticeMode={switchToPracticeMode}
             onRequestExit={() => setShowExitConfirm(true)}
             onRequestSubmit={() => setShowSubmitModal(true)}
@@ -970,15 +1103,23 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
             onChangeAudioVolume={changeVolume}
           />
 
+          <div>
           <ExamPartBanner
             partNumber={activeSection?.sectionNo ?? currentSectionIndex + 1}
             skill="LISTENING"
             questionRangeText={partQuestionRange}
           />
 
+          {attempt.listeningAudioFinished || audioError ? <div className={styles.reviewNotice} role={audioError ? "alert" : "status"}>
+            {audioError || "Audio đã kết thúc. Kiểm tra câu trả lời; hệ thống tự nộp khi hết thời gian."}
+            {audioError ? <button type="button" onClick={() => { setAudioError(""); if (audioRef.current?.ended) handleExamAudioEnded(); else void audioRef.current?.play().catch(() => setAudioError("Không thể phát audio. Hãy thử lại.")); }}>Thử lại</button> : null}
+          </div> : null}
+
+          </div>
+
           {/* Real Exam Workspace */}
           <main className={styles.examWorkspaceSingle}>
-            <div className={styles.examWorkspaceInner}>
+            <div className={`${styles.examWorkspaceInner} ${activeSectionHasDiagram ? styles.examWorkspaceInnerWithDiagram : ""}`}>
               {activeSection?.questionGroups.map((group) => (
                 <div key={group.key} className={styles.groupWrapper}>
                   <ReadingQuestionGroup
@@ -1010,6 +1151,26 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
                           }}
                         />
                       ) : null;
+                    }}
+                    renderQuestionText={(text, group, segmentOffset, key) => {
+                      const firstQuestionNo = group.questions[0]?.number ?? 0;
+                      return <ReadingQuestionText
+                        key={key}
+                        attemptId={attemptId}
+                        sectionKey={activeSection.key}
+                        questionNumber={firstQuestionNo}
+                        text={text}
+                        annotations={annotations}
+                        onAnnotationsChange={setAnnotations}
+                        skill="listening"
+                        examMode={true}
+                        annotationOffsetBase={100_000_000 + firstQuestionNo * 1_000_000}
+                        annotationOffsetStart={segmentOffset}
+                        onRequestNote={(anchor) => {
+                          setPendingNoteAnchor(anchor);
+                          setNotesOpen(true);
+                        }}
+                      />;
                     }}
                   />
                 </div>
@@ -1148,6 +1309,28 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
                             }}
                           />
                         ) : null;
+                      }}
+                      renderQuestionText={(text, group, segmentOffset, key) => {
+                        const firstQuestionNo = group.questions[0]?.number ?? 0;
+                        return <ReadingQuestionText
+                          key={key}
+                          attemptId={attemptId}
+                          sectionKey={activeSection.key}
+                          questionNumber={firstQuestionNo}
+                          text={text}
+                          annotations={annotations}
+                          onAnnotationsChange={setAnnotations}
+                          skill="listening"
+                          activeTool={activeTool}
+                          activeHighlightColor={activeHighlightColor}
+                          annotationOffsetBase={100_000_000 + firstQuestionNo * 1_000_000}
+                          annotationOffsetStart={segmentOffset}
+                          onLookupVocab={openVocabLookupModal}
+                          onRequestNote={(anchor) => {
+                            setPendingNoteAnchor(anchor);
+                            setNotesOpen(true);
+                          }}
+                        />;
                       }}
                     />
                   </div>
@@ -1315,6 +1498,7 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
 
       <PracticeExitConfirmModal
         open={showExitConfirm}
+        continuousTimer={isExamMode}
         onCancel={() => setShowExitConfirm(false)}
         onConfirmExit={() => {
           setShowExitConfirm(false);

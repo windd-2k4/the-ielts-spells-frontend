@@ -1,0 +1,15 @@
+.toolbar { position: fixed; z-index: 90; display: flex; align-items: center; width: max-content; max-width: calc(100vw - 16px); overflow-x: auto; scrollbar-width: none; padding: 4px; border: 1px solid #706c70; border-radius: 6px; background: #5b5a5c; color: #fff; transform: translate(-50%, -100%); }
+.toolbar::-webkit-scrollbar { display: none; }
+.toolbar button { display: grid; flex: 0 0 44px; width: 44px; height: 44px; place-items: center; border-radius: 4px; color: #fff; }
+.toolbar button:hover:not(:disabled) { background: #ffffff20; }
+.toolbar button:active:not(:disabled) { background: #ffffff30; }
+.toolbar button:focus-visible { outline: 2px solid white; outline-offset: -3px; }
+.toolbar button:disabled { opacity: .45; }
+.divider { height: 26px; width: 1px; flex-shrink: 0; background: #ffffff55; margin: 0 4px; }
+.swatch { width: 23px; height: 23px; border: 1px solid #ffffffa0; border-radius: 2px; }
+.cyan { background: #a5f3fc; } .pink { background: #fbcfe8; } .green { background: #bbf7d0; } .yellow { background: #fde68a; }
+.underline { font-family: Georgia, serif; font-size: 14px; text-decoration: underline 2px #fb7185; text-underline-offset: 4px; }
+.strike { font-family: Georgia, serif; font-size: 14px; text-decoration: line-through 2px white; }
+@media (max-width: 600px) {
+  .toolbar { width: min(360px, calc(100vw - 16px)); flex-wrap: wrap; justify-content: center; overflow: visible; }
+}

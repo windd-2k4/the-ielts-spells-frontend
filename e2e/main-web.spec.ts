@@ -1,5 +1,89 @@
 import { test, expect, qaOrigin, staffSession, silentWav } from "./fixtures";
 
+for (const skill of ["reading", "listening", "speaking", "writing"] as const) {
+  test(`Vocabulary selection in ${skill} review saves context and retries errors`, async ({ page }, testInfo) => {
+    await staffSession(page, "student");
+    await page.route(`${qaOrigin}/api/v1/student/vocabulary`, r => r.fulfill({ json: { topics: [{ id: "deck-selected", name: "Bộ từ đã chọn", cardCount: 0 }], cards: [], summary: { total: 0 } } }));
+    await page.route(`${qaOrigin}/api/v1/student/attempts/qa-vocabulary/annotations`, r => r.fulfill({ json: [] }));
+    await page.route(`${qaOrigin}/api/v1/student/access-plan`, r => r.fulfill({ json: { plan: "BASIC" } }));
+    await page.route(`${qaOrigin}/api/v1/student/notifications**`, r => r.fulfill({ json: [] }));
+    await page.route(`${qaOrigin}/api/v1/student/portal/overview`, r => r.fulfill({ json: {
+      profile: { id: "qa-student", fullName: "QA Student", learningSetupComplete: true }, metrics: {}, enrollments: [], upcomingSessions: [], recentAttempts: [], activityCalendar: [], readingAssignments: [], courseAssignments: [], recommendedCourses: [],
+    } }));
+    await page.route(`${qaOrigin}/api/v1/student/portal/preferences`, r => r.fulfill({ json: { language: "vi", defaultPracticeSkill: "READING" } }));
+    const text = "We suggest you bring a hat because the open area does not have much shade.";
+    const section = { key: "s1", sectionNo: 1, title: "Part 1", contentHtml: `<p>${text}</p>`, questionGroups: [] };
+    const common = { attemptId: "qa-vocabulary", status: "SUBMITTED", resultVisible: true, aiEligible: false, evaluations: [], responses: [], submittedAt: "2026-12-01T10:00:00Z" };
+    await page.route(`${qaOrigin}/api/v1/student/${skill}/attempts/qa-vocabulary**`, r => {
+      const result = skill === "speaking" ? { ...common,
+        parts: [{ id: "p1", partNo: 1, questions: [{ id: "q1", questionKey: "q1", prompt: "Describe an outdoor activity." }] }],
+        responses: [{ questionKey: "q1", transcript: text }] }
+        : skill === "writing" ? { ...common, attemptOrigin: "SELF_PRACTICE",
+          tasks: [{ taskKey: "t1", taskNo: 1, minWords: 150, promptHtml: "<p>Describe an activity.</p>", sampleBand8Answer: `<p>${text}</p>` }],
+          responses: [{ taskKey: "t1", text, wordCount: 16 }] }
+        : r.request().url().endsWith("/result") ? { ...common, questions: [] }
+        : { ...common, title: "QA vocabulary", sections: [section], annotations: [] };
+      return r.fulfill({ json: result });
+    });
+    const payloads: Array<{ term: string; exampleSentence: string; sourceLabel: string }> = [];
+    await page.route(`${qaOrigin}/api/v1/student/vocabulary/cards`, async r => {
+      payloads.push(r.request().postDataJSON());
+      if (payloads.length === 1) return r.fulfill({ status: 503, json: { message: "Chưa lưu được từ, vui lòng thử lại." } });
+      return r.fulfill({ json: { id: "card1", ...payloads.at(-1) } });
+    });
+    await page.goto(`/student/${skill}/attempts/qa-vocabulary/${skill === "reading" || skill === "listening" ? "explanations" : "result"}`);
+    const root = page.locator("[data-vocabulary-selection]").filter({ hasText: "We suggest" }).first();
+    await expect(root.locator("p").filter({ hasText: "We suggest" }).first()).toBeVisible();
+    const selectTerm = () => root.evaluate(element => {
+      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+      let node: Node | null;
+      while ((node = walker.nextNode())) {
+        const start = node.textContent?.indexOf("bring a hat") ?? -1;
+        if (start < 0) continue;
+        const range = document.createRange();
+        range.setStart(node, start); range.setEnd(node, start + "bring a hat".length);
+        const selection = window.getSelection()!;
+        selection.removeAllRanges(); selection.addRange(range);
+        document.dispatchEvent(new Event("selectionchange"));
+        break;
+      }
+    });
+    await selectTerm();
+    const save = page.getByRole("button", { name: "Thêm từ đã chọn vào flashcard", exact: true });
+    await expect(save).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath(`${skill}-vocabulary-desktop.png`) });
+    await save.click();
+    const picker = page.getByRole("dialog", { name: "Lưu vào bộ từ vựng" });
+    await picker.getByLabel("Bộ từ vựng", { exact: true }).selectOption("deck-selected");
+    const confirmSave = picker.getByRole("button", { name: "Lưu từ", exact: true });
+    await confirmSave.click();
+    await expect(page.getByRole("alert").filter({ hasText: "Chưa lưu được từ" })).toBeVisible();
+    await expect(confirmSave).toBeEnabled();
+    await confirmSave.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("status").filter({ hasText: "Đã lưu “bring a hat”" })).toBeVisible();
+    expect(payloads).toHaveLength(2);
+    expect(payloads[1]).toMatchObject({ term: "bring a hat", topicId: "deck-selected" });
+    expect(payloads[1].exampleSentence).toContain(text);
+    expect(payloads[1].sourceLabel.toLowerCase()).toContain(skill);
+    await expect(save).toBeHidden();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await root.locator("p").filter({ hasText: "We suggest" }).first().scrollIntoViewIfNeeded();
+    await selectTerm();
+    await expect(save).toBeVisible();
+    const bounds = await page.getByRole("toolbar", { name: "Công cụ văn bản" }).boundingBox();
+    expect(bounds!.x).toBeGreaterThanOrEqual(0);
+    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(390);
+    await page.screenshot({ path: testInfo.outputPath(`${skill}-vocabulary-mobile.png`) });
+    await page.keyboard.press("Escape");
+    await expect(save).toBeHidden();
+    await page.evaluate(() => document.documentElement.classList.add("dark"));
+    await selectTerm();
+    await expect(save).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath(`${skill}-vocabulary-dark.png`) });
+  });
+}
+
 for (const kind of ["legacy", "structured", "summary"]) {
 test(`PW-FLOW-16-20 ${kind} drag, click, replace, clear and persist`, async ({ page }, testInfo) => {
   const structured = kind !== "legacy";

@@ -1,4 +1,6 @@
 "use client";
+import { AttemptAnnotationsProvider } from "@/features/reading/AttemptAnnotations";
+import { VocabularySelection } from "@/features/flashcards/VocabularySelection";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
@@ -1456,6 +1458,7 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
       <button type="button" className={styles.abortButton} onClick={() => setShowAbort(true)}>Thoát phòng</button>
     </header>
 
+    <AttemptAnnotationsProvider attemptId={attemptId}>
     <main className={styles.workspace}>
       <audio ref={promptAudioRef} src={promptUrl || undefined} onEnded={handlePromptEnded} onPause={() => setPromptPlaying(false)} className={styles.hiddenAudio} />
 
@@ -1466,7 +1469,7 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
           {cueCard ? (
             <div className={styles.part2Grid}>
               <div className={styles.part2MainColumn}>
-                <CueCard title={cueCard.title} bullets={cueCard.bullets} />
+                <VocabularySelection sectionKey={`surface:speaking:${currentTurn?.turnId ?? "cue"}:prompt`} sourceLabel="Speaking" examMode={session.variant === "FULL_MOCK" || searchParams.get("mode") === "exam"}><CueCard title={cueCard.title} bullets={cueCard.bullets} /></VocabularySelection>
 
                 <div className={styles.part2StatusBar} data-recording={captureStatus === "RECORDING"}>
                   {session.state === "PART_2_PREPARATION" ? (
@@ -1694,7 +1697,7 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
 
                 {showCaptions ? (
                   <div className={styles.captionsBar} role="region" aria-label="Phụ đề câu hỏi của Spellie">
-                    <p>{activePromptText}</p>
+                    <VocabularySelection sectionKey={`surface:speaking:${currentTurn.turnId}:prompt`} sourceLabel="Speaking" examMode={session.variant === "FULL_MOCK" || searchParams.get("mode") === "exam"}><p>{activePromptText}</p></VocabularySelection>
                   </div>
                 ) : null}
 
@@ -1859,6 +1862,7 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
         </section>
       ) : null}
     </main>
+    </AttemptAnnotationsProvider>
 
     {showAbort ? <div className={styles.dialogBackdrop} role="presentation" onMouseDown={() => setShowAbort(false)}>
       <section role="dialog" aria-modal="true" aria-labelledby="abort-title" className={styles.dialog} onMouseDown={(event) => event.stopPropagation()}>

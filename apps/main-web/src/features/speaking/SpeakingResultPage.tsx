@@ -1,4 +1,5 @@
 "use client";
+import { AttemptAnnotationsProvider } from "@/features/reading/AttemptAnnotations";
 
 import { PlanFeatureLink } from "@/features/student-plans/PlanFeatureLink";
 
@@ -28,7 +29,8 @@ import {
 import type { AnswerUpgrade, PronunciationIssue, SpeakingAttemptResult, SpeechMetrics, SpeakingEvaluationResult } from "@ielts/contracts";
 import { StudentSessionGate } from "@/features/student-auth/StudentSessionGate";
 import { apiMediaUrl, revokeMediaUrl } from "@/lib/api";
-import { addVocabularyCard } from "@/features/flashcards/flashcardApi";
+import { useVocabularySave } from "@/features/flashcards/VocabularySaveDialog";
+import { VocabularySelection } from "@/features/flashcards/VocabularySelection";
 import { getSpeakingAttemptResult, requestSpeakingAiEvaluation } from "./speakingApi";
 import styles from "./SpeakingResultPage.module.css";
 
@@ -64,6 +66,7 @@ export function SpeakingResultPage({ attemptId }: { attemptId: string }) {
 }
 
 function SpeakingResultContent({ attemptId }: { attemptId: string }) {
+  const { saveVocabularyCard, vocabularySaveDialog } = useVocabularySave();
   const searchParams = useSearchParams();
   const fromPlacement = searchParams.get("from") === "placement";
   const [result, setResult] = useState<SpeakingAttemptResult | null>(null);
@@ -93,13 +96,14 @@ function SpeakingResultContent({ attemptId }: { attemptId: string }) {
     if (savedCollocations[collocation] || savingCollocation) return;
     setSavingCollocation(collocation);
     try {
-      await addVocabularyCard({
+      const saved = await saveVocabularyCard({
         term: collocation,
         meaning: `Collocation Band 7.5+ (từ bài Speaking)`,
         exampleSentence: upgraded || undefined,
         note: original ? `Nâng cấp từ câu: "${original}"` : undefined,
         sourceLabel: "IELTS Speaking AI Upgrade",
       });
+      if (!saved) return;
       setSavedCollocations((prev) => ({ ...prev, [collocation]: true }));
     } catch {
       try {
@@ -275,6 +279,8 @@ function SpeakingResultContent({ attemptId }: { attemptId: string }) {
     : `AI Speaking Examiner · ${result.variant.replace("_", " ")}`;
 
   return (
+    <AttemptAnnotationsProvider attemptId={attemptId}>
+    {vocabularySaveDialog}
     <div className={styles.page}>
       <main className={styles.content}>
         {/* ================= TOP NAV & SUMMARY BANNER ================= */}
@@ -395,7 +401,7 @@ function SpeakingResultContent({ attemptId }: { attemptId: string }) {
                                   {String(qIdx + 1).padStart(2, "0")}
                                 </span>
                                 <h3 className={styles.questionPromptText}>
-                                  {q.promptText || part.topicTitle}
+                                  <VocabularySelection inline sectionKey={`surface:speaking:${q.questionKey}:prompt`} sourceLabel={`Speaking · Part ${part.partNo}`}>{q.promptText || part.topicTitle}</VocabularySelection>
                                 </h3>
                               </div>
 
@@ -421,9 +427,11 @@ function SpeakingResultContent({ attemptId }: { attemptId: string }) {
                               </ul>
                             )}
 
-                            <p className={`${styles.transcriptQuote} ${saved?.transcript ? "" : styles.transcriptEmpty}`}>
-                              {saved?.transcript ? `“${saved.transcript}”` : "(Chưa nhận diện được nội dung bản ghi chép)"}
-                            </p>
+                            <VocabularySelection sectionKey={`surface:speaking:${q.questionKey}:transcript`} sourceLabel={`Speaking · ${titleText} · Part ${part.partNo} · Câu ${qIdx + 1}`}>
+                              <p className={`${styles.transcriptQuote} ${saved?.transcript ? "" : styles.transcriptEmpty}`}>
+                                {saved?.transcript ? `“${saved.transcript}”` : "(Chưa nhận diện được nội dung bản ghi chép)"}
+                              </p>
+                            </VocabularySelection>
                           </div>
                         );
                       })}
@@ -824,5 +832,6 @@ function SpeakingResultContent({ attemptId }: { attemptId: string }) {
         </div>
       </main>
     </div>
+    </AttemptAnnotationsProvider>
   );
 }

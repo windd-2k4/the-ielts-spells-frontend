@@ -6,7 +6,7 @@ import type { ReadingAnswer, ReadingQuestion, ReadingQuestionGroup as ReadingQue
 import type { ReactNode } from "react";
 import { ArrowDown, BookmarkSimple, CheckSquare, Flag, Lightbulb, ListBullets, TextT, TreeStructure, X } from "@phosphor-icons/react";
 import { Fragment, useEffect, useMemo, useState } from "react";
-import { answerValues, cleanDisplayText, groupQuestionLabel, optionLabel, questionOptions } from "./readingFormat";
+import { answerValues, canonicalReadingBooleanAnswer, cleanDisplayText, groupQuestionLabel, optionLabel, questionOptions } from "./readingFormat";
 import { AuthenticatedDiagramImage } from "./AuthenticatedDiagramImage";
 import { resolveTemplateQuestion, templateUsesRelativeQuestionSlots } from "./readingTemplateSlots";
 import styles from "./ReadingAttemptPlayer.module.css";
@@ -23,6 +23,7 @@ export type ReadingQuestionGroupProps = {
   onSeekAudio?: (timestampSeconds: number) => void;
   isExamMode?: boolean;
   renderQuestionPrompt?: (question: ReadingQuestion, displayedText?: string) => ReactNode;
+  renderQuestionText?: (text: string, group: ReadingQuestionGroupModel, segmentOffset: number, key: string) => ReactNode;
 };
 
 function gapFillContentTitle(group: ReadingQuestionGroupModel) {
@@ -94,6 +95,28 @@ export function ReadingQuestionGroup(props: ReadingQuestionGroupProps) {
   return <div className={styles.ypQuestionStream}>{content}</div>;
 }
 
+function MultipleAnswerCounter({ selectedValues, requiredCount }: { selectedValues: string[]; requiredCount: number }) {
+  const [visible, setVisible] = useState(true);
+  const selectionKey = JSON.stringify(selectedValues);
+
+  useEffect(() => {
+    setVisible(true);
+    const timeoutId = window.setTimeout(() => setVisible(false), 2000);
+    return () => window.clearTimeout(timeoutId);
+  }, [selectionKey]);
+
+  const complete = selectedValues.length === requiredCount;
+  return (
+    <div className={styles.mcCounterWrapper} aria-live="polite" aria-hidden={!visible} style={{ visibility: visible ? "visible" : "hidden" }}>
+      <span className={`${styles.mcCounterBadge} ${complete ? styles.mcCounterBadgeDone : ""}`}>
+        <CheckSquare size={14} weight="bold" />
+        Đã chọn {selectedValues.length} / {requiredCount} đáp án
+      </span>
+      {complete ? <span>Bỏ chọn một đáp án trước khi chọn đáp án khác.</span> : null}
+    </div>
+  );
+}
+
 function renderReadingQuestionGroupInner({
   group,
   answers,
@@ -106,6 +129,7 @@ function renderReadingQuestionGroupInner({
   onSeekAudio,
   isExamMode,
   renderQuestionPrompt,
+  renderQuestionText,
 }: ReadingQuestionGroupProps) {
   const isMatching =
     group.typeFormat === "MATCHING_HEADINGS" ||
@@ -259,6 +283,7 @@ function renderReadingQuestionGroupInner({
         onToggleFlag={onToggleFlag}
         isExamMode={isExamMode}
         renderQuestionPrompt={renderQuestionPrompt}
+        renderQuestionText={renderQuestionText}
       />
     );
   }
@@ -380,7 +405,7 @@ function TFNGQuestionGroup({
 
               <div className={isExamMode ? styles.mcOptionsList : styles.radioOptionsList}>
                 {options.map((opt) => {
-                  const isChecked = selectedValue === opt;
+                  const isChecked = canonicalReadingBooleanAnswer(selectedValue) === canonicalReadingBooleanAnswer(opt);
                   return (
                     <label
                       key={opt}
@@ -392,7 +417,7 @@ function TFNGQuestionGroup({
                         type="radio"
                         name={`tfng-q-${question.key}`}
                         checked={isChecked}
-                        onChange={() => onAnswer(question.key, { value: opt })}
+                        onChange={() => onAnswer(question.key, { value: canonicalReadingBooleanAnswer(opt) })}
                         className={styles.circularRadio}
                       />
                       <span className={styles.radioLabelText}>{opt}</span>
@@ -550,13 +575,7 @@ function MCQuestionGroup({
                   )}
                 </div>
 
-                <div className={styles.mcCounterWrapper} aria-live="polite">
-                  <span className={`${styles.mcCounterBadge} ${currentCount === requiredCount ? styles.mcCounterBadgeDone : ""}`}>
-                      <CheckSquare size={14} weight="bold" />
-                    Đã chọn {currentCount} / {requiredCount} đáp án
-                  </span>
-                  {currentCount === requiredCount ? <span>Bỏ chọn một đáp án trước khi chọn đáp án khác.</span> : null}
-                </div>
+                <MultipleAnswerCounter selectedValues={selectedValues} requiredCount={requiredCount} />
 
                 <div className={styles.mcOptionsList} style={{ marginLeft: 0 }}>
                   {options.map((option) => {
@@ -1369,6 +1388,7 @@ function GapFillQuestionGroup({
   onToggleFlag,
   isExamMode,
   renderQuestionPrompt,
+  renderQuestionText,
 }: ReadingQuestionGroupProps) {
   const [selectedOptionKey, setSelectedOptionKey] = useState("");
   const [dragOverKey, setDragOverKey] = useState("");
@@ -1398,6 +1418,12 @@ function GapFillQuestionGroup({
     if (!rawTemplate) return [];
     return rawTemplate.split(/\r?\n/);
   }, [rawTemplate]);
+  let staticTextOffset = 0;
+  const renderStaticText = (text: string, key: string) => {
+    const segmentOffset = staticTextOffset;
+    staticTextOffset += text.length + 1;
+    return renderQuestionText?.(text, group, segmentOffset, key) ?? <span key={key}>{text}</span>;
+  };
 
   const usedOptionKeys = new Set(
     group.questions
@@ -1484,7 +1510,7 @@ function GapFillQuestionGroup({
                 const headingText = trimmed.replace(/^#+\s*/, "");
                 return (
                   <div key={lineIdx} className={styles.gapFillHeadingLine}>
-                    {headingText}
+                    {renderStaticText(headingText, `heading-${lineIdx}`)}
                   </div>
                 );
               }
@@ -1494,7 +1520,7 @@ function GapFillQuestionGroup({
                 <div key={lineIdx} className={styles.gapFillLine}>
                   {tokens.map((token, tokenIdx) => {
                     if (token.type === "text") {
-                      return <span key={tokenIdx}>{token.text}</span>;
+                      return renderStaticText(token.text, `${lineIdx}-${tokenIdx}`);
                     }
                     const q = resolveTemplateQuestion(group, questionByNumber, token.questionNo, useRelativeTemplateSlots);
                     if (!q) {
@@ -2072,7 +2098,7 @@ function DiagramLabelingGroup({
 
       {isExamMode && hasSharedOptions ? (
         imageUrl ? (
-          <div className={styles.examDiagramSplit}>
+          <div className={styles.examDiagramSplit} data-exam-diagram-split>
             <div className={styles.examDiagramImageCol}>
               {renderImageContent()}
             </div>

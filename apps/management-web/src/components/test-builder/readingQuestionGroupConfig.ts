@@ -1,5 +1,7 @@
 import type {
   QuestionGroupAnswerSource,
+  QuestionCardItem,
+  QuestionGroupItem,
   QuestionTypeFormat,
   SharedOptionItem,
 } from "../../library-types";
@@ -206,6 +208,52 @@ export function questionTypeUsesQuestionOptions(type: QuestionTypeFormat) {
 export function questionTypeUsesSharedOptions(type: QuestionTypeFormat, answerSource?: QuestionGroupAnswerSource) {
   const definition = getReadingQuestionTypeDefinition(type);
   return Boolean(definition.usesSharedOptions || (definition.supportsOptionBank && answerSource === "OPTION_BANK"));
+}
+
+export function normalizeReadingAnswer(type: QuestionTypeFormat, value: string) {
+  if (type !== "TRUE_FALSE_NOT_GIVEN" && type !== "YES_NO_NOT_GIVEN") return value;
+  return value.trim().toUpperCase().replace(/\s+/g, "_");
+}
+
+export function isPreviewAnswerCorrect(question: QuestionCardItem, group: QuestionGroupItem, response: string[]) {
+  if (!response.length) return false;
+  const usesQuestionOptions = questionTypeUsesQuestionOptions(question.typeFormat);
+  const options = usesQuestionOptions ? question.options
+    : questionTypeUsesSharedOptions(group.typeFormat, group.answerSource) || group.typeFormat === "DIAGRAM_LABELING"
+    ? group.sharedOptions ?? [] : [];
+  const normalize = (value: string) => value.trim().toLocaleLowerCase("en").replace(/\s+/g, " ");
+  const canonical = (value: string) => {
+    const normalized = normalize(normalizeReadingAnswer(question.typeFormat, value));
+    const option = options.find((item) => normalize(item.id) === normalized
+      || normalize("label" in item ? item.label : item.code) === normalized);
+    return option ? normalize(option.id) : normalized;
+  };
+  if (usesQuestionOptions) {
+    const actual = response.map(canonical).sort();
+    const expected = question.correctAnswers.map(canonical).sort();
+    return actual.length === expected.length && actual.every((value, index) => value === expected[index]);
+  }
+  const accepted = [...question.correctAnswers, ...(question.acceptableAnswers ?? [])].map(canonical);
+  return response.every((value) => accepted.includes(canonical(value)));
+}
+
+export function gradePreviewAnswerCluster(cluster: QuestionCardItem[], responses: Record<string, string[]>) {
+  const normalize = (value: string) => value.trim().toLocaleLowerCase("en");
+  const optionCode = (question: QuestionCardItem, value: string) => {
+    const option = question.options.find((item) => normalize(item.id) === normalize(value)
+      || normalize(item.label) === normalize(value));
+    return option ? normalize(option.label) : undefined;
+  };
+  const primary = cluster[0];
+  if (!primary) return [];
+  const expected = new Set(cluster.flatMap((question) => question.correctAnswers
+    .map((value) => optionCode(question, value)).filter((value): value is string => Boolean(value))));
+  const selected = new Set(cluster.flatMap((question) => (responses[question.id] ?? [])
+    .map((value) => optionCode(primary, value)).filter((value): value is string => Boolean(value))));
+  // Numbered slots in a Choose TWO/THREE task share one unordered answer set.
+  // Award one point per distinct correct selection, including partial credit.
+  const points = [...selected].filter((value) => expected.has(value)).length;
+  return cluster.map((_, index) => index < points);
 }
 
 export function questionTypeUsesWordLimit(type: QuestionTypeFormat, answerSource?: QuestionGroupAnswerSource) {

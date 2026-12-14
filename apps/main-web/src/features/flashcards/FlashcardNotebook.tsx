@@ -1,13 +1,10 @@
 "use client";
 
 import {
-  ArrowLeft,
-  ArrowRight,
   BookOpen,
   Cards,
   Check,
   MagnifyingGlass,
-  NotePencil,
   PencilSimple,
   Play,
   Plus,
@@ -23,7 +20,6 @@ import {
   getVocabularyNotebook,
   SaveVocabularyCardInput,
   updateVocabularyCard,
-  updateVocabularyMastery,
   VocabularyCard,
   VocabularyMasteryStatus,
   VocabularyNotebook,
@@ -31,6 +27,7 @@ import {
 import styles from "./FlashcardNotebook.module.css";
 import { CuratedVocabHub } from "./CuratedVocabHub";
 import curatedStyles from "./CuratedVocab.module.css";
+import { FlashcardStudy } from "./FlashcardStudy";
 
 const STATUS_COPY: Record<VocabularyMasteryStatus, string> = {
   NOT_LEARNED: "Chưa thuộc",
@@ -103,12 +100,15 @@ export function FlashcardNotebook() {
 
   if (studyTopicId) {
     const topic = notebook.topics.find((item) => item.id === studyTopicId);
-    const cards = notebook.cards.filter((card) => card.topicId === studyTopicId);
-    return <StudyMode
+    return <FlashcardStudy
+      key={studyTopicId}
+      topicId={studyTopicId}
       topicName={topic?.name ?? "Sổ từ vựng"}
-      cards={cards}
-      onBack={() => router.replace("/student/flashcards")}
-      onCardChange={(card) => setNotebook((current) => current ? replaceCard(current, card) : current)}
+      onBack={() => {
+        // This only changes the view on the current page. Keep the loaded
+        // notebook and synchronously remove the study query from the URL.
+        window.history.replaceState(null, "", "/student/flashcards");
+      }}
     />;
   }
 
@@ -119,7 +119,7 @@ export function FlashcardNotebook() {
           <span className={styles.titleIcon}><Cards size={22} weight="duotone" /></span>
           <div>
             <h1>Sổ từ vựng</h1>
-            <p>Lưu từ mới trong lúc luyện đề và ôn lại bằng flashcard.</p>
+            <p>Lưu từ mới và ôn đúng lúc với FSRS, mục tiêu ghi nhớ 90%.</p>
           </div>
         </div>
         <Summary notebook={notebook} />
@@ -199,7 +199,7 @@ export function FlashcardNotebook() {
                 disabled={!visibleCards.length}
               >
                 <Play size={16} weight="fill" />
-                Học với Flashcards
+                Ôn với Flashcard
               </button>
               <button
                 type="button"
@@ -329,92 +329,6 @@ function VocabularyRow({ card, onEdit }: { card: VocabularyCard; onEdit: () => v
   </tr>;
 }
 
-function StudyMode({ topicName, cards, onBack, onCardChange }: {
-  topicName: string;
-  cards: VocabularyCard[];
-  onBack: () => void;
-  onCardChange: (card: VocabularyCard) => void;
-}) {
-  const [index, setIndex] = useState(0);
-  const [flipped, setFlipped] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  const card = cards[index];
-
-  useEffect(() => { setIndex(0); setFlipped(false); }, [topicName]);
-
-  async function setMastery(status: VocabularyMasteryStatus) {
-    if (!card || saving) return;
-    setSaving(true);
-    setError("");
-    try {
-      const updated = await updateVocabularyMastery(card.id, status);
-      onCardChange(updated);
-      setIndex((current) => cards.length ? (current + 1) % cards.length : 0);
-      setFlipped(false);
-    } catch (failure) {
-      setError(messageOf(failure));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.target as HTMLElement).matches("input, textarea, select, button")) return;
-      if (event.code === "Space") { event.preventDefault(); setFlipped((value) => !value); }
-      if (event.key === "ArrowLeft") { setIndex((value) => (value - 1 + cards.length) % cards.length); setFlipped(false); }
-      if (event.key === "ArrowRight") { setIndex((value) => (value + 1) % cards.length); setFlipped(false); }
-      if (event.key === "1") void setMastery("NOT_LEARNED");
-      if (event.key === "2") void setMastery("FAMILIAR");
-      if (event.key === "3") void setMastery("MASTERED");
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [card, cards.length, saving]);
-
-  if (!card) return <PageState title="Chủ đề chưa có flashcard" description="Thêm ít nhất một từ trước khi bắt đầu học." action={<button type="button" onClick={onBack}>Quay lại sổ từ</button>} />;
-  const move = (step: number) => { setIndex((value) => (value + step + cards.length) % cards.length); setFlipped(false); };
-
-  return <div className={styles.studyPage}>
-    <header className={styles.studyHead}>
-      <button type="button" onClick={onBack}><ArrowLeft size={19} />{topicName}</button>
-      <div className={styles.progress}><strong>{index + 1} / {cards.length}</strong><span><i style={{ width: `${((index + 1) / cards.length) * 100}%` }} /></span></div>
-      <span />
-    </header>
-
-    <div className={styles.studyStage}>
-      <button type="button" className={styles.arrowButton} onClick={() => move(-1)} aria-label="Thẻ trước"><ArrowLeft size={24} /></button>
-      <button type="button" className={`${styles.flashcard} ${flipped ? styles.flashcardFlipped : ""}`} onClick={() => setFlipped((value) => !value)} aria-label={flipped ? "Ẩn nghĩa của từ" : "Xem nghĩa của từ"}>
-        {!flipped ? <div className={styles.cardFront}>
-          <span>Mặt trước</span>
-          <h1>{card.term}</h1>
-          {card.partOfSpeech ? <p>{card.partOfSpeech}</p> : null}
-          <span className={styles.audioBadge} onClick={(event) => { event.stopPropagation(); speak(card.term); }}><SpeakerHigh size={21} /></span>
-          <small>Nhấn Space hoặc chạm vào thẻ để xem nghĩa</small>
-        </div> : <div className={styles.cardBack}>
-          <div className={styles.cardWord}><div><span>{card.partOfSpeech || "Từ vựng"}</span><h1>{card.term}</h1></div><span className={styles.audioBadge} onClick={(event) => { event.stopPropagation(); speak(card.term); }}><SpeakerHigh size={21} /></span></div>
-          <dl>
-            <div><dt>Nghĩa</dt><dd>{card.meaning || "Chưa bổ sung nghĩa cho từ này."}</dd></div>
-            <div><dt>Ngữ cảnh</dt><dd>{card.exampleSentence || "Chưa có câu ngữ cảnh."}</dd></div>
-            {card.note ? <div><dt>Ghi chú</dt><dd>{card.note}</dd></div> : null}
-          </dl>
-          {card.sourceLabel ? <p className={styles.source}><BookOpen size={16} />{card.sourceLabel}</p> : null}
-        </div>}
-      </button>
-      <button type="button" className={styles.arrowButton} onClick={() => move(1)} aria-label="Thẻ sau"><ArrowRight size={24} /></button>
-    </div>
-
-    <p className={styles.flipHint}>Nhấn Space để lật thẻ</p>
-    {error ? <p className={styles.studyError} role="alert">{error}</p> : null}
-    <div className={styles.masteryActions}>
-      <button type="button" onClick={() => void setMastery("NOT_LEARNED")} disabled={saving}><kbd>1</kbd>Chưa thuộc</button>
-      <button type="button" onClick={() => void setMastery("FAMILIAR")} disabled={saving}><kbd>2</kbd>Nhớ sơ sơ</button>
-      <button type="button" className={styles.masteredButton} onClick={() => void setMastery("MASTERED")} disabled={saving}><kbd>3</kbd>{saving ? "Đang lưu" : "Đã thuộc"}</button>
-    </div>
-  </div>;
-}
-
 function CardDialog({ card, topics, defaultTopicId, onClose, onSave }: {
   card: VocabularyCard | null;
   topics: VocabularyNotebook["topics"];
@@ -494,29 +408,14 @@ function PageState({ icon, title, description, action }: { icon?: React.ReactNod
   return <div className={styles.pageState}>{icon}<h1>{title}</h1>{description ? <p>{description}</p> : null}{action}</div>;
 }
 
-function replaceCard(notebook: VocabularyNotebook, replacement: VocabularyCard): VocabularyNotebook {
-  const cards = notebook.cards.map((card) => card.id === replacement.id ? replacement : card);
-  const familiar = cards.filter((card) => card.masteryStatus === "FAMILIAR").length;
-  const mastered = cards.filter((card) => card.masteryStatus === "MASTERED").length;
-  return {
-    ...notebook,
-    cards,
-    summary: { total: cards.length, familiar, mastered, notLearned: cards.length - familiar - mastered },
-    topics: notebook.topics.map((topic) => ({
-      ...topic,
-      masteredCount: cards.filter((card) => card.topicId === topic.id && card.masteryStatus === "MASTERED").length,
-    })),
-  };
-}
-
-function speak(text: string) {
-  if (!("speechSynthesis" in window)) return;
-  window.speechSynthesis.cancel();
-  const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = "en-GB";
-  window.speechSynthesis.speak(utterance);
-}
-
 function messageOf(error: unknown) {
   return error instanceof Error ? error.message : "Không thể hoàn tất yêu cầu. Vui lòng thử lại.";
+}
+
+function speak(term: string) {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+  window.speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(term);
+  utterance.lang = "en-GB";
+  window.speechSynthesis.speak(utterance);
 }

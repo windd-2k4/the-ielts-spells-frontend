@@ -286,6 +286,15 @@ function deriveValidationIssues(test: TestBankItem): ValidationIssue[] {
     const passages = readPassages(content);
     const questions = passages.flatMap((passage) => passage.questionGroups).flatMap((group) => group.questions);
     const fullReadingTest = test.testType === "FULL_TEST" || content.format === "FULL";
+    if (fullReadingTest && questions.length !== 40) {
+      issues.push({
+        id: "reading-full-question-count",
+        severity: "ERROR",
+        sectionTitle: "Cấu trúc đề",
+        message: `Full Reading phải có đúng 40 câu hỏi (hiện tại: ${questions.length}).`,
+        targetId: "reading-question-panel",
+      });
+    }
     if (fullReadingTest && passages.length !== 3) {
       issues.push({
         id: "reading-full-passages",

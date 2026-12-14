@@ -1212,3 +1212,32 @@
   word-break: break-word;
 }
 
+
+/* System checks retain the normal catalog card and artwork. */
+.systemTestCard,
+.systemTestCard:hover,
+.systemTestCard:focus-within {
+  border-color: var(--brand-pink);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand-pink) 60%, transparent),
+    0 0 22px color-mix(in srgb, var(--brand-pink) 42%, transparent),
+    0 12px 32px color-mix(in srgb, var(--brand-pink) 28%, transparent);
+}
+.systemTestBadge {
+  position: absolute;
+  z-index: 2;
+  bottom: 10px;
+  left: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border: 1px solid color-mix(in srgb, var(--surface) 65%, transparent);
+  border-radius: 7px;
+  background: var(--skill-accent);
+  color: var(--text-on-primary, #fff);
+  box-shadow: 0 3px 12px color-mix(in srgb, var(--brand-pink) 45%, transparent);
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.systemTestNote { margin: 8px 0 0; font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }

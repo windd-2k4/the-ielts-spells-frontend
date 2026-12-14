@@ -36,6 +36,10 @@ export function answerValues(answer: ReadingAnswer | undefined) {
   return answer.value?.trim() ? [answer.value] : [];
 }
 
+export function canonicalReadingBooleanAnswer(value: string) {
+  return value.trim().toUpperCase().replace(/\s+/g, "_");
+}
+
 export function isAnswered(answer: ReadingAnswer | undefined) {
   if (typeof answer?.value === "string") return answer.value.trim().length > 0;
   return answerValues(answer).length > 0;
@@ -170,6 +174,7 @@ export function formatReadingAnswerValue(
 ): string {
   if (!value) return "";
   const trimmed = value.trim();
+  if (trimmed === "NOT_GIVEN") return "NOT GIVEN";
   if (optionMap && optionMap.has(trimmed)) {
     const opt = optionMap.get(trimmed)!;
     return optionLabel(opt.code, opt.text);

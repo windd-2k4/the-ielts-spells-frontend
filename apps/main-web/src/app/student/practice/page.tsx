@@ -427,6 +427,13 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
     setStartingId(item.testVersionId);
     setError("");
     try {
+      if (item.systemTest) {
+        const campaign = item.systemTest;
+        const attempt = await apiFetch<{ attemptId: string }>(`/student/${skillPath}/assignments/${campaign.id}/attempts`, { method: "POST" });
+        localStorage.setItem(`ielts_attempt_mode_${attempt.attemptId}`, "exam");
+        router.push(`/student/${skillPath}/attempts/${attempt.attemptId}?mode=exam`);
+        return;
+      }
       if (mode === "AI_EXAMINER") {
         const access = await apiFetch<StudentAccessPlan>("/student/access-plan");
         if (access.plan !== "PRO") { router.push("/student/plans?feature=examiner"); return; }
@@ -453,7 +460,7 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
         });
         return;
       }
-      const effectiveMode = item.skill === "LISTENING" && item.audioMode === "FULL_AUDIO" ? "EXAM" : mode;
+      const effectiveMode = mode;
       const isExam = effectiveMode === "EXAM";
       const querySuffix = isExam ? "?mode=exam" : "";
       if (item.skill === "WRITING") {
@@ -500,7 +507,7 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
       const speakingMode = typeof window !== "undefined"
         ? localStorage.getItem(`ielts_speaking_mode_${resumePrompt.attemptId}`)
         : null;
-      const isExam = (item.skill === "LISTENING" && item.audioMode === "FULL_AUDIO") || savedMode === "exam";
+      const isExam = savedMode === "exam";
       const attempt = item.skill === "WRITING"
         ? await startOrResumeWritingSelfPractice(item.testVersionId, true)
         : item.skill === "SPEAKING"
@@ -793,17 +800,18 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
                   key={item.testVersionId}
                   item={item}
                   starting={startingId === item.testVersionId}
-                  examinerMode={aiExaminerCatalog}
+                  examinerMode={aiExaminerCatalog && !item.systemTest}
                   examinerVariant={selectedVariant}
                   onStart={(clickedItem) => {
+                    if (clickedItem.systemTest) { void start(clickedItem); return; }
                     if (aiExaminerCatalog) {
                       void start(clickedItem, "AI_EXAMINER");
                       return;
                     }
                     if (clickedItem.activeAttemptId && clickedItem.skill !== "SPEAKING") {
-                      void start(clickedItem, clickedItem.skill === "LISTENING" && clickedItem.audioMode === "FULL_AUDIO" ? "EXAM" : "PRACTICE");
+                      void start(clickedItem, "PRACTICE");
                     } else {
-                      setSelectedMode(clickedItem.skill === "LISTENING" && clickedItem.audioMode === "FULL_AUDIO" ? "EXAM" : "PRACTICE");
+                      setSelectedMode("PRACTICE");
                       setModePrompt({ item: clickedItem });
                     }
                   }}
@@ -839,8 +847,7 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
             let modeSuffix = "";
             if (typeof window !== "undefined") {
               const savedMode = localStorage.getItem(`ielts_attempt_mode_${resumePrompt.attemptId}`) || localStorage.getItem(`ielts_test_mode_${resumePrompt.item.testVersionId}`);
-              const isFullAudioExamOnly = resumePrompt.item.skill === "LISTENING" && resumePrompt.item.audioMode === "FULL_AUDIO";
-              if (savedMode === "exam" || isFullAudioExamOnly) {
+              if (savedMode === "exam") {
                 modeSuffix = "?mode=exam";
               }
             }
@@ -1028,7 +1035,7 @@ function ModeSelectionDialog({
   busy: boolean;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const examOnly = prompt.item.skill === "LISTENING" && prompt.item.audioMode === "FULL_AUDIO";
+  const examOnly = Boolean(prompt.item.systemTest);
 
   useEffect(() => {
     if (examOnly && selectedMode !== "EXAM") {
@@ -1088,7 +1095,7 @@ function ModeSelectionDialog({
           </h4>
           <p className={styles.modeCardDesc}>
             {examOnly
-              ? "Không khả dụng cho đề dùng 1 audio full cả bài (chỉ hỗ trợ Thi thật)."
+              ? "Đề kiểm tra bắt buộc dùng giao diện thi thật."
               : "Công cụ hỗ trợ để bạn tự luyện theo từng câu."}
           </p>
         </div>
@@ -1152,6 +1159,8 @@ function remainingTime(seconds: number) {
 function PracticeCard({ item, starting, examinerMode, examinerVariant = "FULL_MOCK", onStart }: { item: StudentPracticeCatalogItem; starting: boolean; examinerMode?: boolean; examinerVariant?: SpeakingSessionVariant; onStart: (item: StudentPracticeCatalogItem) => void }) {
   const Icon = item.skill === "READING" ? BookOpenText : item.skill === "LISTENING" ? Headphones : item.skill === "WRITING" ? PencilSimpleLine : Microphone;
   const resume = Boolean(item.activeAttemptId);
+  const systemTest = item.systemTest;
+  const exhausted = !!systemTest && !resume && item.attemptsCount >= systemTest.maxAttempts;
   const coverUrl = typeof item.coverImage?.fileUrl === "string" ? item.coverImage.fileUrl : "";
   const visibleQuestionTypes = (item.questionTypes ?? []).slice(0, 3);
   const statusClass = resume ? styles.doing : item.attemptsCount > 0 ? styles.done : styles.ready;
@@ -1161,7 +1170,7 @@ function PracticeCard({ item, starting, examinerMode, examinerVariant = "FULL_MO
       ? examinerMode ? "Đã thi xong" : "Đã làm"
       : examinerMode ? "Chưa thi" : "Chưa làm";
   return (
-    <article className={`${styles.card} ${styles[item.skill.toLowerCase()]} ${examinerMode ? styles.examinerCard : ""}`}>
+    <article className={`${styles.card} ${styles[item.skill.toLowerCase()]} ${examinerMode ? styles.examinerCard : ""} ${systemTest ? styles.systemTestCard : ""}`}>
       <div className={`${styles.cover} ${examinerMode ? styles.examinerCover : ""}`}>
         {examinerMode ? (
           <div className={styles.aiCoverGraphic} aria-hidden="true">
@@ -1187,13 +1196,15 @@ function PracticeCard({ item, starting, examinerMode, examinerVariant = "FULL_MO
               <Icon size={34} weight="fill" />
             </div>
             {coverUrl ? <PracticeCoverImage fileUrl={coverUrl} alt={item.coverImage.altText || ""} className={styles.coverImage} /> : null}
-            <span className={styles.format}>{formatLabel(item)}</span>
+            <span className={styles.format}>{systemTest ? "EXAM" : formatLabel(item)}</span>
           </>
         )}
         <span className={`${styles.cardStatus} ${statusClass}`}>{statusLabel}</span>
+        {systemTest ? <span className={styles.systemTestBadge}><Sparkle size={12} weight="fill" aria-hidden="true" />Đề kiểm tra</span> : null}
       </div>
       <div className={styles.cardContent}>
         <h2 title={item.title}>{item.title}</h2>
+        {systemTest?.instructions ? <p className={styles.systemTestNote}>{systemTest.instructions}</p> : null}
         {visibleQuestionTypes.length ? (
           <div className={styles.cardQuestionTypes} aria-label="Dạng câu hỏi trong đề">
             {visibleQuestionTypes.map((type) => {
@@ -1220,7 +1231,7 @@ function PracticeCard({ item, starting, examinerMode, examinerVariant = "FULL_MO
             <button
               type="button"
               className={examinerMode ? styles.aiCardButton : undefined}
-              disabled={starting || !isReady}
+              disabled={starting || !isReady || exhausted}
               onClick={() => onStart(item)}
               title={!isReady ? "Trình làm bài cho kỹ năng này đang được hoàn thiện" : undefined}
             >
@@ -1232,7 +1243,7 @@ function PracticeCard({ item, starting, examinerMode, examinerVariant = "FULL_MO
               ) : (
                 <>
                   {examinerMode ? <Microphone size={15} weight="fill" /> : isReady ? <Play size={16} weight="fill" /> : <Sparkle size={16} />}
-                  <span>{examinerMode ? (resume ? "Tiếp tục phỏng vấn" : "Vào phỏng vấn AI") : (resume ? "Tiếp tục" : isReady ? "Bắt đầu" : "Sắp mở")}</span>
+                  <span>{examinerMode ? (resume ? "Tiếp tục phỏng vấn" : "Vào phỏng vấn AI") : (exhausted ? "Đã hết lượt" : resume ? "Tiếp tục" : isReady ? "Bắt đầu" : "Sắp mở")}</span>
                   {isReady ? <ArrowRight size={14} weight="bold" /> : null}
                 </>
               )}

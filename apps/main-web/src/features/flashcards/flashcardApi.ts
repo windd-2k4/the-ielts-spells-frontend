@@ -2,44 +2,8 @@
 
 import { apiFetch } from "@/lib/api";
 
-export type VocabularyMasteryStatus = "NOT_LEARNED" | "FAMILIAR" | "MASTERED";
-
-export interface VocabularyTopic {
-  id: string;
-  name: string;
-  cardCount: number;
-  masteredCount: number;
-}
-
-export interface VocabularyCard {
-  id: string;
-  topicId: string;
-  term: string;
-  meaning: string | null;
-  exampleSentence: string | null;
-  partOfSpeech: string | null;
-  note: string | null;
-  sourceLabel: string | null;
-  masteryStatus: VocabularyMasteryStatus;
-  createdAt: string;
-  lastReviewedAt: string | null;
-}
-
-export interface VocabularyNotebook {
-  summary: { total: number; notLearned: number; familiar: number; mastered: number };
-  topics: VocabularyTopic[];
-  cards: VocabularyCard[];
-}
-
-export interface SaveVocabularyCardInput {
-  topicId?: string | null;
-  term: string;
-  meaning?: string | null;
-  exampleSentence?: string | null;
-  partOfSpeech?: string | null;
-  note?: string | null;
-  sourceLabel?: string | null;
-}
+import type { VocabularyNotebook, VocabularyTopic, VocabularyCard, SaveVocabularyCardInput, VocabularyMasteryStatus, VocabularyStudyResponse, VocabularyStudyCard, ReviewVocabularyCardInput } from "@ielts/contracts";
+export type { VocabularyNotebook, VocabularyTopic, VocabularyCard, SaveVocabularyCardInput, VocabularyMasteryStatus } from "@ielts/contracts";
 
 export function getVocabularyNotebook() {
   return apiFetch<VocabularyNotebook>("/student/vocabulary");
@@ -77,3 +41,14 @@ export function deleteVocabularyCard(cardId: string) {
   return apiFetch<void>(`/student/vocabulary/cards/${cardId}`, { method: "DELETE" });
 }
 
+
+export function getVocabularyStudy(topicId?: string) {
+  return apiFetch<VocabularyStudyResponse>(`/student/vocabulary/study${topicId ? `?topicId=${encodeURIComponent(topicId)}` : ""}`);
+}
+
+export function reviewVocabularyCard(cardId: string, input: ReviewVocabularyCardInput) {
+  return apiFetch<VocabularyStudyCard>(`/student/vocabulary/cards/${cardId}/reviews`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}

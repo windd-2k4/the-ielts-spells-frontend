@@ -1,4 +1,6 @@
 "use client";
+import { AttemptAnnotationsProvider } from "@/features/reading/AttemptAnnotations";
+import { VocabularySelection } from "@/features/flashcards/VocabularySelection";
 
 import type { SaveWritingResponseItem, StudentWritingAttempt, WritingTask } from "@ielts/contracts";
 import { ArrowLeft, CaretDown, CaretUp, CheckCircle, CircleNotch, Clock, FloppyDisk, ListBullets, PaperPlaneTilt, WarningCircle } from "@phosphor-icons/react";
@@ -366,6 +368,7 @@ function WritingAttemptContent({ attemptId }: { attemptId: string }) {
   }
 
   return (
+    <AttemptAnnotationsProvider attemptId={attemptId}>
     <main className={styles.examShell} style={examStyle}>
       <header className={styles.header}>
         <div className={styles.brand}>
@@ -410,7 +413,7 @@ function WritingAttemptContent({ attemptId }: { attemptId: string }) {
           </div>
           <h1>{activeTask.title}</h1>
           <p className={styles.instruction}>You should spend about {activeTask.suggestedTimeMinutes} minutes on this task.</p>
-          <div className={styles.promptHtml} dangerouslySetInnerHTML={{ __html: activeTask.promptHtml }} />
+          <VocabularySelection sectionKey={`surface:writing:${activeTask.taskKey}:prompt`} sourceLabel={`Writing Task ${activeTask.taskNo}`} examMode={searchParams.get("mode") === "exam" || searchParams.get("from") === "placement"}><div className={styles.promptHtml} dangerouslySetInnerHTML={{ __html: activeTask.promptHtml }} /></VocabularySelection>
           {activeTask.imageUrl ? <figure className={styles.imageFrame}><AuthenticatedDiagramImage src={activeTask.imageUrl} alt={activeTask.imageAltText ?? "Writing task material"} className={styles.taskImage} fallbackText="Không thể tải ảnh minh họa đề Writing." /></figure> : null}
           <p className={styles.minimum}>Write at least <strong>{activeTask.minWords} words.</strong></p>
         </article>
@@ -503,5 +506,6 @@ function WritingAttemptContent({ attemptId }: { attemptId: string }) {
         </div>
       ) : null}
     </main>
+    </AttemptAnnotationsProvider>
   );
 }

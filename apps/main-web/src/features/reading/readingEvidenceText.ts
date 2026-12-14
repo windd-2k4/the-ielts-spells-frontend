@@ -4,6 +4,28 @@ export function normalizeEvidenceText(value: string) {
     .replace(/\p{P}/gu, "").replace(/\s+/g, " ").trim().toLocaleLowerCase();
 }
 
+/** Refine a broad imported quote only with editorial citations that match it. */
+export function citedEvidenceExcerpts(source: string, explanation: string): string[] {
+  const cited = explanation.split(/Giải thích\s*:/i)[0];
+  const mapped = normalizedTextWithOffsets(source);
+  const excerpts: string[] = [];
+  for (const match of cited.matchAll(/[“"]([^”"\n]+)[”"]/g)) {
+    const chunks = match[1].split(/\.{3}|…/).map(normalizeEvidenceText).filter(Boolean);
+    if (!chunks.length || chunks.join(" ").length < 20 || chunks.join(" ").split(" ").length < 4) continue;
+    let start = -1, end = 0, valid = true;
+    for (const chunk of chunks) {
+      const found = mapped.normalized.indexOf(chunk, end);
+      if (found < 0) { valid = false; break; }
+      if (start < 0) start = found;
+      end = found + chunk.length;
+    }
+    if (!valid || start < 0) continue;
+    const excerpt = source.slice(mapped.starts[start], mapped.ends[end - 1]);
+    if (!excerpts.includes(excerpt)) excerpts.push(excerpt);
+  }
+  return excerpts;
+}
+
 export function normalizedTextWithOffsets(value: string) {
   let normalized = "";
   const starts: number[] = [], ends: number[] = [];

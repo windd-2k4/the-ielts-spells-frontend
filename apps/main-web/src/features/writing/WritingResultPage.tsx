@@ -1,4 +1,6 @@
 "use client";
+import { AttemptAnnotationsProvider } from "@/features/reading/AttemptAnnotations";
+import { VocabularySelection } from "@/features/flashcards/VocabularySelection";
 
 import { PlanFeatureLink } from "@/features/student-plans/PlanFeatureLink";
 
@@ -175,6 +177,7 @@ function WritingResultContent({ attemptId }: { attemptId: string }) {
   }).format(new Date(result.submittedAt));
 
   return (
+    <AttemptAnnotationsProvider attemptId={attemptId}>
     <div className={styles.page}>
       {/* ================= TOPBAR ================= */}
       <nav className={styles.topbar} aria-label="Điều hướng kết quả Writing">
@@ -478,11 +481,12 @@ function WritingResultContent({ attemptId }: { attemptId: string }) {
                     </div>
                   </header>
 
+                  <VocabularySelection key={`${task.taskKey}-${tab}`} sectionKey={`surface:writing:${task.taskKey}:${tab}`} sourceLabel={`Writing · Task ${task.taskNo}`}>
                   {/* TAB 1: ESSAY & PROMPT VIEW (RESIZABLE SPLIT VIEW) */}
                   {tab === "essay" ? (
                     <ResizableSplitView
                       prompt={<PromptContent task={task} />}
-                      response={<ResponseContent response={response} minWords={task.minWords} />}
+                      response={<VocabularySelection sectionKey={`surface:writing:${task.taskKey}:response`} sourceLabel={`Writing Task ${task.taskNo}`}><ResponseContent response={response} minWords={task.minWords} /></VocabularySelection>}
                     />
                   ) : null}
 
@@ -571,6 +575,7 @@ function WritingResultContent({ attemptId }: { attemptId: string }) {
                       </p>
                     )
                   ) : null}
+                  </VocabularySelection>
                 </article>
               );
             })}
@@ -578,6 +583,7 @@ function WritingResultContent({ attemptId }: { attemptId: string }) {
         </div>
       </main>
     </div>
+    </AttemptAnnotationsProvider>
   );
 }
 
@@ -693,7 +699,7 @@ function PromptContent({ task }: { task: WritingTask }) {
         <span className={styles.promptBadge}>Task {task.taskNo}</span>
       </div>
 
-      <div className={styles.promptHtml} dangerouslySetInnerHTML={{ __html: task.promptHtml }} />
+      <VocabularySelection sectionKey={`surface:writing:${task.taskKey}:prompt`} sourceLabel={`Writing Task ${task.taskNo}`}><div className={styles.promptHtml} dangerouslySetInnerHTML={{ __html: task.promptHtml }} /></VocabularySelection>
 
       {task.imageUrl ? (
         <div className={styles.diagramWrapper}>

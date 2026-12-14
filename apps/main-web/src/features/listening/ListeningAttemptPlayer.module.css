@@ -1415,6 +1415,20 @@
   margin: 0 auto;
 }
 
+.examWorkspaceInnerWithDiagram {
+  max-width: 1400px;
+}
+
+.examWorkspaceInnerWithDiagram :global([data-exam-diagram-split]) {
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+}
+
+@media (max-width: 900px) {
+  .examWorkspaceInnerWithDiagram :global([data-exam-diagram-split]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* 4. Real Exam Bottom Navigation Bar (CD-IELTS Standard) */
 .examBottomBar {
   position: fixed;
@@ -2101,3 +2115,5 @@
     gap: 8px;
   }
 }
+.reviewNotice { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 8px 16px; background: var(--student-accent-soft); color: var(--student-text); font-size: 13px; }
+.reviewNotice button { min-height: 44px; padding: 8px 12px; border: 1px solid var(--student-border); border-radius: 8px; font-weight: 600; }

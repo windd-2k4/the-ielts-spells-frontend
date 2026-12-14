@@ -33,7 +33,7 @@ import {
   READING_FONT_SCALE_STORAGE_KEY,
   type ReadingFontScale,
 } from "./readingFontScale";
-import { pauseReadingAttempt, resumeReadingAttempt, saveReadingResponses, submitReadingAttempt } from "./readingApi";
+import { getReadingAttempt, shouldUseExamInterface, requiresExamInterface, pauseReadingAttempt, resumeReadingAttempt, saveReadingResponses, submitReadingAttempt } from "./readingApi";
 import {
   readCachedStudentPreferences,
   STUDENT_PREFERENCES_EVENT,
@@ -246,7 +246,10 @@ function ReadingAttemptContent({ attemptId }: { attemptId: string }) {
     setLoading(true);
     setLoadError("");
     try {
-      const value = await resumeReadingAttempt(attemptId, "reading", isExamMode ? "EXAM" : undefined);
+      const current = await getReadingAttempt(attemptId, "reading");
+      const value = current.status === "IN_PROGRESS"
+        ? await resumeReadingAttempt(attemptId, "reading", isExamMode ? "EXAM" : undefined)
+        : current;
       if (value.status !== "IN_PROGRESS") {
         clearLocalDraft(attemptId);
         const fromPlacement = searchParams?.get("from") === "placement";
@@ -268,13 +271,10 @@ function ReadingAttemptContent({ attemptId }: { attemptId: string }) {
       for (const response of localResponses) mergedAnswers[response.questionKey] = response.answer;
 
       setAttempt(value);
-      if (value.timerMode === "EXAM") setIsExamMode(true);
-      if (typeof window !== "undefined") {
-        const savedMode = localStorage.getItem(`ielts_attempt_mode_${attemptId}`) || localStorage.getItem(`ielts_test_mode_${value.testVersionId}`);
-        if (savedMode === "exam") {
-          setIsExamMode(true);
-        }
-      }
+      const savedMode = typeof window !== "undefined"
+        ? localStorage.getItem(`ielts_attempt_mode_${attemptId}`) || localStorage.getItem(`ielts_test_mode_${value.testVersionId}`)
+        : null;
+      setIsExamMode(shouldUseExamInterface(value, searchParams.get("mode"), savedMode));
       timerDeadlineRef.current = performance.now() + value.remainingSeconds * 1000;
       setRemainingSeconds(value.remainingSeconds);
       setActiveSectionKey(value.sections[0]?.key ?? "");
@@ -627,6 +627,7 @@ function ReadingAttemptContent({ attemptId }: { attemptId: string }) {
   }
 
   function switchToPracticeMode() {
+    if (requiresExamInterface(attempt)) return;
     setIsExamMode(false);
     if (typeof window !== "undefined") {
       try {
@@ -684,6 +685,7 @@ function ReadingAttemptContent({ attemptId }: { attemptId: string }) {
           onChangeFontScale={changeFontScale}
           isFullscreen={isFullscreen}
           onToggleFullscreen={() => void toggleFullscreen()}
+          allowPracticeMode={!requiresExamInterface(attempt)}
           onSwitchToPracticeMode={switchToPracticeMode}
           onRequestExit={() => setShowExitConfirm(true)}
           onRequestSubmit={() => setShowSubmitConfirmation(true)}
@@ -792,6 +794,28 @@ function ReadingAttemptContent({ attemptId }: { attemptId: string }) {
                       setNotesOpen(true);
                     }}
                   /> : null;
+                }}
+                renderQuestionText={(text, group, segmentOffset, key) => {
+                  const firstQuestionNo = group.questions[0]?.number ?? 0;
+                  return <ReadingQuestionText
+                    key={key}
+                    attemptId={attemptId}
+                    sectionKey={activeSection.key}
+                    questionNumber={firstQuestionNo}
+                    text={text}
+                    annotations={annotations}
+                    onAnnotationsChange={setAnnotations}
+                    activeTool={isExamMode ? "cursor" : activeTool}
+                    activeHighlightColor={activeHighlightColor}
+                    examMode={isExamMode}
+                    annotationOffsetBase={100_000_000 + firstQuestionNo * 1_000_000}
+                    annotationOffsetStart={segmentOffset}
+                    onLookupVocab={isExamMode ? undefined : openVocabLookupModal}
+                    onRequestNote={(anchor) => {
+                      setPendingNoteAnchor(anchor);
+                      setNotesOpen(true);
+                    }}
+                  />;
                 }}
               />
             ))}

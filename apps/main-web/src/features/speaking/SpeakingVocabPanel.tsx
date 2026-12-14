@@ -3,7 +3,6 @@
 import { useState } from "react";
 import {
   BookmarkSimple,
-  MagnifyingGlass,
   Sparkle,
   SpinnerGap,
   Translate,
@@ -132,7 +131,7 @@ export function SpeakingVocabPanel() {
             {isSubmitting ? (
               <SpinnerGap size={18} className="animate-spin" />
             ) : (
-              <MagnifyingGlass size={18} />
+              <Translate size={18} />
             )}
           </button>
         </div>

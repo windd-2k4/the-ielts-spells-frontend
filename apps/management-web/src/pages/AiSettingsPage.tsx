@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useBlocker } from "react-router-dom";
-import { ArrowClockwise, ArrowLeft, BookOpen, ChatCircle, CheckCircle, ClockCounterClockwise, FileArrowUp, MagnifyingGlass, Microphone, NotePencil, Plus, Robot, SlidersHorizontal, Stack, WarningCircle } from "@phosphor-icons/react";
+import { ArrowClockwise, ArrowLeft, Translate, ChatCircle, CheckCircle, ClockCounterClockwise, FileArrowUp, MagnifyingGlass, Microphone, NotePencil, Plus, Robot, SlidersHorizontal, Stack, WarningCircle } from "@phosphor-icons/react";
 import { aiProviders, providerIds, providerName, saveCustomAiProvider, type AiCustomProvider, aiTaskLabels, aiTasks, aiUpdate, taskIssues, authenticateAiProvider, getAiSettings, saveAiSettings, saveAiCredential, testAiConnection, type AiSettings, type AiProvider, type AiTask, type AiRoute, type AiProbe, type AiHistory } from "../lib/aiSettings";
 import { ProviderMark } from "../components/settings/AiSettingsDialogs";
 import { CredentialDialog, CatalogDialog, TaskDrawer, ProbeDialog, AuditDialog, aiMessage } from "../components/settings/AiConfigurationPanels";
@@ -10,7 +10,7 @@ import { AiOperationsPanel, policyIssues } from "../components/settings/AiOperat
 import "./SettingsPage.css";
 
 const descriptions: Record<AiTask, string> = { IMPORT: "Phân tích nội dung và tạo cấu trúc đề", CHAT: "Hội thoại, giải thích và hỗ trợ học tập", QUIZ: "Tạo câu hỏi", WRITING: "Chấm bài viết, có thể kèm ảnh Task 1", SPEAKING: "Đánh giá bài nói từ audio và transcript", DICTIONARY: "Tra nghĩa, ví dụ và gợi ý từ vựng", SPEAKING_FOLLOW_UP: "Đặt câu hỏi tiếp nối theo câu trả lời" };
-const icons = { IMPORT: FileArrowUp, CHAT: ChatCircle, QUIZ: Robot, WRITING: NotePencil, SPEAKING: Microphone, DICTIONARY: BookOpen, SPEAKING_FOLLOW_UP: ChatCircle };
+const icons = { IMPORT: FileArrowUp, CHAT: ChatCircle, QUIZ: Robot, WRITING: NotePencil, SPEAKING: Microphone, DICTIONARY: Translate, SPEAKING_FOLLOW_UP: ChatCircle };
 const tabs = [{ id: "providers", name: "Nhà cung cấp", icon: Stack }, { id: "models", name: "Model theo chức năng", icon: SlidersHorizontal }, { id: "operations", name: "Vận hành & lịch sử", icon: ClockCounterClockwise }] as const;
 type Tab = typeof tabs[number]["id"];
 type Editor = { kind: "credential" | "catalog" | "probe" | "details"; provider: AiProvider } | { kind: "task"; task: AiTask } | { kind: "audit"; item: AiHistory } | { kind: "add" } | { kind: "custom"; provider?: AiProvider };

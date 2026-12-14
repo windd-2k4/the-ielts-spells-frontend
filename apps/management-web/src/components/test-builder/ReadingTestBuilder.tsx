@@ -42,6 +42,7 @@ import {
   defaultWordLimit,
   getReadingQuestionTypeDefinition,
   normalizeGroupedQuestionCount,
+  normalizeReadingAnswer,
   questionTypeUsesQuestionOptions,
   questionTypeUsesGapTemplate,
   questionTypeUsesSharedOptions,
@@ -194,7 +195,8 @@ function emptyPassage(passageNo: number): PassageSection {
 
 function normalizeQuestion(question: QuestionCardItem): QuestionCardItem {
   const hasPrompt = question.prompt.trim().length > 0;
-  const correctAnswers = Array.isArray(question.correctAnswers) ? question.correctAnswers.filter(Boolean) : [];
+  const correctAnswers = Array.isArray(question.correctAnswers)
+    ? question.correctAnswers.filter(Boolean).map((answer) => normalizeReadingAnswer(question.typeFormat, answer)) : [];
   const acceptableAnswers = Array.isArray(question.acceptableAnswers) ? question.acceptableAnswers.filter(Boolean) : [];
   const reasoningSteps = Array.isArray(question.reasoningSteps)
     ? question.reasoningSteps.map((step) => String(step).trim()).filter(Boolean)
@@ -433,7 +435,7 @@ function autoResolveEvidenceOffsets(
 }
 
 function normalizePassages(content: Record<string, unknown>, test?: TestBankItem): PassageSection[] {
-  const fullTest = isFullReadingTest(content, test);
+  const fullTest = isFullReadingTest(content, test) || content.format === "PRACTICE";
   const singlePassageNo = selectedSinglePassageNo(content);
   const rawPassages = content.passages;
   if (Array.isArray(rawPassages)) {
@@ -528,6 +530,7 @@ function plainTextFromHtml(html: string) {
 }
 
 function expectedNavigationCount(test: TestBankItem | null, passages: PassageSection[]) {
+  if (isFullReadingTest(test?.builderContent ?? {}, test ?? undefined)) return 40;
   const expected = test?.builderContent?.expectedQuestions;
   if (typeof expected === "number" && expected > 0) return expected;
   if (test?.testType === "FULL_TEST") return 40;
@@ -825,6 +828,8 @@ export function ReadingTestBuilder() {
   const totalQuestions = countQuestions(passages);
   const navigationCount = expectedNavigationCount(testRecord, passages);
   const fullReadingTest = isFullReadingTest(testRecord?.builderContent ?? {}, testRecord ?? undefined);
+  const practiceReadingTest = testRecord?.builderContent?.format === "PRACTICE";
+  const multiPassageReadingTest = fullReadingTest || practiceReadingTest;
 
   const draftTest = useMemo<TestBankItem | null>(() => {
     if (!testRecord) return null;
@@ -843,6 +848,15 @@ export function ReadingTestBuilder() {
 
   const validationIssues = useMemo<ValidationIssue[]>(() => {
     const issues: ValidationIssue[] = [];
+    if (fullReadingTest && totalQuestions !== 40) {
+      issues.push({
+        id: "full-reading-question-count",
+        severity: "ERROR",
+        sectionTitle: "Cấu trúc đề",
+        message: `Full Reading phải có đúng 40 câu hỏi (hiện tại: ${totalQuestions}).`,
+        targetId: "reading-question-panel",
+      });
+    }
     if (fullReadingTest && passages.length !== 3) {
       issues.push({
         id: "full-reading-passages",
@@ -1370,8 +1384,25 @@ export function ReadingTestBuilder() {
     setAllPassages(renumberPassageQuestions);
   }
 
+  async function changeReadingStructure(mode: "FULL" | "PRACTICE") {
+    const record = testRecordRef.current;
+    if (!record || record.status !== "DRAFT") return;
+    const nextRecord: TestBankItem = {
+      ...record,
+      testType: mode === "FULL" ? "FULL_TEST" : "SINGLE_SKILL",
+      builderContent: { ...record.builderContent, format: mode, expectedQuestions: mode === "FULL" ? 40 : totalQuestions },
+    };
+    testRecordRef.current = nextRecord;
+    setTestRecord(nextRecord);
+    const saved = await saveDraft();
+    if (!saved) {
+      testRecordRef.current = record;
+      setTestRecord(record);
+    }
+  }
+
   function addPassage() {
-    if (!fullReadingTest || passages.length >= 3) return;
+    if (!multiPassageReadingTest || passages.length >= 3) return;
     const usedPassageNumbers = new Set(passages.map((passage) => passage.passageNo));
     const nextPassageNo = [1, 2, 3].find((passageNo) => !usedPassageNumbers.has(passageNo)) ?? passages.length + 1;
     const passage = emptyPassage(nextPassageNo);
@@ -1380,7 +1411,7 @@ export function ReadingTestBuilder() {
   }
 
   function removeActivePassage() {
-    if (!fullReadingTest || passages.length <= 1) return;
+    if (!multiPassageReadingTest || passages.length <= 1) return;
     const hasEnteredData = Boolean(
       plainTextFromHtml(activePassage.content)
       || activePassage.title.trim() !== `Reading Passage ${activePassage.passageNo}`
@@ -1518,7 +1549,7 @@ export function ReadingTestBuilder() {
               Passage {passage.passageNo}
             </button>
           ))}
-          {fullReadingTest && (
+          {multiPassageReadingTest && (
             <div className="ml-2 flex items-center gap-1 border-l border-[#d8ced6] pl-3">
               <span className="mr-1 text-[11px] font-bold text-[#746A6E]">{passages.length}/3</span>
               <button
@@ -1545,8 +1576,15 @@ export function ReadingTestBuilder() {
           )}
         </div>
 
+        {multiPassageReadingTest && <label className="flex items-center gap-2 text-xs font-semibold text-[#746A6E]">
+          Cấu trúc đề
+          <select aria-label="Cấu trúc đề Reading" value={fullReadingTest ? "FULL" : "PRACTICE"} disabled={saveStatus === "SAVING"} onChange={(event) => { void changeReadingStructure(event.target.value === "FULL" ? "FULL" : "PRACTICE"); }} className="rounded-lg border border-[#e3dce2] bg-white px-2 py-1.5">
+            <option value="FULL">Full Reading · 40 câu</option>
+            <option value="PRACTICE">Luyện tập · số câu tùy chọn</option>
+          </select>
+        </label>}
         <span className="hidden text-xs font-semibold text-[#746A6E] md:inline">
-          Reading Builder • {fullReadingTest ? `Full Test · ${passages.length}/3 passage` : `Bài lẻ · Passage ${activePassage.passageNo}`} • {totalQuestions}/{navigationCount} câu
+          Reading Builder • {fullReadingTest ? `Full Test · ${passages.length}/3 passage` : practiceReadingTest ? `Luyện tập · ${passages.length} passages` : `Bài lẻ · Passage ${activePassage.passageNo}`} • {totalQuestions}/{navigationCount} câu
         </span>
       </nav>
 

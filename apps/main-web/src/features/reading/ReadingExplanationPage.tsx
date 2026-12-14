@@ -1,5 +1,6 @@
 "use client";
-import { normalizeEvidenceText, normalizedTextWithOffsets, joinEvidenceText } from "./readingEvidenceText";
+import { AttemptAnnotationsProvider } from "@/features/reading/AttemptAnnotations";
+import { citedEvidenceExcerpts, normalizeEvidenceText, normalizedTextWithOffsets, joinEvidenceText } from "./readingEvidenceText";
 
 import { parseFlowChartSteps, parseInlineFlowOptions } from "@ielts/ui/flow-chart";
 
@@ -12,7 +13,7 @@ import {
   Moon, Pause, Play, Rewind, Sparkle, SpeakerHigh, SpeakerLow, SpeakerSlash, Sun, Timer, TreeStructure, X, XCircle,
 } from "@phosphor-icons/react";
 import Link from "next/link";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, createContext, useContext, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 
 function formatTime(seconds: number) {
@@ -23,6 +24,7 @@ function formatTime(seconds: number) {
 }
 import { apiMediaUrl, revokeMediaUrl } from "@/lib/api";
 import { StudentSessionGate } from "@/features/student-auth/StudentSessionGate";
+import { VocabularySelection } from "@/features/flashcards/VocabularySelection";
 import { getReadingAttempt, getReadingAttemptResult } from "./readingApi";
 import {
   isReadingFontScale,
@@ -32,7 +34,7 @@ import {
   type ReadingFontScale,
 } from "./readingFontScale";
 import {
-  allReadingQuestions, answerValues, buildReadingOptionMap, cleanDisplayText,
+  allReadingQuestions, answerValues, buildReadingOptionMap, canonicalReadingBooleanAnswer, cleanDisplayText,
   formatReadingAnswerList, formatReadingAnswerValue, groupQuestionLabel,
   optionLabel, questionOptions, ReadingOptionMapContext, requestMessage,
   useReadingOptionMap,
@@ -42,6 +44,13 @@ import { AuthenticatedDiagramImage } from "./AuthenticatedDiagramImage";
 import { resolveTemplateQuestion, templateUsesRelativeQuestionSlots } from "./readingTemplateSlots";
 import styles from "./ReadingExplanationPage.module.css";
 import { listeningReviewSource, sectionReviewTimestamp } from "./listeningReview";
+
+const ReviewSectionContext = createContext("");
+
+function ReviewPrompt({ question }: { question: ReadingQuestion }) {
+  const sectionKey = useContext(ReviewSectionContext);
+  return <VocabularySelection inline sectionKey={sectionKey} offsetBase={1_000_000 + question.number * 100_000} sourceLabel={`Câu ${question.number}`} >{cleanDisplayText(question.prompt) || `Câu hỏi ${question.number}`}</VocabularySelection>;
+}
 
 function hasEvidenceForQuestion(qResult: ReadingQuestionResult | undefined): boolean {
   if (!qResult) return false;
@@ -377,6 +386,8 @@ function ReadingExplanationContent({
   const themeClass = effectiveColorTheme === "sepia" ? styles.themeSepia : effectiveColorTheme === "dark" ? styles.themeDark : styles.themeStandard;
 
   return (
+    <AttemptAnnotationsProvider attemptId={attemptId} initialAnnotations={attempt.annotations}>
+    <ReviewSectionContext.Provider value={activeSection?.key ?? ""}>
     <ReadingOptionMapContext.Provider value={optionMap}>
       <div className={`${styles.shell} ${themeClass} ${skill === "LISTENING" ? styles.listeningShell : ""}`}>
         <a href="#reading-explanations" className="student-skip-link">Đến phần giải thích</a>
@@ -504,7 +515,9 @@ function ReadingExplanationContent({
                   </div>
                 ) : null}
 
-                <div ref={passageRef} className={styles.passageContent} />
+                <VocabularySelection key={activeSection?.key} sectionKey={activeSection?.key} sourceLabel={`Listening · ${attempt.title} · ${activeSection?.title ?? sectionPrefix}`}>
+                  <div ref={passageRef} className={styles.passageContent} />
+                </VocabularySelection>
               </div>
             ) : (
               /* Reading Passage View */
@@ -539,7 +552,9 @@ function ReadingExplanationContent({
                   </div>
                 ) : null}
 
-                <div ref={passageRef} className={styles.passageContent} />
+                <VocabularySelection key={activeSection?.key} sectionKey={activeSection?.key} sourceLabel={`Reading · ${attempt.title} · ${activeSection?.title ?? sectionPrefix}`}>
+                  <div ref={passageRef} className={styles.passageContent} />
+                </VocabularySelection>
               </>
             )}
           </div>
@@ -549,6 +564,7 @@ function ReadingExplanationContent({
         {/* Right Pane: clean IELTS review view with bottom explanation drawer */}
         <aside ref={answersPaneRef} className={`${styles.answersPane} ${themeClass}`} aria-label="Danh sách câu hỏi và lời giải">
           <div className={styles.questionsScrollArea}>
+            <VocabularySelection sectionKey={`surface:${skill.toLowerCase()}:${activeSection?.key}:questions`} sourceLabel={`${attempt.title} · Câu hỏi`}>
             <div className={styles.questionsInner}>
               
               {/* Question Groups */}
@@ -769,11 +785,13 @@ function ReadingExplanationContent({
                 );
               })}
             </div>
+            </VocabularySelection>
           </div>
 
           {/* Bottom Docked Explanation Drawer */}
           {isExplanationOpen && selectedResult ? (
             <div className={styles.bottomExplanationDrawer}>
+              <VocabularySelection sectionKey={`surface:${skill.toLowerCase()}:${selectedResult.questionKey}:explanation`} sourceLabel={`${attempt.title} · Giải thích câu ${selectedResult.questionNo}`}>
               <QuestionExplanationPanel
                 result={selectedResult}
                 studentAnswerText={selectedStudentAnswerText}
@@ -784,6 +802,7 @@ function ReadingExplanationContent({
                 skill={skill}
                 meta={selectedMeta}
               />
+              </VocabularySelection>
             </div>
           ) : null}
         </aside>
@@ -921,6 +940,8 @@ function ReadingExplanationContent({
       </footer>
     </div>
     </ReadingOptionMapContext.Provider>
+    </ReviewSectionContext.Provider>
+    </AttemptAnnotationsProvider>
   );
 }
 
@@ -1320,13 +1341,13 @@ function QuestionReviewCard({
             </button>
           ) : null}
           <span className={styles.circleQuestionBadge}>{question.number}</span>
-          <p className={styles.questionPrompt}>{question.prompt || `Câu hỏi ${question.number}`}</p>
+          <p className={styles.questionPrompt}><ReviewPrompt question={question} /></p>
         </div>
 
         <div className={styles.radioOptionsListReview}>
           {tfngOptions.map((opt) => {
-            const isStudentSelected = studentAnswerText === opt;
-            const isOptionCorrect = qResult?.correctAnswers.includes(opt);
+            const isStudentSelected = canonicalReadingBooleanAnswer(studentAnswerText) === canonicalReadingBooleanAnswer(opt);
+            const isOptionCorrect = qResult?.correctAnswers.some(answer => canonicalReadingBooleanAnswer(answer) === canonicalReadingBooleanAnswer(opt));
 
             let rowClass = styles.radioRowReview;
             if (isStudentSelected && isOptionCorrect) {
@@ -1404,7 +1425,7 @@ function QuestionReviewCard({
             </button>
           ) : null}
           <span className={styles.circleQuestionBadge}>{question.number}</span>
-          <p className={styles.questionPrompt}>{question.prompt || `Câu hỏi ${question.number}`}</p>
+          <p className={styles.questionPrompt}><ReviewPrompt question={question} /></p>
         </div>
 
         <div className={styles.radioOptionsListReview}>
@@ -1518,7 +1539,7 @@ function QuestionReviewCard({
                 <span>{question.number}</span>
               </button>
               <span className={styles.matchingListeningReviewPrompt}>
-                {question.prompt || `Câu hỏi ${question.number}`}
+                <ReviewPrompt question={question} />
               </span>
             </div>
 
@@ -1606,7 +1627,7 @@ function QuestionReviewCard({
             </button>
           ) : null}
           <span className={styles.circleQuestionBadge}>{question.number}</span>
-          <p className={styles.questionPrompt}>{question.prompt || `Câu hỏi ${question.number}`}</p>
+          <p className={styles.questionPrompt}><ReviewPrompt question={question} /></p>
         </div>
 
         <div className={styles.matchingReviewRow}>
@@ -1684,7 +1705,7 @@ function QuestionReviewCard({
           </button>
         ) : null}
         <span className={styles.circleQuestionBadge}>{question.number}</span>
-        <p className={styles.questionPrompt}>{question.prompt || `Câu hỏi ${question.number}`}</p>
+        <p className={styles.questionPrompt}><ReviewPrompt question={question} /></p>
       </div>
 
       <div className={styles.responseBoxClean}>
@@ -2677,7 +2698,7 @@ function ShortAnswerReviewCard({
           </button>
         ) : null}
         <span className={styles.circleQuestionBadge}>{question.number}</span>
-        <p className={styles.questionPrompt}>{question.prompt || `Câu hỏi ${question.number}`}</p>
+        <p className={styles.questionPrompt}><ReviewPrompt question={question} /></p>
       </div>
 
       <div className={styles.responseBoxClean}>
@@ -2977,17 +2998,13 @@ function evidenceSpansForResult(
     }
   }
 
-  // Fallback 2: check if result.explanation has text that can serve as evidence
-  if (unique.size === 0 && result.explanation && result.explanation.trim()) {
-    const cleanExpl = result.explanation.trim();
-    unique.set(`expl-${result.questionKey}`, {
-      id: `expl-${result.questionKey}`,
-      quote: cleanExpl,
-      label: `Đoạn trích từ giải thích câu ${result.questionNo}`,
-    });
-  }
-
-  return [...unique.values()];
+  return [...unique.values()].flatMap(evidence => {
+    if (!evidence.quote || !result.explanation || evidence.mode === "NO_DIRECT_EVIDENCE" || evidence.mode === "WHOLE_PARAGRAPH") return [evidence];
+    const excerpts = citedEvidenceExcerpts(evidence.quote, result.explanation);
+    if (!excerpts.length) return [evidence];
+    return excerpts.map((quote, index) => ({ ...evidence, id: `${evidence.id ?? result.questionKey}-citation-${index}`,
+      quote, start: null, end: null, prefix: null, suffix: null, mode: "DIRECT_QUOTE" as const }));
+  });
 }
 
 function longestContextMatch(left: string, right: string, fromEnd: boolean) {

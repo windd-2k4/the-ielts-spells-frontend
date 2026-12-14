@@ -17,6 +17,14 @@ HTML, JSON, JUnit, screenshots, videos and traces are written under
 `pnpm exec playwright install chrome` if Chrome is unavailable.
 
 Keep JUnit/Surefire, node:test and flutter_test for their existing suites.
+
+For the Reading/Listening regression suite on memory-constrained local machines,
+set `E2E_MAIN_ONLY=1`, `E2E_PRODUCTION=1`, and run
+`pnpm exec playwright test --config playwright.system-tests.config.ts --project main-web`.
+This builds once and tests a local production server instead of recompiling pages
+while Chrome runs. The runner sets the server-only `NEXT_BUILD_DIST_DIR` to
+`.next-qa-system-production`, isolating its test-only API URLs from normal builds
+and the local development server. No deployment is performed.
 Vitest/Jest are unnecessary for these browser tests; add one only if component
 tests later need a DOM-aware runner. pytest remains optional for Python-specific
 scripts and is not a replacement for the existing Java/Dart test runners.

@@ -269,6 +269,14 @@ export function StaffAdminPage() {
     await runAction(() => apiFetch(`/admin/staff/invitations/${id}/revoke`, { method: "POST" }), "Đã thu hồi lời mời thành công.");
   }
 
+  async function resendInvitation(item: Invitation) {
+    if (busy) return;
+    await runAction(
+      () => apiFetch(`/admin/staff/invitations/${item.id}/resend`, { method: "POST" }),
+      `Đã gửi lại lời mời đến ${item.email}.`,
+    );
+  }
+
   async function saveProfile(event: FormEvent) {
     event.preventDefault();
     if (!selected) return;
@@ -1105,14 +1113,26 @@ export function StaffAdminPage() {
                           </div>
                         </div>
 
+                        <div className="flex shrink-0 items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void resendInvitation(item)}
+                          className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-primary/40 px-2 text-xs font-semibold text-primary disabled:opacity-50"
+                        >
+                          {busy ? <SpinnerGap size={15} className="animate-spin" /> : <EnvelopeSimple size={15} />}
+                          Gửi lại
+                        </button>
                         <button
                           type="button"
                           title="Thu hồi lời mời này"
+                          disabled={busy}
                           onClick={() => void revoke(item.id)}
                           className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-error/30 text-error hover:bg-error-container/20 transition"
                         >
                           <Trash size={15} />
                         </button>
+                        </div>
                       </article>
                     );
                   })}

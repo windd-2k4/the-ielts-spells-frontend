@@ -94,6 +94,7 @@ export interface StudentPracticeCatalogItem {
   lastScore: number | null;
   deliveryReady: boolean;
   audioMode?: ListeningAudioMode | null;
+  systemTest?: import("./system-tests").SystemTestAssignment | null;
 }
 
 export type ReadingAssignmentMode = "PRACTICE" | "EXAM";
@@ -283,6 +284,9 @@ export interface SaveReadingAnnotationRequest {
 }
 
 export interface StudentReadingAttempt {
+  examInterfaceRequired?: boolean;
+  listeningReviewSeconds?: number | null;
+  listeningAudioFinished?: boolean;
   attemptId: string;
   assignmentId: string | null;
   courseId: string | null;
@@ -973,3 +977,6 @@ export type StudentAccessPlan = {
   features: Record<StudentAiFeature, { used: number; available: boolean }>;
 };
 export * from "@ielts/contracts/adaptive-learning";
+
+export type * from "./vocabulary";
+export type { SystemTestAssignment, CreateSystemTestAssignment, SystemTestStudentResult } from "./system-tests";

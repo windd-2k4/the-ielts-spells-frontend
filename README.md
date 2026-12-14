@@ -1,5 +1,7 @@
 # The IELTS Spells Frontend
 
+Main web local chạy Webpack qua `pnpm dev:main` và dùng cache `.next-dev-webpack` riêng. Cấu hình này khắc phục trường hợp dev router trả 404 cho trang kết quả/giải thích có `attemptId` dù route vẫn có trong mã nguồn. `NEXT_DEV_DIST_DIR` tiếp tục hỗ trợ cache riêng cho các phiên QA.
+
 ## Zoom Basic: vào/ra và tự gửi chat
 
 Trong Điểm danh → Nhập file Zoom → Dữ liệu Zoom tự động, khi backend trả `mode=BASIC`, giao diện hiển thị trạng thái đang ghi nhận vào/ra hoặc chờ file chat, hướng dẫn cài/chạy chương trình Python, tải chương trình và mã kết nối 12 giờ cho đúng lần họp. Giáo viên chọn đúng folder Zoom một lần, chương trình tự gửi số tin công khai sau khi họp kết thúc; không cần Cloud Recording. Có nút thu hồi mã; cấp lại mã tự thu hồi mã cũ. File mã là thông tin riêng, không đưa vào Git/chat.

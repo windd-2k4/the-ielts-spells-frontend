@@ -1,3 +1,4 @@
+import { SystemTestAssignmentPanel } from "./SystemTestAssignmentPanel";
 import {
   Archive,
   ArrowClockwise,
@@ -27,6 +28,8 @@ import {
 } from "@phosphor-icons/react";
 import type {
   CreateTestAssignmentRequest,
+  CreateSystemTestAssignment,
+  SystemTestAssignment,
   ReadingAssignmentMode,
   TestAssignment,
 } from "@ielts/contracts";
@@ -46,7 +49,7 @@ type AssignmentSkill = "LISTENING" | "READING" | "WRITING" | "SPEAKING";
 type WizardStep = "SELECT" | "CONFIGURE" | "CONFIRM";
 type DeadlinePreset = "3_DAYS" | "1_WEEK" | "2_WEEKS" | "CUSTOM";
 type TestView = "GRID" | "LIST";
-type AssignmentScope = "QUICK" | "SESSION";
+type AssignmentScope = "QUICK" | "SESSION" | "SYSTEM";
 
 type TestAttemptSummary = {
   attemptId: string;
@@ -230,6 +233,7 @@ function WorkspaceSkeleton() {
 
 export function TestAssignmentWorkspace() {
   const { roles } = useAuth();
+  const canManageSystemTests = roles.some(role => ["admin", "manager"].includes(String(role)));
   const isTeacher = roles.includes("teacher") && !roles.includes("admin");
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTestId = searchParams.get("testId") ?? "";
@@ -254,6 +258,9 @@ export function TestAssignmentWorkspace() {
   const [testSort, setTestSort] = useState("newest");
   const [testPage, setTestPage] = useState(1);
   const [testView, setTestView] = useState<TestView>("GRID");
+  const [systemOpensAt, setSystemOpensAt] = useState("");
+  const [systemInstructions, setSystemInstructions] = useState("");
+  const [systemHistoryRevision, setSystemHistoryRevision] = useState(0);
   const [composer, setComposer] = useState<ComposerState>(createInitialComposer);
   const [deadlinePreset, setDeadlinePreset] = useState<DeadlinePreset>("1_WEEK");
   const [historyQuery, setHistoryQuery] = useState("");
@@ -495,7 +502,9 @@ export function TestAssignmentWorkspace() {
 
   function validateConfiguration() {
     if (!selectedTestIds.length) return "Chọn ít nhất một đề trước khi thiết lập.";
-    if (!selectedCourseId) return "Chọn khóa học hoặc lớp nhận đề.";
+    if (assignmentScope !== "SYSTEM" && !selectedCourseId) return "Chọn khóa học hoặc lớp nhận đề.";
+    if (assignmentScope === "SYSTEM" && !canManageSystemTests) return "Bạn không có quyền giao đề toàn hệ thống.";
+    if (assignmentScope === "SYSTEM" && systemOpensAt && new Date(systemOpensAt) >= new Date(composer.closesAt)) return "Thời điểm mở đề phải trước hạn hoàn thành.";
     if (assignmentScope === "SESSION" && !selectedSessionId) return "Chọn session nhận đề.";
     const attempts = Number(composer.maxAttempts);
     if (!Number.isInteger(attempts) || attempts < 1 || attempts > UNLIMITED_ASSIGNMENT_ATTEMPTS) {
@@ -526,6 +535,7 @@ export function TestAssignmentWorkspace() {
   }
 
   async function submitAssignments() {
+    if (submitting) return;
     const validation = validateConfiguration();
     if (validation) {
       setAssignmentError(validation);
@@ -536,6 +546,17 @@ export function TestAssignmentWorkspace() {
     setAssignmentError("");
     setSuccess("");
     const requests = selectedTests.map((test) => {
+      if (assignmentScope === "SYSTEM") {
+        const body: CreateSystemTestAssignment = {
+          testVersionId: test.publishedVersion!.id,
+          opensAt: systemOpensAt ? dateTimePayload(systemOpensAt) : null,
+          closesAt: dateTimePayload(composer.closesAt)!,
+          maxAttempts: Number(composer.maxAttempts), mode: "EXAM",
+          durationSeconds: null, showResultAfterSubmit: composer.showResultAfterSubmit,
+          instructions: systemInstructions.trim() || null,
+        };
+        return apiFetch<SystemTestAssignment>("/admin/system-test-assignments", { method: "POST", body: JSON.stringify(body) });
+      }
       const body: CreateTestAssignmentRequest = {
         testVersionId: test.publishedVersion!.id,
         courseId: selectedCourseId,
@@ -552,18 +573,21 @@ export function TestAssignmentWorkspace() {
     try {
       const results = await Promise.allSettled(requests);
       const created = results
-        .filter((result): result is PromiseFulfilledResult<TestAssignment> => result.status === "fulfilled")
+        .filter((result): result is PromiseFulfilledResult<TestAssignment | SystemTestAssignment> => result.status === "fulfilled")
         .map((result) => result.value);
       const failedIds = results.flatMap((result, index) =>
         result.status === "rejected" ? [selectedTests[index].id] : []
       );
-      if (created.length) setAssignments((current) => [...created, ...current]);
+      if (created.length && assignmentScope !== "SYSTEM") setAssignments((current) => [...created.filter((item): item is TestAssignment => "courseId" in item), ...current]);
+      if (created.length && assignmentScope === "SYSTEM") setSystemHistoryRevision(value => value + 1);
       if (failedIds.length) {
         setSelectedTestIds(failedIds);
         setAssignmentError(`Đã giao ${created.length}/${selectedTests.length} đề. ${failedIds.length} đề chưa giao được; kiểm tra và thử lại.`);
         return;
       }
-      setSuccess(`Đã giao ${created.length} đề cho ${selectedCourse?.name ?? "khóa học"}.`);
+      setSuccess(`Đã giao ${created.length} đề cho ${assignmentScope === "SYSTEM" ? "toàn bộ học viên" : selectedCourse?.name ?? "khóa học"}.`);
+      setSystemOpensAt("");
+      setSystemInstructions("");
       setSelectedTestIds([]);
       setStep("SELECT");
       setComposer(createInitialComposer());
@@ -642,7 +666,7 @@ export function TestAssignmentWorkspace() {
   const SkillIcon = skillIcon(skill);
   const wizardSteps: Array<{ id: WizardStep; label: string; description: string }> = [
     { id: "SELECT", label: "Chọn đề", description: `${selectedTestIds.length} đề đã chọn` },
-    { id: "CONFIGURE", label: "Thiết lập", description: selectedCourse ? selectedCourse.code : "Chưa chọn lớp" },
+    { id: "CONFIGURE", label: "Thiết lập", description: assignmentScope === "SYSTEM" ? "Toàn hệ thống" : selectedCourse ? selectedCourse.code : "Chưa chọn lớp" },
     { id: "CONFIRM", label: "Xác nhận", description: "Kiểm tra trước khi giao" },
   ];
   const currentStepIndex = wizardSteps.findIndex((item) => item.id === step);
@@ -808,7 +832,7 @@ export function TestAssignmentWorkspace() {
               <fieldset className="min-w-0 rounded-xl border border-outline-variant/40 p-3 md:col-span-2 xl:col-span-3">
                 <legend className="sr-only">Phạm vi giao bài</legend>
                 <div className="flex items-center gap-2 text-xs font-bold text-on-surface"><PaperPlaneTilt size={17} weight="duotone" className="text-primary" />Cách giao bài</div>
-                <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                <div className="mt-2 grid gap-2 sm:grid-cols-3">
                   <button type="button" aria-pressed={assignmentScope === "QUICK"} onClick={() => setAssignmentScope("QUICK")} className={`min-h-16 rounded-lg border px-3 text-left transition ${assignmentScope === "QUICK" ? "border-primary bg-primary/7 ring-1 ring-primary/20" : "border-outline-variant/50 hover:bg-surface-container-low"}`}>
                     <strong className="block text-sm text-on-surface">Giao nhanh</strong>
                     <span className="mt-0.5 block text-[11px] leading-4 text-on-surface-variant">Chỉ chọn khóa học và deadline, không gắn với session.</span>
@@ -817,25 +841,29 @@ export function TestAssignmentWorkspace() {
                     <strong className="block text-sm text-on-surface">Theo session</strong>
                     <span className="mt-0.5 block text-[11px] leading-4 text-on-surface-variant">Gắn bài vào đúng buổi học và tiến độ của khóa.</span>
                   </button>
+                  {canManageSystemTests && <button type="button" aria-pressed={assignmentScope === "SYSTEM"} onClick={() => setAssignmentScope("SYSTEM")} className={`min-h-16 rounded-lg border px-3 text-left transition ${assignmentScope === "SYSTEM" ? "border-primary bg-primary/7 ring-1 ring-primary/20" : "border-outline-variant/50 hover:bg-surface-container-low"}`}><strong className="block text-sm text-on-surface">Đề kiểm tra</strong><span className="mt-0.5 block text-[11px] leading-4 text-on-surface-variant">Toàn bộ học viên · Ghim nổi bật trong Luyện đề.</span></button>}
                 </div>
               </fieldset>
+              {assignmentScope === "SYSTEM" ? <section className="min-w-0 rounded-xl border border-outline-variant/40 bg-surface-container-low/35 p-3"><span className="flex items-center gap-2 text-xs font-bold"><Student size={17} className="text-primary" />Phạm vi nhận đề</span><strong className="mt-2 block text-sm">Toàn bộ học viên</strong><p className="mt-1 text-xs text-on-surface-variant">Bao gồm học viên mới trong thời gian mở đề.</p></section> : <>
               <section className="min-w-0 rounded-xl border border-outline-variant/40 bg-surface-container-low/35 p-3">
                 <label className="min-w-0 text-xs font-bold text-on-surface"><span className="flex items-center gap-2"><Buildings size={17} weight="duotone" className="text-primary" />Khóa học / lớp <span className="text-rose-600">*</span></span><select value={selectedCourseId} onChange={(event) => changeCourse(event.target.value)} className="mt-2 min-h-11 w-full min-w-0 max-w-full rounded-lg border-outline-variant/60 bg-surface text-sm"><option value="">Chọn khóa học</option>{eligibleCourses.map((course) => <option key={course.id} value={course.id}>{course.code} · {course.name}</option>)}</select><span className="mt-1 block font-medium text-on-surface-variant">Khóa phù hợp với {skillLabel(skill)}.</span></label>
               </section>
-              {assignmentScope === "SESSION" ? <section className="min-w-0 rounded-xl border border-outline-variant/40 bg-surface-container-low/35 p-3">
+              </>}
+              {assignmentScope === "SYSTEM" ? <section className="min-w-0 rounded-xl border border-outline-variant/40 bg-surface-container-low/35 p-3"><label className="text-xs font-bold">Mở đề<input type="datetime-local" value={systemOpensAt} onChange={event => setSystemOpensAt(event.target.value)} className="mt-2 min-h-11 w-full rounded-lg border-outline-variant/60 bg-surface text-sm" /><span className="mt-1 block font-medium text-on-surface-variant">Để trống để mở ngay.</span></label></section> : assignmentScope === "SESSION" ? <section className="min-w-0 rounded-xl border border-outline-variant/40 bg-surface-container-low/35 p-3">
                 <label className="min-w-0 text-xs font-bold text-on-surface"><span className="flex items-center gap-2"><CalendarBlank size={17} weight="duotone" className="text-primary" />Session <span className="text-rose-600">*</span></span><select value={selectedSessionId} disabled={!selectedCourseId} onChange={(event) => setSelectedSessionId(event.target.value)} className="mt-2 min-h-11 w-full min-w-0 max-w-full rounded-lg border-outline-variant/60 bg-surface text-sm disabled:opacity-50"><option value="">Chọn session</option>{sessions.map((session) => <option key={session.id} value={session.id}>Session {session.sessionNo} · {session.title || "Chưa đặt tên"}</option>)}</select><span className="mt-1 block font-medium text-on-surface-variant">Vị trí hiển thị trong tiến độ.</span></label>
               </section> : <section className="flex min-w-0 items-start gap-3 rounded-xl border border-primary/20 bg-primary/5 p-3"><Rows size={19} weight="duotone" className="mt-0.5 shrink-0 text-primary" /><div><strong className="text-xs text-on-surface">Bài giao độc lập</strong><p className="mt-1 text-[11px] leading-4 text-on-surface-variant">Học viên nhận bài trong danh sách bài tập; kết quả theo dõi tại báo cáo bài giao.</p></div></section>}
               <section className="min-w-0 rounded-xl border border-outline-variant/40 bg-surface-container-low/35 p-3">
                 <label className="text-xs font-bold text-on-surface"><span className="flex items-center gap-2"><ArrowClockwise size={17} weight="duotone" className="text-primary" />Số lượt làm</span><select value={composer.maxAttempts} onChange={(event) => setComposer((current) => ({ ...current, maxAttempts: event.target.value }))} className="mt-2 min-h-11 w-full rounded-lg border-outline-variant/60 bg-surface text-sm"><option value={UNLIMITED_ASSIGNMENT_ATTEMPTS}>Không giới hạn</option>{[1, 2, 3, 5, 10].map((attempts) => <option key={attempts} value={attempts}>{attempts} lượt</option>)}</select></label>
               </section>
 
-              <fieldset className="min-w-0 rounded-xl border border-outline-variant/40 p-3"><legend className="sr-only">Hình thức làm bài</legend><div className="flex items-center gap-2 text-xs font-bold text-on-surface"><Exam size={17} weight="duotone" className="text-primary" />Hình thức làm bài</div><div className="mt-2 grid grid-cols-2 gap-2">{(["PRACTICE", "EXAM"] as const).map((mode) => <button key={mode} type="button" aria-pressed={composer.mode === mode} onClick={() => setComposer((current) => ({ ...current, mode }))} className={`min-h-14 rounded-lg border px-3 text-left transition ${composer.mode === mode ? "border-primary bg-primary/7 ring-1 ring-primary/20" : "border-outline-variant/50 hover:bg-surface-container-low"}`}><strong className="block text-sm text-on-surface">{mode === "PRACTICE" ? "Luyện tập" : "Thi thử"}</strong><span className="mt-0.5 block text-[11px] leading-4 text-on-surface-variant">{mode === "PRACTICE" ? "Linh hoạt, học từ lỗi sai" : "Mô phỏng điều kiện thi"}</span></button>)}</div></fieldset>
+              {assignmentScope === "SYSTEM" ? <section className="min-w-0 rounded-xl border border-primary/25 bg-primary/5 p-3"><span className="flex items-center gap-2 text-xs font-bold"><Exam size={17} weight="duotone" className="text-primary" />Hình thức làm bài</span><strong className="mt-2 block text-sm">Giao diện thi thật</strong><p className="mt-1 text-[11px] leading-4 text-on-surface-variant">Bắt buộc cho đề kiểm tra. Học viên không thể chuyển sang luyện tập.</p></section> : <fieldset className="min-w-0 rounded-xl border border-outline-variant/40 p-3"><legend className="sr-only">Hình thức làm bài</legend><div className="flex items-center gap-2 text-xs font-bold text-on-surface"><Exam size={17} weight="duotone" className="text-primary" />Hình thức làm bài</div><div className="mt-2 grid grid-cols-2 gap-2">{(["PRACTICE", "EXAM"] as const).map((mode) => <button key={mode} type="button" aria-pressed={composer.mode === mode} onClick={() => setComposer((current) => ({ ...current, mode }))} className={`min-h-14 rounded-lg border px-3 text-left transition ${composer.mode === mode ? "border-primary bg-primary/7 ring-1 ring-primary/20" : "border-outline-variant/50 hover:bg-surface-container-low"}`}><strong className="block text-sm text-on-surface">{mode === "PRACTICE" ? "Luyện tập" : "Thi thử"}</strong><span className="mt-0.5 block text-[11px] leading-4 text-on-surface-variant">{mode === "PRACTICE" ? "Linh hoạt, học từ lỗi sai" : "Mô phỏng điều kiện thi"}</span></button>)}</div></fieldset>}
 
               <fieldset className="min-w-0 rounded-xl border border-outline-variant/40 p-3"><legend className="sr-only">Hạn hoàn thành</legend><div className="flex items-center gap-2 text-xs font-bold text-on-surface"><Clock size={17} weight="duotone" className="text-primary" />Hạn hoàn thành <span className="text-rose-600">*</span></div><div className="mt-2 flex gap-1.5" aria-label="Chọn hạn nhanh">{([{ id: "3_DAYS", label: "3 ngày", days: 3 }, { id: "1_WEEK", label: "1 tuần", days: 7 }, { id: "2_WEEKS", label: "2 tuần", days: 14 }] as const).map((preset) => <button key={preset.id} type="button" aria-pressed={deadlinePreset === preset.id} onClick={() => setQuickDeadline(preset.days, preset.id)} className={`min-h-9 flex-1 rounded-lg border px-2 text-xs font-bold ${deadlinePreset === preset.id ? "border-primary bg-primary/8 text-primary" : "border-outline-variant/50 text-on-surface-variant hover:bg-surface-container-low"}`}>{preset.label}</button>)}</div><label className="mt-2 block"><span className="sr-only">Ngày và giờ cụ thể</span><input type="datetime-local" value={composer.closesAt} min={toDateTimeLocal(new Date())} onChange={(event) => { setDeadlinePreset("CUSTOM"); setComposer((current) => ({ ...current, closesAt: event.target.value })); }} className="min-h-11 w-full rounded-lg border-outline-variant/60 bg-surface text-sm" /></label></fieldset>
 
               <label className={`flex min-w-0 cursor-pointer items-center gap-3 rounded-xl border p-3 transition ${composer.showResultAfterSubmit ? "border-primary bg-primary/7" : "border-outline-variant/40 hover:bg-surface-container-low"}`}><span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface text-primary shadow-sm">{composer.showResultAfterSubmit ? <Eye size={18} weight="duotone" /> : <EyeSlash size={18} />}</span><span className="min-w-0 flex-1"><strong className="block text-sm text-on-surface">Xem kết quả sau nộp</strong><small className="mt-1 block text-[11px] leading-4 text-on-surface-variant">Điểm, đúng sai và giải thích.</small></span><input type="checkbox" checked={composer.showResultAfterSubmit} onChange={(event) => setComposer((current) => ({ ...current, showResultAfterSubmit: event.target.checked }))} className="size-4 shrink-0 rounded border-outline-variant text-primary focus:ring-primary" /></label>
 
-              <div className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2.5 md:col-span-2 xl:col-span-3"><CheckCircle size={19} weight="duotone" className="mt-0.5 shrink-0 text-emerald-700" /><div><strong className="text-xs text-emerald-950">Cách hoàn thành</strong><p className="mt-0.5 text-xs leading-5 text-emerald-900/80">Làm đề trực tiếp trên hệ thống hoặc nộp ảnh minh chứng nếu đã làm trên web khác hay trên giấy.</p></div></div>
+              {assignmentScope === "SYSTEM" && <label className="text-xs font-bold md:col-span-2 xl:col-span-3">Ghi chú kiểm tra<textarea value={systemInstructions} onChange={event => setSystemInstructions(event.target.value)} maxLength={2000} rows={2} placeholder="Hướng dẫn và lưu ý dành cho học viên…" className="mt-2 w-full rounded-lg border-outline-variant/60 bg-surface text-sm" /></label>}
+              <div className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2.5 md:col-span-2 xl:col-span-3"><CheckCircle size={19} weight="duotone" className="mt-0.5 shrink-0 text-emerald-700" /><div><strong className="text-xs text-emerald-950">Cách hoàn thành</strong><p className="mt-0.5 text-xs leading-5 text-emerald-900/80">{assignmentScope === "SYSTEM" ? "Làm đề trực tiếp trên hệ thống; đề được ghim đầu danh sách Luyện đề trong thời gian mở." : "Làm đề trực tiếp trên hệ thống hoặc nộp ảnh minh chứng nếu đã làm trên web khác hay trên giấy."}</p></div></div>
             </div>
             <footer className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-outline-variant/30 pt-4"><button type="button" onClick={() => setStep("SELECT")} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-outline-variant/60 px-4 text-sm font-bold text-on-surface"><CaretLeft size={16} />Quay lại chọn đề</button><button type="button" onClick={continueToConfirmation} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-5 text-sm font-extrabold text-on-primary">Kiểm tra trước khi giao<CaretRight size={16} /></button></footer>
           </div>
@@ -859,14 +887,15 @@ export function TestAssignmentWorkspace() {
             </section>
 
             <aside className="border-t border-outline-variant/30 bg-surface-container-low/35 p-4 sm:p-5 xl:border-l xl:border-t-0" aria-label="Thông tin giao bài">
-              <div className="flex items-center justify-between gap-3"><h3 className="text-sm font-extrabold text-on-surface">Lớp và cấu hình</h3><button type="button" onClick={() => setStep("CONFIGURE")} className="min-h-11 rounded-lg px-3 text-xs font-bold text-primary hover:bg-primary/8">Chỉnh sửa</button></div>
-              {selectedCourse && <article className="mt-3 flex overflow-hidden rounded-xl border border-outline-variant/40 bg-surface"><CourseArtwork course={selectedCourse} className="h-28 w-28 shrink-0" /><div className="min-w-0 flex-1 p-3"><span className="text-[11px] font-extrabold uppercase tracking-[.12em] text-primary">{selectedCourse.code}</span><h4 className="mt-1 line-clamp-2 text-sm font-extrabold text-on-surface">{selectedCourse.name}</h4><p className="mt-2 flex items-center gap-1.5 text-xs text-on-surface-variant">{assignmentScope === "SESSION" ? <><CalendarBlank size={14} />Session {selectedSession?.sessionNo} · {selectedSession?.title || "Chưa đặt tên"}</> : <><Rows size={14} />Giao nhanh, không gắn session</>}</p></div></article>}
+              <div className="flex items-center justify-between gap-3"><h3 className="text-sm font-extrabold text-on-surface">{assignmentScope === "SYSTEM" ? "Phạm vi và cấu hình" : "Lớp và cấu hình"}</h3><button type="button" onClick={() => setStep("CONFIGURE")} className="min-h-11 rounded-lg px-3 text-xs font-bold text-primary hover:bg-primary/8">Chỉnh sửa</button></div>
+              {assignmentScope !== "SYSTEM" && selectedCourse && <article className="mt-3 flex overflow-hidden rounded-xl border border-outline-variant/40 bg-surface"><CourseArtwork course={selectedCourse} className="h-28 w-28 shrink-0" /><div className="min-w-0 flex-1 p-3"><span className="text-[11px] font-extrabold uppercase tracking-[.12em] text-primary">{selectedCourse.code}</span><h4 className="mt-1 line-clamp-2 text-sm font-extrabold text-on-surface">{selectedCourse.name}</h4><p className="mt-2 flex items-center gap-1.5 text-xs text-on-surface-variant">{assignmentScope === "SESSION" ? <><CalendarBlank size={14} />Session {selectedSession?.sessionNo} · {selectedSession?.title || "Chưa đặt tên"}</> : <><Rows size={14} />Giao nhanh, không gắn session</>}</p></div></article>}
+              {assignmentScope === "SYSTEM" && <div className="mt-3 rounded-xl border border-outline-variant/35 p-3"><strong>Toàn bộ học viên</strong><p className="mt-1 text-xs">Bao gồm học viên mới trong thời gian mở đề.</p><p className="mt-2 text-xs">Mở đề: {systemOpensAt ? dateTimeLabel(dateTimePayload(systemOpensAt)) : "Ngay sau khi giao"}</p>{systemInstructions && <p className="mt-2 whitespace-pre-wrap text-sm">{systemInstructions}</p>}</div>}
               <dl className="mt-3 grid grid-cols-2 gap-2 text-sm">
-                <div className="rounded-xl border border-outline-variant/35 bg-surface p-3"><dt className="flex items-center gap-2 text-[11px] font-semibold text-on-surface-variant"><Exam size={16} weight="duotone" className="text-primary" />Hình thức</dt><dd className="mt-1.5 font-extrabold text-on-surface">{composer.mode === "PRACTICE" ? "Luyện tập" : "Thi thử"}</dd></div>
+                <div className="rounded-xl border border-outline-variant/35 bg-surface p-3"><dt className="flex items-center gap-2 text-[11px] font-semibold text-on-surface-variant"><Exam size={16} weight="duotone" className="text-primary" />Hình thức</dt><dd className="mt-1.5 font-extrabold text-on-surface">{assignmentScope === "SYSTEM" ? "Giao diện thi thật" : composer.mode === "PRACTICE" ? "Luyện tập" : "Thi thử"}</dd></div>
                 <div className="rounded-xl border border-outline-variant/35 bg-surface p-3"><dt className="flex items-center gap-2 text-[11px] font-semibold text-on-surface-variant"><ArrowClockwise size={16} weight="duotone" className="text-primary" />Số lượt</dt><dd className="mt-1.5 font-extrabold text-on-surface">{hasUnlimitedAssignmentAttempts(Number(composer.maxAttempts)) ? "Không giới hạn" : `${composer.maxAttempts} lượt`}</dd></div>
                 <div className="rounded-xl border border-outline-variant/35 bg-surface p-3"><dt className="flex items-center gap-2 text-[11px] font-semibold text-on-surface-variant"><Clock size={16} weight="duotone" className="text-primary" />Hạn hoàn thành</dt><dd className="mt-1.5 font-extrabold leading-5 text-on-surface">{dateTimeLabel(dateTimePayload(composer.closesAt))}</dd></div>
                 <div className="rounded-xl border border-outline-variant/35 bg-surface p-3"><dt className="flex items-center gap-2 text-[11px] font-semibold text-on-surface-variant"><Eye size={16} weight="duotone" className="text-primary" />Xem kết quả</dt><dd className="mt-1.5 font-extrabold text-on-surface">{composer.showResultAfterSubmit ? "Ngay sau khi nộp" : "Không"}</dd></div>
-                <div className="col-span-2 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3"><dt className="flex items-center gap-2 text-[11px] font-semibold text-emerald-800"><CheckCircle size={16} weight="duotone" />Cách hoàn thành</dt><dd className="mt-1.5 text-xs font-bold leading-5 text-emerald-950">Làm đề trên hệ thống hoặc nộp ảnh minh chứng thay thế.</dd></div>
+                <div className="col-span-2 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3"><dt className="flex items-center gap-2 text-[11px] font-semibold text-emerald-800"><CheckCircle size={16} weight="duotone" />Cách hoàn thành</dt><dd className="mt-1.5 text-xs font-bold leading-5 text-emerald-950">{assignmentScope === "SYSTEM" ? "Làm đề trực tiếp trên hệ thống." : "Làm đề trên hệ thống hoặc nộp ảnh minh chứng thay thế."}</dd></div>
               </dl>
             </aside>
           </div>
@@ -874,10 +903,12 @@ export function TestAssignmentWorkspace() {
         </section>
       )}
 
-      <section className="rounded-2xl border border-outline-variant/40 bg-surface shadow-xs" aria-labelledby="history-heading">
+      {assignmentScope === "SYSTEM" && canManageSystemTests && <SystemTestAssignmentPanel key={systemHistoryRevision} />}
+
+      {assignmentScope !== "SYSTEM" && (<section className="rounded-2xl border border-outline-variant/40 bg-surface shadow-xs" aria-labelledby="history-heading">
         <div className="flex flex-col gap-3 border-b border-outline-variant/30 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5"><div><h2 id="history-heading" className="text-base font-extrabold text-on-surface">Bài đã giao</h2><p className="mt-0.5 text-xs text-on-surface-variant">{selectedCourse ? `${selectedCourse.code} · ${selectedCourse.name}` : "Chọn khóa học ở bước Thiết lập để xem lịch sử."}</p></div><div className="flex flex-wrap items-center gap-2"><label className="relative min-w-52 flex-1"><span className="sr-only">Tìm bài đã giao</span><MagnifyingGlass size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant" /><input value={historyQuery} onChange={(event) => setHistoryQuery(event.target.value)} placeholder="Tìm bài đã giao" className="min-h-11 w-full rounded-lg border-outline-variant/60 bg-surface pl-9 text-sm" /></label><label className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-outline-variant/50 px-3 text-xs font-bold"><input type="checkbox" checked={showArchived} onChange={(event) => setShowArchived(event.target.checked)} className="rounded border-outline-variant text-primary focus:ring-primary" />Đã lưu trữ</label></div></div>
         {loadingAssignments ? <div className="grid min-h-40 place-items-center" role="status"><span className="flex items-center gap-2 text-sm font-bold text-on-surface-variant"><SpinnerGap size={18} className="animate-spin" />Đang tải lịch sử</span></div> : !selectedCourseId ? <div className="grid min-h-40 place-items-center px-6 text-center"><div><Student size={30} className="mx-auto text-primary/50" /><p className="mt-2 text-sm font-bold text-on-surface">Chưa chọn khóa học</p><p className="mt-1 text-xs text-on-surface-variant">Lịch sử sẽ hiển thị sau khi chọn nơi nhận bài.</p></div></div> : !filteredAssignments.length ? <div className="grid min-h-40 place-items-center px-6 text-center"><div><CalendarBlank size={30} className="mx-auto text-primary/50" /><p className="mt-2 text-sm font-bold text-on-surface">Chưa có bài giao phù hợp</p><p className="mt-1 text-xs text-on-surface-variant">Các đề vừa giao sẽ xuất hiện tại đây.</p></div></div> : <div className="overflow-x-auto"><table className="w-full min-w-[960px] text-left text-xs"><thead className="bg-surface-container-low text-on-surface-variant"><tr><th className="px-4 py-3">Đề đã giao</th><th className="px-3 py-3">Phạm vi</th><th className="px-3 py-3">Hình thức</th><th className="px-3 py-3">Hạn hoàn thành</th><th className="px-3 py-3">Cấu hình</th><th className="px-3 py-3">Trạng thái</th><th className="px-4 py-3 text-right">Thao tác</th></tr></thead><tbody className="divide-y divide-outline-variant/25">{filteredAssignments.map((item) => <tr key={item.id} className="hover:bg-surface-container-low/50"><td className="px-4 py-3"><strong className="block max-w-xs truncate text-sm text-on-surface">{item.testTitle}</strong><span className="text-primary">{item.versionLabel}</span></td><td className="px-3 py-3 text-on-surface-variant">{item.sessionNo ? `Session ${item.sessionNo}` : "Giao nhanh"}</td><td className="px-3 py-3 font-bold text-on-surface">{item.mode === "EXAM" ? "Thi thử" : "Luyện tập"}</td><td className="px-3 py-3 text-on-surface-variant">{dateTimeLabel(item.closesAt)}</td><td className="px-3 py-3 text-on-surface-variant">{hasUnlimitedAssignmentAttempts(item.maxAttempts) ? "Không giới hạn" : `${item.maxAttempts} lượt`}</td><td className="px-3 py-3"><StatusBadge assignment={item} /></td><td className="px-4 py-3 text-right"><span className="inline-flex flex-wrap justify-end gap-2"><button type="button" onClick={() => void openAssignmentReport(item)} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-primary/25 bg-primary/5 px-3 font-bold text-primary"><Eye size={14} />Xem báo cáo</button>{!item.archivedAt && <button type="button" disabled={archivingId === item.id} onClick={() => void archiveAssignment(item)} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 font-bold text-rose-700 disabled:opacity-50">{archivingId === item.id ? <SpinnerGap size={14} className="animate-spin" /> : <Archive size={14} />}Lưu trữ</button>}</span></td></tr>)}</tbody></table></div>}
-      </section>
+      </section> )}
 
       {reportTarget && <div className="fixed inset-0 z-[80] grid place-items-center bg-slate-950/55 p-0 sm:p-5" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setReportTarget(null); }}>
         <section role="dialog" aria-modal="true" aria-labelledby="assignment-report-title" className="flex h-[100dvh] w-full max-w-5xl flex-col overflow-hidden bg-surface shadow-2xl sm:h-auto sm:max-h-[92dvh] sm:rounded-2xl sm:border sm:border-outline-variant/45">

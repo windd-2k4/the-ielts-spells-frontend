@@ -1,7 +1,11 @@
 node_modules/
 .next/
 .next-dev/
+.next-dev-webpack/
+.next-route-probe/
 .next-qa/
+.next-qa-system-tests/
+.next-qa-system-production/
 .next*-stale-part2/
 .turbo/
 dist/

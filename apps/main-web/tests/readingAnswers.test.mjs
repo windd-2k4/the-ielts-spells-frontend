@@ -1,6 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isAnswered, answerValues, cleanDisplayText } from "../src/features/reading/readingFormat.ts";
+import { isAnswered, answerValues, canonicalReadingBooleanAnswer, cleanDisplayText, formatReadingAnswerValue } from "../src/features/reading/readingFormat.ts";
+
+test("boolean answer submissions use the server enum and display human-readable NOT GIVEN", () => {
+  for (const value of ["NOT GIVEN", "NOT_GIVEN", " not   given "]) {
+    assert.equal(canonicalReadingBooleanAnswer(value), "NOT_GIVEN");
+  }
+  assert.equal(canonicalReadingBooleanAnswer("false"), "FALSE");
+  assert.equal(canonicalReadingBooleanAnswer("yes"), "YES");
+  assert.equal(formatReadingAnswerValue("NOT_GIVEN"), "NOT GIVEN");
+});
 
 test("shared multi-choice selections do not mark unfilled numbered slots as answered", () => {
   const values = ["B"];
