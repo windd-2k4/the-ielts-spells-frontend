@@ -661,6 +661,15 @@
    Dictionary / Vocab Lookup Popover Modal ("Tra từ vựng")
    ======================================================== */
 .vocabBackdrop {
+  /* This dialog is portaled to document.body on the review screen, outside .examShell. */
+  --vocab-ink: var(--exam-ink, var(--student-text, #1e1b18));
+  --vocab-muted: var(--exam-muted, var(--student-text-muted, #6f676c));
+  --vocab-line: var(--exam-line, var(--student-border, #e8e2d5));
+  --vocab-soft: var(--exam-soft, var(--student-surface-raised, #fdfbfb));
+  --vocab-card-bg: var(--exam-card-bg, var(--student-surface, #ffffff));
+  --vocab-accent: var(--exam-accent, var(--student-accent, #894c5b));
+  --vocab-accent-soft: var(--exam-accent-soft, var(--student-accent-soft, #f7e5ea));
+  --vocab-accent-border: var(--exam-accent-border, #f4c4d0);
   position: fixed;
   inset: 0;
   z-index: 75;
@@ -676,9 +685,9 @@
   display: flex;
   flex-direction: column;
   border-radius: 16px;
-  border: 1px solid var(--exam-line);
-  background: var(--exam-card-bg);
-  color: var(--exam-ink);
+  border: 1px solid var(--vocab-line);
+  background: var(--vocab-card-bg);
+  color: var(--vocab-ink);
   box-shadow: 0 22px 54px rgba(24, 21, 24, 0.22);
   overflow: hidden;
   animation: popoverIn 160ms ease-out;
@@ -690,8 +699,8 @@
   justify-content: space-between;
   gap: 12px;
   padding: 14px 18px;
-  border-bottom: 1px solid var(--exam-line);
-  background: var(--exam-soft);
+  border-bottom: 1px solid var(--vocab-line);
+  background: var(--vocab-soft);
 }
 
 .vocabHeaderTitle {
@@ -700,11 +709,11 @@
   gap: 8px;
   font-size: 14px;
   font-weight: 800;
-  color: var(--exam-ink);
+  color: var(--vocab-ink);
 }
 
 .vocabHeaderTitle svg {
-  color: var(--exam-accent);
+  color: var(--vocab-accent);
 }
 
 .vocabCloseBtn {
@@ -713,15 +722,15 @@
   width: 32px;
   height: 32px;
   border-radius: 8px;
-  border: 1px solid var(--exam-line);
-  background: var(--exam-card-bg);
-  color: var(--exam-muted);
+  border: 1px solid var(--vocab-line);
+  background: var(--vocab-card-bg);
+  color: var(--vocab-muted);
   cursor: pointer;
 }
 
 .vocabCloseBtn:hover {
-  color: var(--exam-accent);
-  border-color: var(--exam-accent);
+  color: var(--vocab-accent);
+  border-color: var(--vocab-accent);
 }
 
 .vocabBody {
@@ -743,17 +752,17 @@
   height: 40px;
   padding: 0 12px;
   border-radius: 9px;
-  border: 1px solid var(--exam-line);
-  background: var(--exam-card-bg);
-  color: var(--exam-ink);
+  border: 1px solid var(--vocab-line);
+  background: var(--vocab-card-bg);
+  color: var(--vocab-ink);
   font-size: 14px;
   font-weight: 600;
   outline: none;
 }
 
 .vocabSearchInput:focus {
-  border-color: var(--exam-accent);
-  box-shadow: 0 0 0 3px var(--exam-accent-soft);
+  border-color: var(--vocab-accent);
+  box-shadow: 0 0 0 3px var(--vocab-accent-soft);
 }
 
 .vocabSearchBtn {
@@ -761,7 +770,7 @@
   padding: 0 14px;
   border-radius: 9px;
   border: none;
-  background: var(--exam-accent);
+  background: var(--vocab-accent);
   color: #ffffff;
   font-size: 13px;
   font-weight: 700;
@@ -779,8 +788,8 @@
 .vocabResultBox {
   padding: 14px;
   border-radius: 12px;
-  border: 1px solid var(--exam-line);
-  background: var(--exam-soft);
+  border: 1px solid var(--vocab-line);
+  background: var(--vocab-soft);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -796,20 +805,20 @@
 .vocabWordTerm {
   font-size: 18px;
   font-weight: 800;
-  color: var(--exam-ink);
+  color: var(--vocab-ink);
   line-height: 1.25;
 }
 
 .vocabWordMeta {
   margin-top: 2px;
   font-size: 12.5px;
-  color: var(--exam-muted);
+  color: var(--vocab-muted);
 }
 
 .vocabMeaning {
   font-size: 14.5px;
   font-weight: 700;
-  color: var(--exam-accent);
+  color: var(--vocab-accent);
   line-height: 1.45;
 }
 
@@ -822,23 +831,23 @@
 .vocabChip {
   padding: 3px 9px;
   border-radius: 6px;
-  border: 1px solid var(--exam-line);
-  background: var(--exam-card-bg);
+  border: 1px solid var(--vocab-line);
+  background: var(--vocab-card-bg);
   font-size: 12px;
   font-weight: 600;
-  color: var(--exam-ink);
+  color: var(--vocab-ink);
 }
 
 .vocabExample {
   font-size: 12.5px;
   line-height: 1.5;
-  color: var(--exam-ink);
+  color: var(--vocab-ink);
   padding-left: 10px;
-  border-left: 2px solid var(--exam-accent-border);
+  border-left: 2px solid var(--vocab-accent-border);
 }
 
 .vocabExampleVi {
-  color: var(--exam-muted);
+  color: var(--vocab-muted);
   margin-top: 2px;
 }
 
@@ -850,9 +859,9 @@
   width: 100%;
   height: 38px;
   border-radius: 9px;
-  border: 1px solid var(--exam-accent);
-  background: var(--exam-accent-soft);
-  color: var(--exam-accent);
+  border: 1px solid var(--vocab-accent);
+  background: var(--vocab-accent-soft);
+  color: var(--vocab-accent);
   font-size: 13px;
   font-weight: 750;
   cursor: pointer;
@@ -860,7 +869,7 @@
 }
 
 .vocabSaveFlashcardBtn:hover:not(:disabled) {
-  background: var(--exam-accent);
+  background: var(--vocab-accent);
   color: #ffffff;
 }
 
@@ -871,7 +880,7 @@
 
 .vocabStatusMsg {
   font-size: 12.5px;
-  color: var(--exam-muted);
+  color: var(--vocab-muted);
   line-height: 1.45;
 }
 
