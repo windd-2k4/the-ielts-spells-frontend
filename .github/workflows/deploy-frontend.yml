@@ -63,6 +63,7 @@ jobs:
             'NEXT_PUBLIC_API_URL=https://api.theieltsspells.io.vn/api/v1'
             'NEXT_PUBLIC_SUPABASE_URL=' + $env:MAIN_SUPABASE_URL
             'NEXT_PUBLIC_SUPABASE_ANON_KEY=' + $env:MAIN_SUPABASE_ANON_KEY
+            'NEXT_PUBLIC_AI_SPEAKING_EXAMINER_ENABLED=true'
           ) | Set-Content -LiteralPath 'apps/main-web/.env.local' -Encoding utf8
 
       - name: Deploy Main Web and Management Web
@@ -73,7 +74,7 @@ jobs:
         run: |
           $server = if ($env:DEPLOY_SERVER) { $env:DEPLOY_SERVER } else { '13.213.114.80' }
           $user = if ($env:DEPLOY_USER) { $env:DEPLOY_USER } else { 'ubuntu' }
-          ./scripts/deploy-frontend.ps1 -Server $server -RemoteUser $user -KeyPath $env:DEPLOY_KEY_PATH
+          ./scripts/deploy-frontend.ps1 -Server $server -RemoteUser $user -KeyPath $env:DEPLOY_KEY_PATH -EnableAiSpeakingExaminer
 
       - name: Remove temporary credentials
         if: always()

@@ -5,6 +5,7 @@ param(
   [string]$KeyPath = (Join-Path $env:USERPROFILE "Desktop\aws\ielts-staging-key.pem"),
   [string]$ApiUrl = "https://api.theieltsspells.io.vn/api/v1",
   [string]$Release = (Get-Date -Format "yyyyMMdd-HHmmss"),
+  [switch]$EnableAiSpeakingExaminer,
   [switch]$SkipChecks
 )
 
@@ -96,6 +97,7 @@ if (-not [Uri]::TryCreate($ApiUrl, [UriKind]::Absolute, [ref]$apiUri) -or $apiUr
 
 $supabaseUrl = Get-DotEnvValue $mainEnvPath "NEXT_PUBLIC_SUPABASE_URL"
 $supabaseAnonKey = Get-DotEnvValue $mainEnvPath "NEXT_PUBLIC_SUPABASE_ANON_KEY"
+$examinerBuildFlag = if ($EnableAiSpeakingExaminer) { "true" } else { "false" }
 if ($supabaseUrl -match 'localhost|127\.0\.0\.1' -or -not $supabaseAnonKey) {
   throw "Main Web Supabase production configuration is missing."
 }
@@ -160,7 +162,8 @@ try {
   $mainEnvironment = @(
     "NEXT_PUBLIC_API_URL=$ApiUrl",
     "NEXT_PUBLIC_SUPABASE_URL=$supabaseUrl",
-    "NEXT_PUBLIC_SUPABASE_ANON_KEY=$supabaseAnonKey"
+    "NEXT_PUBLIC_SUPABASE_ANON_KEY=$supabaseAnonKey",
+    "NEXT_PUBLIC_AI_SPEAKING_EXAMINER_ENABLED=$examinerBuildFlag"
   ) -join [Environment]::NewLine
 
   Write-Utf8File (Join-Path $stagingRoot ".env.local") ($rootEnvironment + [Environment]::NewLine)
@@ -222,6 +225,7 @@ docker build \
   --build-arg 'NEXT_PUBLIC_API_URL=$ApiUrl' \
   --build-arg 'NEXT_PUBLIC_SUPABASE_URL=$supabaseUrl' \
   --build-arg 'NEXT_PUBLIC_SUPABASE_ANON_KEY=$supabaseAnonKey' \
+  --build-arg 'NEXT_PUBLIC_AI_SPEAKING_EXAMINER_ENABLED=$examinerBuildFlag' \
   -f "`$source_dir/deploy/Dockerfile.main-web" \
   -t "ielts-main-web:`$release" \
   "`$source_dir"
