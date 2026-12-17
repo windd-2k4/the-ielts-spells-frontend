@@ -54,7 +54,7 @@
 .empty, .state, .stateError { border: 1px dashed #d8bcc5; border-radius: 12px; color: #806d74; padding: 24px; text-align: center; font-size: 13px; }
 .stateError { color: #a33d4b; }
 @media (max-width: 760px) { .portfolioHeader, .sectionHeading { align-items: stretch; flex-direction: column; } .summaryGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .summaryGrid > div:last-child { grid-column: span 2; } .criteriaGrid { grid-template-columns: 1fr; } .timelineEntry summary { align-items: flex-start; } .timelineMeta { display: none; } }
-@media print { .portfolio { color: #111; } .portfolioActions, .notice { display: none; } .portfolioHeader, .section, .summaryGrid > div, .timelineEntry { break-inside: avoid; box-shadow: none; } .timelineEntry[open] { break-inside: auto; } :global(body.print-student-portfolio *) { visibility: hidden; } :global(body.print-student-portfolio #student-sw-portfolio), :global(body.print-student-portfolio #student-sw-portfolio *) { visibility: visible; } :global(body.print-student-portfolio #student-sw-portfolio) { position: absolute; top: 0; left: 0; width: 100%; } }
+@media print { .portfolio { color: #111; } .portfolioActions, .notice { display: none; } .portfolioHeader, .section, .summaryGrid > div, .timelineEntry { break-inside: avoid; box-shadow: none; } .timelineEntry[open] { break-inside: auto; }  }
 
 
 /* ==========================================================================

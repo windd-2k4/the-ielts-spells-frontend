@@ -547,9 +547,9 @@ export default function PlacementMocktestPage() {
       <SurveyModal
         isOpen={showSurveyModal}
         initialData={{
-          targetBand: placement.targetBand,
-          examDate: placement.examDate,
-          studyHoursPerWeek: placement.studyHoursPerWeek,
+          targetBand: placement.targetBand ?? 6.5,
+          examDate: placement.examDate ?? undefined,
+          studyHoursPerWeek: placement.studyHoursPerWeek ?? 10,
         }}
         onClose={() => setShowSurveyModal(false)}
         onSubmit={handleSurveyUpdate}

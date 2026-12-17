@@ -18,7 +18,7 @@ const groups = [
   ] },
   { title: "Hành trình của bạn", items: [
     { href: "/student/roadmap", label: "Mục tiêu & lộ trình", icon: MapTrifold },
-    { href: "/student/history", label: "Tiến độ & Lịch sử làm bài", icon: ChartLineUp },
+    { href: "/student/journey?view=progress", label: "Tiến bộ học tập", icon: ChartLineUp },
   ] },
   { title: "Công cụ hỗ trợ", items: [
     { href: "/student/ai-tutor", label: "AI Tutor", icon: Robot },
@@ -41,7 +41,7 @@ export function StudentSidebar() {
           <div key={group.title} className={styles.navGroup}>
             <h2>{group.title}</h2>
             {group.items.map((item) => {
-              const active = item.href === "/student" ? pathname === "/student" || pathname === "/student/dashboard" : pathname.startsWith(item.href);
+              const active = item.href === "/student" ? pathname === "/student" || pathname === "/student/dashboard" : pathname.startsWith(item.href.split("?")[0]);
               const targetHref = item.href === "/student/courses" ? coursesHref : item.href;
               const Icon = item.icon;
               const count = item.href === "/student/assignments"
@@ -50,7 +50,6 @@ export function StudentSidebar() {
               return <Link key={item.href} href={targetHref} className={styles.navLink} aria-current={active ? "page" : undefined}>
                 <Icon size={19} weight={active ? "fill" : "regular"} /><span>{item.label}</span>
                 {!!count && <span className={styles.badge}>{count}</span>}
-                {item.href === "/student/ai-tutor" && <span className={styles.badge}>Đang phát triển</span>}
               </Link>;
             })}
           </div>

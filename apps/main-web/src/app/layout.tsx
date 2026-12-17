@@ -4,6 +4,7 @@ import type { Metadata, Viewport } from "next";
 import { Newsreader } from "next/font/google";
 import { StudentSessionProvider } from "@/features/student-auth/StudentSessionProvider";
 import { ThemeProvider } from "@/features/theme/ThemeContext";
+import { FloatingTutor } from "@/features/ai-tutor/FloatingTutor";
 
 const newsreader = Newsreader({
   subsets: ["latin", "vietnamese"],
@@ -59,7 +60,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       </head>
       <body className={newsreader.variable}>
         <ThemeProvider>
-          <StudentSessionProvider>{children}</StudentSessionProvider>
+          <StudentSessionProvider>{children}<FloatingTutor /></StudentSessionProvider>
         </ThemeProvider>
       </body>
     </html>

@@ -1,0 +1,10 @@
+import assert from "node:assert/strict";
+import { hasReachedThreshold,isProvisional,supportLabel } from "../../../packages/contracts/src/adaptive-assessment.ts";
+const two={evidenceCount:2,confirmationEvidenceThreshold:5};
+assert.equal(isProvisional(two),true);
+assert.equal(hasReachedThreshold(two,.8144),false);
+assert.equal(hasReachedThreshold({...two,evidenceCount:5},.8),true);
+assert.equal(hasReachedThreshold({...two,evidenceCount:5,confirmationEvidenceThreshold:8},.8),false);
+assert.equal(supportLabel({confidence:.1}),"Thấp");
+assert.equal(supportLabel({confidence:.5}),"Vừa");
+assert.equal(supportLabel({confidence:.9}),"Cao");

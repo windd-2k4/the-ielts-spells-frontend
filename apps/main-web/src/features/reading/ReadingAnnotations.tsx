@@ -50,6 +50,24 @@ const TOOLBAR_HALF_WIDTH = 210;
 const QUESTION_ANNOTATION_OFFSET = 1_000_000;
 const QUESTION_ANNOTATION_STRIDE = 100_000;
 
+function selectionRangeWithinElement(range: Range, element: HTMLElement) {
+  const elementRange = document.createRange();
+  elementRange.selectNodeContents(element);
+  if (
+    range.compareBoundaryPoints(Range.END_TO_START, elementRange) <= 0 ||
+    range.compareBoundaryPoints(Range.START_TO_END, elementRange) >= 0
+  ) return null;
+
+  const intersection = document.createRange();
+  const startsBeforeElement = range.compareBoundaryPoints(Range.START_TO_START, elementRange) < 0;
+  const endsAfterElement = range.compareBoundaryPoints(Range.END_TO_END, elementRange) > 0;
+  if (startsBeforeElement) intersection.setStart(elementRange.startContainer, elementRange.startOffset);
+  else intersection.setStart(range.startContainer, range.startOffset);
+  if (endsAfterElement) intersection.setEnd(elementRange.endContainer, elementRange.endOffset);
+  else intersection.setEnd(range.endContainer, range.endOffset);
+  return intersection;
+}
+
 interface ReadingQuestionTextProps {
   attemptId: string;
   sectionKey: string;
@@ -229,14 +247,19 @@ export function ReadingQuestionText({
       const selection = window.getSelection();
       if (!root || !selection || selection.rangeCount === 0 || selection.isCollapsed) return;
       const range = selection.getRangeAt(0);
-      if (!root.contains(range.commonAncestorContainer)) return;
+      // Gap fill questions render each text fragment in its own annotation
+      // surface, with answer inputs between them. Use the part of a selection
+      // that intersects this surface so text on either side of an input can
+      // still be annotated when the learner drags across the whole sentence.
+      const localRange = selectionRangeWithinElement(range, root);
+      if (!localRange) return;
 
       const startRange = document.createRange();
       startRange.selectNodeContents(root);
-      startRange.setEnd(range.startContainer, range.startOffset);
+      startRange.setEnd(localRange.startContainer, localRange.startOffset);
       const endRange = document.createRange();
       endRange.selectNodeContents(root);
-      endRange.setEnd(range.endContainer, range.endOffset);
+      endRange.setEnd(localRange.endContainer, localRange.endOffset);
       const localStart = startRange.toString().length;
       const localEnd = endRange.toString().length;
       const selectedText = text.slice(localStart, localEnd);
@@ -267,7 +290,7 @@ export function ReadingQuestionText({
         return;
       }
 
-      const rect = range.getBoundingClientRect();
+      const rect = localRange.getBoundingClientRect();
       setAnchor(nextAnchor);
       setSelectedAnnotationId(null);
       setToolbarPosition(toolbarAt(rect));
@@ -282,7 +305,7 @@ export function ReadingQuestionText({
       const selection = window.getSelection();
       if (!root || !selection || selection.isCollapsed || selection.rangeCount === 0) return false;
       const range = selection.getRangeAt(0);
-      return root.contains(range.startContainer) && root.contains(range.endContainer);
+      return selectionRangeWithinElement(range, root) !== null;
     };
     const detectQuestionSelection = (event: MouseEvent) => {
       if (event.button === 2 || !questionHasSelection()) return;
@@ -380,7 +403,7 @@ export function ReadingQuestionText({
     const selection = window.getSelection();
     if (!root || !selection || selection.rangeCount === 0 || selection.isCollapsed) return;
     const range = selection.getRangeAt(0);
-    if (!root.contains(range.commonAncestorContainer)) return;
+    if (!selectionRangeWithinElement(range, root)) return;
     event.preventDefault();
     event.stopPropagation();
     detectSelection();

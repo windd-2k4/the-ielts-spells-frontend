@@ -1,4 +1,7 @@
 "use client";
+
+import { AiAssessmentAccessNotice } from "../ai-connections/AiFeatureAccessNotice";
+import { ContextualTutor } from "@/features/ai-tutor/ContextualTutor";
 import { AttemptAnnotationsProvider } from "@/features/reading/AttemptAnnotations";
 import { VocabularySelection } from "@/features/flashcards/VocabularySelection";
 
@@ -416,6 +419,7 @@ function WritingResultContent({ attemptId }: { attemptId: string }) {
                     : "Writing Evaluation dành cho gói Pro và có hạn mức mỗi tuần. Xem gói học tập để kiểm tra quyền AI, số lượt còn lại hoặc yêu cầu nâng cấp. Bài viết của bạn được giữ nguyên."}
                 </p>
               </div>
+              <AiAssessmentAccessNotice attemptId={attemptId} skill="writing" />
               {result.aiEligible ? (
                 <button
                   type="button"
@@ -450,6 +454,7 @@ function WritingResultContent({ attemptId }: { attemptId: string }) {
 
               return (
                 <article key={task.taskKey} id={`task-${task.taskNo}`} className={styles.card}>
+                  {result.resultVisible && <ContextualTutor reference={{ type: "WRITING_SUBMISSION", resourceId: attemptId, questionKey: task.taskKey }} />}
                   {/* CARD HEADER */}
                   <header className={styles.cardHeader}>
                     <div className={styles.cardMeta}>

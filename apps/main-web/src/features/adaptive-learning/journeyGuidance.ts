@@ -1,3 +1,4 @@
+import { hasReachedThreshold } from "@ielts/contracts";
 import type {
   AdaptiveJourney,
   AdaptiveJourneyDecision,
@@ -41,7 +42,7 @@ export function journeyGuidance(
   ) {
     const before = completion.masteryBefore,
       after = completion.masteryAfter;
-    if (after >= journey.graph.threshold && before < journey.graph.threshold)
+    if ((completion.evidenceCountAfter ?? 0) >= (completion.confirmationEvidenceThreshold ?? 5) && after >= journey.graph.threshold && before < journey.graph.threshold)
       return {
         mood: "celebrating",
         title: "Một dấu mốc đáng ghi nhận!",
@@ -56,7 +57,7 @@ export function journeyGuidance(
       message: `${completion.componentName}: ${mastery(before)} trước luyện → ${mastery(after)} sau luyện. ${after < before ? "Kết quả mới cho thấy nội dung này vẫn cần củng cố. Mình cùng xem lại những câu chưa đúng nhé." : "Cùng nhìn lại bài làm rồi chọn bước tiếp theo nhé."}`,
     };
   }
-  if (!journey.profile.knowledgeStates.length)
+  if (!journey.profile.knowledgeStates.some(s => s.evidenceCount >= 2))
     return {
       mood: "empty",
       title: "Bắt đầu hành trình của riêng bạn",
@@ -64,14 +65,14 @@ export function journeyGuidance(
         "Mình chưa có bằng chứng để đánh giá. Hãy hoàn thành một bài Reading có kết quả được công bố; từ đó mình sẽ cùng bạn chọn nội dung cần luyện.",
     };
   const next = journey.nextPractice;
-  if (next)
+  if (next && next.evidenceCount >= 2)
     return {
       mood: "guiding",
       title: "Hôm nay mình luyện gì?",
-      message: `${next.componentName} đang có mức thành thạo ước lượng ${mastery(next.masteryProbability)} từ ${next.evidenceCount} câu đã trả lời. ${next.evidenceCount < 10 ? "Bằng chứng còn ít, mình cần thêm bài làm để theo dõi rõ hơn." : "Mình cùng dành thời gian củng cố nội dung này nhé."}`,
+      message: `${next.evidenceCount < (next.confirmationEvidenceThreshold ?? 5) ? "Sơ bộ: " : ""}${next.componentName} đang có mức thành thạo ước lượng ${mastery(next.masteryProbability)} từ ${next.evidenceCount} câu đã trả lời. ${next.evidenceCount < 10 ? "Bằng chứng còn ít, mình cần thêm bài làm để theo dõi rõ hơn." : "Mình cùng dành thời gian củng cố nội dung này nhé."}`,
     };
   const weak = journey.profile.knowledgeStates.filter(
-    (s) => s.masteryProbability < journey.graph.threshold,
+    (s) => s.evidenceCount >= 2 && !hasReachedThreshold(s,s.masteryProbability,journey.graph.threshold),
   );
   if (weak.length)
     return {

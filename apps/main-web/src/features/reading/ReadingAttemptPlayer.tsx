@@ -242,22 +242,24 @@ function ReadingAttemptContent({ attemptId }: { attemptId: string }) {
   const timerDeadlineRef = useRef(0);
   const workspaceRef = useRef<HTMLDivElement | null>(null);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (signal?: AbortSignal) => {
+    let navigating = false;
     setLoading(true);
     setLoadError("");
     try {
       const current = await getReadingAttempt(attemptId, "reading");
+      if (signal?.aborted) return;
       const value = current.status === "IN_PROGRESS"
         ? await resumeReadingAttempt(attemptId, "reading", isExamMode ? "EXAM" : undefined)
         : current;
+      if (signal?.aborted) return;
       if (value.status !== "IN_PROGRESS") {
         clearLocalDraft(attemptId);
         const fromPlacement = searchParams?.get("from") === "placement";
-      if (fromPlacement) {
-        router.replace("/student/placement-test/mocktest");
-      } else {
-        router.replace(`/student/reading/attempts/${attemptId}/result`);
-      }
+        router.replace(fromPlacement
+          ? "/student/placement-test/mocktest"
+          : `/student/reading/attempts/${attemptId}/result`);
+        navigating = true;
         return;
       }
       const firstQuestion = allReadingQuestions(value.sections)[0]?.question.key ?? "";
@@ -291,9 +293,9 @@ function ReadingAttemptContent({ attemptId }: { attemptId: string }) {
         window.setTimeout(() => { void flushRef.current(); }, 0);
       }
     } catch (failure) {
-      setLoadError(requestMessage(failure));
+      if (!signal?.aborted) setLoadError(requestMessage(failure));
     } finally {
-      setLoading(false);
+      if (!signal?.aborted && !navigating) setLoading(false);
     }
   }, [attemptId, router, isExamMode]);
 
@@ -311,7 +313,12 @@ function ReadingAttemptContent({ attemptId }: { attemptId: string }) {
       window.removeEventListener("offline", onOffline);
     };
   }, []);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    // A stale load must not start a second navigation during a dev remount.
+    const controller = new AbortController();
+    void load(controller.signal);
+    return () => controller.abort();
+  }, [load]);
   useEffect(() => {
     const requestPause = () => { if (!isExamMode) void pauseReadingAttempt(attemptId).catch(() => undefined); };
     const pauseTimer = () => {

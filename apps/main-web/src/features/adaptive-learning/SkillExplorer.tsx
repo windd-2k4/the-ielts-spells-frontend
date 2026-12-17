@@ -1,4 +1,6 @@
 "use client";
+import { adaptiveReasonText, adaptiveSelectionLabels } from "@ielts/contracts";
+import { hasReachedThreshold, isProvisional, supportLabel } from "@ielts/contracts";
 
 import {
   ArrowsOut,
@@ -29,10 +31,10 @@ export function SkillMeter({
   threshold: number;
   label?: string;
 }) {
-  const known = !!state && state.evidenceCount > 0;
+  const known = !!state && state.evidenceCount >= 2;
   return (
     <div
-      className={`${styles.meter} ${known ? (state.masteryProbability >= threshold ? styles.strong : styles.developing) : styles.unknown}`}
+      className={`${styles.meter} ${known ? (hasReachedThreshold(state,state.masteryProbability,threshold) ? styles.strong : styles.developing) : styles.unknown}`}
     >
       {label && <span>{label}</span>}
       <div className={styles.meterLine}>
@@ -43,13 +45,13 @@ export function SkillMeter({
             }}
           />
         </div>
-        <strong>{known ? mastery(state.masteryProbability) : "—"}</strong>
+        <strong>{known ? mastery(state.masteryProbability) : "Chưa đánh giá"}</strong>
       </div>
       <small>
         {known
-          ? state.masteryProbability >= threshold
-            ? "Đạt ngưỡng theo dõi"
-            : "Cần củng cố"
+          ? isProvisional(state) ? "Sơ bộ" : hasReachedThreshold(state,state.masteryProbability,threshold)
+            ? "Đạt ngưỡng"
+            : "Cần luyện"
           : "Chưa đánh giá"}
       </small>
     </div>
@@ -153,16 +155,16 @@ export function SkillDetail({
           </div>
         </dl>
         <p className={styles.caption}>
-          {state
-            ? `${state.evidenceCount < 10 ? "Bằng chứng còn ít; cần thêm câu trả lời để theo dõi rõ hơn. " : ""}Độ tin cậy theo số câu: ${mastery(state.confidence)}. Chỉ báo này chưa phải xác suất được hiệu chuẩn.`
-            : "Chưa có bằng chứng không đồng nghĩa với năng lực thấp. Hệ thống chưa đánh giá nội dung này."}
+          {state && state.evidenceCount >= 2
+            ? `${state.evidenceCount < 10 ? "Bằng chứng còn ít; cần thêm câu trả lời để theo dõi rõ hơn. " : ""}${isProvisional(state) ? "Sơ bộ. " : ""}Độ chắc chắn: ${supportLabel(state)}. Chỉ báo này chưa phải xác suất được hiệu chuẩn.`
+            : "Chưa đủ 2 bằng chứng không đồng nghĩa với năng lực thấp. Hệ thống chưa đánh giá nội dung này."}
         </p>
       </section>
       <section className={styles.detailSection}>
         <h3>Bước tiếp theo</h3>
         {targeted ? (
           <>
-            <p>{journey.nextPractice!.reason}</p>
+            <p>{adaptiveReasonText(journey.nextPractice!)}</p>
             <button
               className={styles.primaryButton}
               disabled={busy}
@@ -239,7 +241,7 @@ export function SkillExplorer({
         c.skill === skill &&
         c.name.toLocaleLowerCase().includes(query.toLocaleLowerCase()) &&
         (filter === "all" ||
-          (filter === "known" ? !!state?.evidenceCount : !state?.evidenceCount))
+          (filter === "known" ? (state?.evidenceCount ?? 0) >= 2 : (state?.evidenceCount ?? 0) < 2))
       );
     })
     .sort((a, b) => {
@@ -250,7 +252,7 @@ export function SkillExplorer({
       const aState = statesByCode.get(a.code),
         bState = statesByCode.get(b.code);
       const assessed =
-        Number(!!bState?.evidenceCount) - Number(!!aState?.evidenceCount);
+        Number((bState?.evidenceCount ?? 0) >= 2) - Number((aState?.evidenceCount ?? 0) >= 2);
       if (assessed) return assessed;
       return (
         (aState && bState
@@ -432,40 +434,11 @@ export function SkillExplorer({
               <g
                 transform={`translate(${view.x} ${view.y}) scale(${view.scale})`}
               >
-                {journey.graph.relations
-                  .filter(
-                    (r) =>
-                      codes.has(r.prerequisiteCode) && codes.has(r.targetCode),
-                  )
-                  .map((r) => {
-                    const from = positions.get(r.prerequisiteCode)!,
-                      to = positions.get(r.targetCode)!;
-                    return (
-                      <g
-                        key={`${r.prerequisiteCode}:${r.targetCode}:${r.relationType}`}
-                        className={styles.mapEdge}
-                      >
-                        <path
-                          d={`M${from.x} ${from.y + 40} C${from.x} ${from.y + 70},${to.x} ${to.y - 70},${to.x} ${to.y - 40}`}
-                          strokeDasharray={
-                            r.relationType === "SUPPORTS" ? "5 4" : undefined
-                          }
-                        />
-                        <title>
-                          {from.name}{" "}
-                          {r.relationType === "PREREQUISITE"
-                            ? "là tiên quyết của"
-                            : "hỗ trợ"}{" "}
-                          {to.name}
-                        </title>
-                      </g>
-                    );
-                  })}
                 {nodes.map((c) => {
                   const state = journey.profile.knowledgeStates.find(
                     (s) => s.componentCode === c.code,
                   );
-                  const known = !!state?.evidenceCount;
+                  const known = !!state && state.evidenceCount >= 2;
                   const recommended =
                     journey.nextPractice?.componentCode === c.code;
                   return (
@@ -482,7 +455,7 @@ export function SkillExplorer({
                           select(c);
                         }
                       }}
-                      className={`${styles.mapNode} ${known ? (state.masteryProbability >= journey.graph.threshold ? styles.strong : styles.developing) : styles.unknown} ${recommended ? styles.mapRecommended : ""}`}
+                      className={`${styles.mapNode} ${known ? (hasReachedThreshold(state,state.masteryProbability,journey.graph.threshold) ? styles.strong : styles.developing) : styles.unknown} ${recommended ? styles.mapRecommended : ""}`}
                       transform={`translate(${c.x} ${c.y})`}
                     >
                       <rect x="-145" y="-42" width="290" height="84" rx="14" />
@@ -515,7 +488,7 @@ export function SkillExplorer({
                         textAnchor="middle"
                       >
                         {known
-                          ? mastery(state.masteryProbability)
+                          ? `${isProvisional(state) ? "Sơ bộ · " : ""}${mastery(state.masteryProbability)}`
                           : "— Chưa đánh giá"}
                         {recommended ? " · Được đề xuất" : ""}
                       </text>
@@ -527,8 +500,7 @@ export function SkillExplorer({
             </svg>
           </div>
           <p className={styles.caption}>
-            Đường liền: tiên quyết · Nét đứt: hỗ trợ. Chỉ thể hiện quan hệ đã
-            lưu; hiện chưa dùng để khóa hoặc chọn bài. Kéo nền để di chuyển.
+            Kéo nền để di chuyển giữa các kiến thức.
             Trên điện thoại, dùng danh sách để đọc đầy đủ.
           </p>
         </>

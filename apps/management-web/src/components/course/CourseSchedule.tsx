@@ -423,6 +423,7 @@ export default function CourseSchedule({ courseId, skillPair, initialSessions }:
 
       {draft && (
         <SessionDrawer
+          courseId={courseId}
           draft={draft}
           editingId={editingId}
           drawerMode={drawerMode}

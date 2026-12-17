@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { fetchStudentPortfolio, type StudentPortfolio as StudentPortfolioData } from "../studentPortalApi";
 import styles from "./StudentPortfolio.module.css";
+import "./StudentPortfolioPrint.css";
 
 function formatDate(value: string | null) {
   if (!value) return "Chưa cập nhật";

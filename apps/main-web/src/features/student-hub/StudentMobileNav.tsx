@@ -32,7 +32,7 @@ const bottomItems = [
   { href: "/student", label: "Tổng quan", icon: SquaresFour },
   { href: "/student/assignments", label: "Bài tập", icon: BookOpenText },
   { href: "/student/practice", label: "Luyện đề", icon: PencilSimpleLine },
-  { href: "/student/history", label: "Tiến độ", icon: ChartLineUp },
+  { href: "/student/journey?view=progress", label: "Tiến độ", icon: ChartLineUp },
   { href: "/student/schedule", label: "Lịch học", icon: CalendarCheck },
 ];
 
@@ -53,12 +53,13 @@ const groups = [
     { href: "/student/history", label: "Lịch sử làm bài", icon: ClockCounterClockwise },
   ] },
   { title: "Cá nhân", items: [
-    { href: "/student/ai-tutor", label: "AI Tutor · đang phát triển", icon: Robot },
+    { href: "/student/ai-tutor", label: "AI Tutor", icon: Robot },
     { href: "/student/settings", label: "Hồ sơ của tôi", icon: UserGear },
   ] },
 ];
 
 function isCurrent(pathname: string, href: string) {
+  href=href.split("?")[0];
   return href === "/student" ? pathname === "/student" : pathname.startsWith(href);
 }
 

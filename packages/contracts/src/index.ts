@@ -285,6 +285,7 @@ export interface SaveReadingAnnotationRequest {
 
 export interface StudentReadingAttempt {
   examInterfaceRequired?: boolean;
+  adaptivePractice?: boolean;
   listeningReviewSeconds?: number | null;
   listeningAudioFinished?: boolean;
   attemptId: string;
@@ -931,6 +932,7 @@ export interface SpeakingVocabExample {
 }
 
 export interface SpeakingVocabLookupResponse {
+  aiAccess?: import("./ai-access").AiExecutionMetadata | null;
   query: string;
   direction: string;
   mainTranslation: string;
@@ -961,7 +963,10 @@ export interface ZoomAttendanceSyncStatus {
   meetingUuid: string | null;
   jobs: ZoomAttendanceJob[];
   mode: "CLOUD" | "BASIC";
+  joinUrl: string | null;
+  canCreateRoom: boolean;
 }
+export type { ZoomConnectionSettings, ZoomConnectionUpdate, ZoomSessionRoom } from "./zoom";
 export interface ZoomLocalChatTicket {
   token: string;
   jobId: string;
@@ -980,3 +985,13 @@ export * from "@ielts/contracts/adaptive-learning";
 
 export type * from "./vocabulary";
 export type { SystemTestAssignment, CreateSystemTestAssignment, SystemTestStudentResult } from "./system-tests";
+
+export * from "@ielts/contracts/adaptive-assessment";
+
+export * from "@ielts/contracts/adaptive-reason";
+
+export * from "@ielts/contracts/ai-access";
+
+export type * from "./ai-conversations";
+export type * from "./tutor-adaptive";
+export type * from "./tutor-tools";

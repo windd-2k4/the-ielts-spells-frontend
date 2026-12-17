@@ -1,0 +1,17 @@
+.analysis { color: var(--student-text); font-size: 12px; line-height: 1.55; }
+.analysis header { display: grid; gap: 2px; }
+.analysis header span, .analysis small { color: var(--student-text-muted); }
+.analysis p { margin: 6px 0; }
+.analysis a { color: var(--student-accent); text-decoration: underline; }
+.analysis summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; border-top: 1px solid var(--student-border); }
+.skills { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
+.skills > div { display: flex; flex-direction: column; padding: 10px; background: var(--student-surface-raised); border-radius: 10px; border: 1px solid var(--student-border); }
+.skills b { font-size: 16px; margin-top: 3px; }
+.chart { display: flex; height: 92px; align-items: flex-end; gap: 2px; border-bottom: 1px solid var(--student-border); margin: 8px 0; }
+.chart span { flex: 1; min-width: 1px; background: var(--student-accent); border-radius: 2px 2px 0 0; }
+.analysis figure { margin: 8px 0; }
+.table { overflow: auto; max-height: 200px; margin-bottom: 10px; }
+.table table { width: 100%; border-collapse: collapse; text-align: left; font-variant-numeric: tabular-nums; }
+.table th, .table td { padding: 6px; border-bottom: 1px solid var(--student-border); }
+.table caption { text-align: left; margin: 4px 0; }
+@media (max-width: 700px) { .skills { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

@@ -27,12 +27,18 @@ export type Graph = {
 export type Policy = {
   modelVersion: string;
   threshold: number;
-  retainedWeight: number;
-  evidenceWeight: number;
+  retainedWeight: number | null;
+  evidenceWeight: number | null;
   confidenceEvidenceCap: number;
   selectionRule: string;
   prerequisitesAffectSelection: boolean;
   editable: boolean;
+  parameters: {algorithm:string;initialAlpha:number;minimumAlpha:number;decay:number;guessRates:Record<string,number>;typeWeights:Record<string,number>};
+  confidenceKind: string;
+  minimumAssessmentEvidence: number;
+  confirmationEvidenceThreshold: number;
+  assessmentPolicyVersion: string;
+  availableVersions: string[];
 };
 export type Overview = {
   enabled: boolean;
@@ -79,6 +85,9 @@ export type Question = {
   explicit: boolean;
 };
 export type MatrixState = {
+  modelVersion?: string;
+  confirmationEvidenceThreshold?: number;
+  assessmentStatus?: "UNASSESSED" | "PROVISIONAL" | "ASSESSED";
   learnerId: string;
   componentCode: string;
   mastery: number;
@@ -96,6 +105,7 @@ export type Evidence = {
   componentCode: string | null;
   correct: boolean | null;
   answered: boolean;
+  source: string;
   occurredAt: string;
 };
 export type Decision = {
@@ -104,11 +114,14 @@ export type Decision = {
   componentName: string;
   title: string;
   reason: string;
+  reasonDetails?: import("@ielts/contracts").AdaptiveReason | null;
   status: string;
   decisionSource: string;
   modelVersion: string;
   masteryAtDecision: number;
   confidenceAtDecision: number;
+  confirmationEvidenceThreshold?: number;
+  evidenceCountAtDecision?: number;
   durationMinutes: number | null;
   difficulty: string | null;
   sourceAttemptId: string | null;
@@ -134,8 +147,8 @@ export type Audit = {
 export type Simulation = {
   modelVersion: string;
   threshold: number;
-  retainedWeight: number;
-  evidenceWeight: number;
+  retainedWeight: number | null;
+  evidenceWeight: number | null;
   steps: {
     step: number;
     correct: boolean | null;
@@ -143,6 +156,9 @@ export type Simulation = {
     confidence: number;
     evidenceCount: number;
     eligible: boolean;
+    confirmationEvidenceThreshold?: number;
+    assessmentStatus?: string;
+    thresholdReached?: boolean;
   }[];
   activityTitle: string | null;
   componentActive: boolean;

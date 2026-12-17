@@ -1,4 +1,6 @@
 "use client";
+
+import { AiAssessmentAccessNotice } from "../ai-connections/AiFeatureAccessNotice";
 import { AttemptAnnotationsProvider } from "@/features/reading/AttemptAnnotations";
 import { VocabularySelection } from "@/features/flashcards/VocabularySelection";
 
@@ -1460,6 +1462,7 @@ export function SpeakingExaminerPlayer({ attemptId }: SpeakingExaminerPlayerProp
 
     <AttemptAnnotationsProvider attemptId={attemptId}>
     <main className={styles.workspace}>
+      <details><summary>Nguồn AI và hạn mức</summary><AiAssessmentAccessNotice attemptId={attemptId} skill="speaking" examiner /></details>
       <audio ref={promptAudioRef} src={promptUrl || undefined} onEnded={handlePromptEnded} onPause={() => setPromptPlaying(false)} className={styles.hiddenAudio} />
 
       {error ? <div className={styles.errorBanner} role="alert"><WarningCircle size={18} weight="fill" /><span>{error}</span><button type="button" onClick={() => setError("")} aria-label="Đóng"><X size={15} /></button></div> : null}

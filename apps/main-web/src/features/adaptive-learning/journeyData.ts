@@ -21,7 +21,7 @@ export const journeyDate = (value: string) =>
   });
 export function useJourneyRequest<T>(
   path: string | null,
-  revision = 0,
+  revision: string | number = 0,
   method = "GET",
 ) {
   const [data, setData] = useState<T>();

@@ -1,3 +1,4 @@
+import { isProvisional } from "@ielts/contracts";
 import {
   ArrowLeft,
   ArrowRight,
@@ -119,7 +120,7 @@ export function AdaptiveKnowledgeMapPage({ embedded = false, learnerStates = [] 
                     <span className="rounded-full bg-primary-container/15 px-3 py-1 text-xs font-bold text-primary">{component.skill}</span>
                   </div>
                   <p className="mt-4 min-h-10 text-sm leading-6 text-on-surface-variant">{component.description ?? "Chưa có mô tả."}</p>
-                  {embedded && <p className="mt-2 text-sm font-semibold text-primary">{learnerStates.some(state => state.componentCode === component.code) ? `Học viên: ${Math.round(learnerStates.find(state => state.componentCode === component.code)!.masteryProbability * 100)}% thành thạo ước lượng` : "Học viên chưa có bằng chứng cho kỹ năng này"}</p>}
+                  {embedded && <p className="mt-2 text-sm font-semibold text-primary">{learnerStates.some(state => state.componentCode === component.code && state.evidenceCount >= 2) ? `Học viên: ${isProvisional(learnerStates.find(state => state.componentCode===component.code)) ? "Sơ bộ · " : ""}${Math.round(learnerStates.find(state => state.componentCode === component.code)!.masteryProbability * 100)}% thành thạo ước lượng` : "Chưa đánh giá: cần ít nhất 2 bằng chứng"}</p>}
                   <dl className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
                     <Count label="Dạng câu" value={component.questionTypeMappings} warning={component.questionTypeMappings === 0} />
                     <Count label="Câu hỏi" value={component.questionMappings} />

@@ -12,6 +12,17 @@ These tests verify actual browser rendering, validation, navigation and handling
 of controlled API responses. They do not certify backend authorization,
 persistence, email delivery or a complete browser-to-database workflow.
 
+The opt-in `goal-gap-main-web.spec.ts` is an exception for goal/gap
+requests: it forwards them to the disposable backend started with
+`GOAL_GAP_BROWSER_QA=true mvn -Dtest=GoalGapBrowserTests#serveGoalGap test` in the
+backend repository. Wait for `target/goal-gap-browser/ready.json`, then set
+`GOAL_GAP_READY_FILE` to that absolute path and run the spec with
+`E2E_MAIN_ONLY=1` using `playwright.system-tests.config.ts`. Create
+`target/goal-gap-browser/done` after the run to stop the server. The backend uses
+PostgreSQL Testcontainers, test-only JWTs and a test-only tampering endpoint.
+It seeds the verified snapshot; it does not perform all five placement exams.
+Other portal and authentication requests remain fixtures. Production is not used.
+
 HTML, JSON, JUnit, screenshots, videos and traces are written under
 `test-results/e2e`, or `E2E_RESULTS_DIR` when supplied. Install a browser with
 `pnpm exec playwright install chrome` if Chrome is unavailable.

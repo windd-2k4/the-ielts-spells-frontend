@@ -1,4 +1,5 @@
 "use client";
+import { adaptiveReasonText, adaptiveSelectionLabels } from "@ielts/contracts";
 
 import {
   ArrowRight,
@@ -7,7 +8,8 @@ import {
   Sparkle,
   WarningCircle,
 } from "@phosphor-icons/react";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { apiFetch } from "@/lib/api";
 import { useCallback, useEffect, useState } from "react";
 import {
   acceptAdaptiveRecommendation,
@@ -23,6 +25,8 @@ const difficultyLabels = {
 } as const;
 
 export function AdaptiveRecommendationCard() {
+  const router=useRouter();
+  const [starting,setStarting]=useState(false);
   const [recommendation, setRecommendation] = useState<AdaptiveRecommendation>();
   const [error, setError] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
@@ -69,7 +73,7 @@ export function AdaptiveRecommendationCard() {
         <h2 id="adaptive-recommendation-title" className={styles.title}>
           {recommendation.title}
         </h2>
-        <p className={styles.reason}>{recommendation.reason}</p>
+        <p className={styles.reason}>{recommendation.evidenceCount >= 2 ? adaptiveReasonText(recommendation) : "Chưa đánh giá kiến thức: cần ít nhất 2 bằng chứng."}</p>
         <div className={styles.metaRow} aria-label="Thông tin bài được đề xuất">
           {recommendation.durationMinutes ? (
             <span className={styles.meta}><Clock size={15} />{recommendation.durationMinutes} phút</span>
@@ -78,18 +82,18 @@ export function AdaptiveRecommendationCard() {
             <span className={styles.meta}>{difficultyLabels[recommendation.difficulty]}</span>
           ) : null}
           <span className={styles.meta}>
-            <ChartLineUp size={15} />{recommendation.componentName}: {mastery}%
+            <ChartLineUp size={15} />{recommendation.evidenceCount < (recommendation.confirmationEvidenceThreshold ?? 5) && recommendation.evidenceCount >= 2 ? "Sơ bộ · " : ""}{recommendation.componentName}: {recommendation.evidenceCount >= 2 ? `${mastery}%` : "Chưa đánh giá"}
           </span>
           <span className={styles.meta}>{recommendation.evidenceCount} bằng chứng</span>
         </div>
       </div>
-      <Link
-        className={styles.action}
-        href={recommendation.href}
-        onClick={() => void acceptAdaptiveRecommendation(recommendation.id)}
-      >
-        Bắt đầu luyện tập <ArrowRight size={17} weight="bold" />
-      </Link>
+      <button type="button" className={styles.action} disabled={starting} onClick={()=>{
+        setStarting(true);
+        void apiFetch<{href:string}>(`/student/adaptive-learning/recommendations/${recommendation.id}/start`,{method:"POST"})
+          .then(result=>router.push(result.href)).catch(()=>setError(true)).finally(()=>setStarting(false));
+      }}>
+        {starting ? "Đang mở bài…" : "Bắt đầu luyện tập"} <ArrowRight size={17} weight="bold" />
+      </button>
     </section>
   );
 }

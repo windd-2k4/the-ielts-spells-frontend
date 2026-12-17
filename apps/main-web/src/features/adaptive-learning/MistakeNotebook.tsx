@@ -1,4 +1,6 @@
 "use client";
+import { ContextualTutor } from "@/features/ai-tutor/ContextualTutor";
+import { adaptiveReasonText, adaptiveSelectionLabels } from "@ielts/contracts";
 
 import { BookOpenText, CaretRight, NotePencil, ListChecks, Checks, TreeStructure, MapPin, TextAlignLeft } from "@phosphor-icons/react";
 import Link from "next/link";
@@ -90,11 +92,11 @@ const groupings: { id: AdaptiveMistakeGrouping; title: string }[] = [
   { id: "SKILL", title: "Theo kỹ năng" },
 ];
 
-function MistakeIllustration({ label }: { label: string }) {
+export function MistakeIllustration({ label, skill = "READING" }: { label: string; skill?: string }) {
   const text = label.toLocaleLowerCase("vi");
   const kind = /true|false|tfng|đúng|quan điểm/.test(text) ? "check" : /diagram|sơ đồ/.test(text) ? "diagram" : /multiple|nhiều|chọn/.test(text) ? "choice" : /detail|information|thông tin|vị trí/.test(text) ? "find" : "reading";
   const Icon = kind === "check" ? Checks : kind === "diagram" ? TreeStructure : kind === "choice" ? ListChecks : kind === "find" ? MapPin : TextAlignLeft;
-  return <span className={styles.noteIllustration} data-kind={kind} aria-hidden="true"><span className={styles.notePaper}><Icon size={30} weight="duotone" /><i /><i /><small>{kind === "check" ? "T / F / NG" : kind === "choice" ? "A · B · C" : kind === "diagram" ? "01 → 02" : kind === "find" ? "TÌM Ý" : "READING"}</small></span></span>;
+  return <span className={styles.noteIllustration} data-kind={kind} aria-hidden="true"><span className={styles.notePaper}><Icon size={30} weight="duotone" /><i /><i /><small>{kind === "check" ? "T / F / NG" : kind === "choice" ? "A · B · C" : kind === "diagram" ? "01 → 02" : kind === "find" ? "TÌM Ý" : skill}</small></span></span>;
 }
 
 export function MistakeNotebook({
@@ -345,6 +347,7 @@ function MistakeReview({
       {review.data &&
         (review.data.resultVisible ? (
           <>
+            <ContextualTutor reference={{ type: "MISTAKE_ITEM", resourceId: mistake.attemptId, questionKey: mistake.questionKey }} />
             <section className={styles.detailSection}>
               <span className={styles.eyebrow}>
                 {mistake.testTitle} · {journeyDate(mistake.submittedAt)}
@@ -399,7 +402,7 @@ function MistakeReview({
             {journey.nextPractice?.componentCode === mistake.componentCode && (
               <section className={styles.detailSection}>
                 <h3>Luyện tập tiếp theo</h3>
-                <p>{journey.nextPractice.reason}</p>
+                <p>{adaptiveReasonText(journey.nextPractice)}</p>
                 <button
                   className={styles.primaryButton}
                   onClick={start}

@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import {
   Bell,
   BookOpenText,
@@ -60,6 +62,7 @@ export function SettingsSidebar({
 }: SettingsSidebarProps) {
   return (
     <>
+      <Link href="/student/settings/ai-connections" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold underline md:hidden">Kết nối AI cá nhân</Link>
       {/* Mobile / Tablet horizontal scroll tabs */}
       <nav
         aria-label="Danh mục cài đặt tài khoản"
@@ -92,6 +95,7 @@ export function SettingsSidebar({
       {/* Desktop sticky sidebar */}
       <aside className="hidden md:block w-[248px] shrink-0">
         <div className="sticky top-24 space-y-6">
+          <Link href="/student/settings/ai-connections" className="flex min-h-11 items-center px-3 text-sm font-semibold underline">Kết nối AI cá nhân</Link>
           <nav aria-label="Danh mục cài đặt tài khoản" className="space-y-5">
             {SIDEBAR_GROUPS.map((group) => (
               <div key={group.group} className="space-y-1.5">

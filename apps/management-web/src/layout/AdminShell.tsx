@@ -77,7 +77,7 @@ const navSections: Array<{ title: string; items: Array<{ to: string; label: stri
   {
     title: "NỘI DUNG ĐÀO TẠO",
     items: [
-      { to: "/adaptive-learning", label: "Adaptive Learning Studio", icon: Graph, roles: ["admin", "admissions"] },
+      { to: "/adaptive-learning", label: "Adaptive Learning Studio", icon: Graph, roles: ["admin", "teacher", "admissions"] },
       { to: "/library", label: "Kho học liệu", icon: Books, roles: ["admin", "teacher"] },
       { to: "/cms", label: "Nội dung truyền thông", icon: Megaphone, roles: ["admin", "social_media"] },
     ],
