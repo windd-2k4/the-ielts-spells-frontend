@@ -1,9 +1,17 @@
+import type { AdaptiveReason } from "./adaptive-reason";
 export interface AdaptiveKnowledgeState {
   componentCode: string;
   componentName: string;
   skill: string;
   masteryProbability: number;
+  /** Compatibility alias; not a calibrated probability. */
   confidence: number;
+  evidenceSupportScore?: number;
+  confidenceKind?: "EVIDENCE_SUPPORT_NOT_CALIBRATED";
+  assessmentStatus?: "UNASSESSED" | "PROVISIONAL" | "ASSESSED";
+  confirmationEvidenceThreshold?: number;
+  thresholdReached?: boolean;
+  evidenceSupportLevel?: "LOW" | "MEDIUM" | "HIGH";
   evidenceCount: number;
   correctCount: number;
   modelVersion: string;
@@ -15,6 +23,7 @@ export interface AdaptiveRecommendationHistory {
   componentCode: string;
   title: string;
   reason: string;
+  reasonDetails?: AdaptiveReason | null;
   status: "ACTIVE" | "SUPERSEDED" | "ACCEPTED" | "COMPLETED" | "DISMISSED";
   sourceAttemptId: string;
   modelVersion: string;
@@ -30,9 +39,11 @@ export interface AdaptiveRecommendationHistory {
 
 export interface AdaptiveLearnerProfile {
   enabled: boolean;
+  selection?: {status:string;policyVersion:string;skippedContent:AdaptiveReason["skippedContent"]};
   learnerId: string;
   knowledgeStates: AdaptiveKnowledgeState[];
   recommendations: AdaptiveRecommendationHistory[];
+  omissionMetrics?: {componentCode:string;componentName:string;presentedCount:number;unansweredCount:number;unansweredRate:number}[];
   recentMistakes: Array<{
     attemptId: string;
     testTitle: string;
@@ -70,16 +81,27 @@ export interface AdaptiveJourneySkill {
   active: boolean;
 }
 export interface AdaptiveJourney {
+  priorities: AdaptiveReason[];
+  dueReview: string[];
+  weeklyProgress: {weekStart:string;weekEnd:string;gradedReadingAttempts:number;completedMicroPractices:number;timeZone:string};
   profile: AdaptiveLearnerProfile;
   nextPractice: {
     id: string;
     componentCode: string;
     componentName: string;
     masteryProbability: number;
-    confidence: number;
-    evidenceCount: number;
+    /** Compatibility alias; not a calibrated probability. */
+  confidence: number;
+  evidenceSupportScore?: number;
+  confidenceKind?: "EVIDENCE_SUPPORT_NOT_CALIBRATED";
+  assessmentStatus?: "UNASSESSED" | "PROVISIONAL" | "ASSESSED";
+    confirmationEvidenceThreshold?: number;
+  thresholdReached?: boolean;
+  evidenceSupportLevel?: "LOW" | "MEDIUM" | "HIGH";
+  evidenceCount: number;
     title: string;
     reason: string;
+  reasonDetails?: AdaptiveReason | null;
     durationMinutes: number | null;
     difficulty: string | null;
     href: string;
@@ -134,11 +156,16 @@ export interface AdaptiveJourneyDecision {
   componentName: string;
   title: string;
   reason: string;
+  reasonDetails?: AdaptiveReason | null;
   status: string;
   decisionSource: string;
   modelVersion: string;
   masteryAtDecision: number;
   confidenceAtDecision: number;
+  confirmationEvidenceThreshold?: number | null;
+  evidenceCountAfter?: number | null;
+  evidenceCountAtDecision?: number | null;
+  assessmentPolicyVersion?: string;
   durationMinutes: number | null;
   difficulty: string | null;
   sourceAttemptId: string | null;

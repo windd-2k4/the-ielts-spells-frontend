@@ -157,7 +157,7 @@ export function StudentTopbar({ onToggleMobileMenu }: StudentTopbarProps) {
 
           <nav className={styles.nav} aria-label="Điều hướng chính của góc học tập">
             {NAV_ITEMS.map((item) => {
-              const active = item.href === "/student" ? pathname === "/student" : pathname.startsWith(item.href);
+              const active = item.href === "/student" ? pathname === "/student" : pathname.startsWith(item.href.split("?")[0]);
               const targetHref = item.href === "/student/courses" ? coursesHref : item.href;
               const Icon = item.icon;
               const count = item.href === "/student/assignments"

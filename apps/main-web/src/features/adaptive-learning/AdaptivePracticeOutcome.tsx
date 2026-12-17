@@ -50,7 +50,7 @@ export function AdaptivePracticeOutcome({ attemptId }: { attemptId: string }) {
       </div>
       <Link
         className={styles.primaryButton}
-        href={`/student/journey?view=progress&attemptId=${attemptId}`}
+        href={`/student/journey?view=progress&tab=history&attemptId=${attemptId}`}
       >
         Xem cập nhật cùng Spellie →
       </Link>

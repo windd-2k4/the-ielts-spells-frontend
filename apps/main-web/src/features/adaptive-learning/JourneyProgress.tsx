@@ -1,6 +1,8 @@
 "use client";
+import { adaptiveReasonText, adaptiveSelectionLabels } from "@ielts/contracts";
 
 import { ArrowRight, Check, Flag, MapTrifold, Play, Star } from "@phosphor-icons/react";
+import { hasReachedThreshold } from "@ielts/contracts";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useState } from "react";
@@ -39,10 +41,10 @@ export function JourneyProgress({ journey }: { journey: AdaptiveJourney }) {
       r.status === "COMPLETED",
   );
   const known = journey.profile.knowledgeStates.filter(
-    (s) => s.evidenceCount > 0,
+    (s) => s.evidenceCount >= 2,
   );
   const stages = [...rows].filter((r) => r.status === "COMPLETED" || r.status === "ACTIVE").sort((a, b) => Date.parse(a.completedAt ?? a.createdAt) - Date.parse(b.completedAt ?? b.createdAt));
-  const reached = known.filter((s) => s.masteryProbability >= journey.graph.threshold).length;
+  const reached = known.filter((s) => hasReachedThreshold(s,s.masteryProbability,journey.graph.threshold)).length;
   return (
     <section className={styles.progress}>
       <header className={styles.sectionHeading}>
@@ -62,7 +64,7 @@ export function JourneyProgress({ journey }: { journey: AdaptiveJourney }) {
               <ol className={styles.questPath} aria-label="Các chặng luyện tập">
                 {stages.map((r) => {
                   const done = r.status === "COMPLETED";
-                  const milestone = done && r.masteryBefore != null && r.masteryAfter != null && r.masteryBefore < journey.graph.threshold && r.masteryAfter >= journey.graph.threshold;
+                  const milestone = (r.evidenceCountAfter ?? 0) >= (r.confirmationEvidenceThreshold ?? 5) && done && r.masteryBefore != null && r.masteryAfter != null && r.masteryBefore < journey.graph.threshold && r.masteryAfter >= journey.graph.threshold;
                   return <li key={r.id} className={`${styles.questStop} ${done ? styles.questDone : styles.questCurrent}`}>
                     <span className={styles.questNode} aria-hidden="true">{milestone ? <Star size={25} weight="fill" /> : done ? <Check size={26} weight="bold" /> : <Play size={22} weight="fill" />}</span>
                     <article className={styles.questCard}>
@@ -71,7 +73,7 @@ export function JourneyProgress({ journey }: { journey: AdaptiveJourney }) {
                       {done && r.masteryBefore != null && r.masteryAfter != null && <div className={styles.questScore}><span>Trước <strong>{mastery(r.masteryBefore)}</strong></span><ArrowRight size={16} /><span>Sau <strong>{mastery(r.masteryAfter)}</strong></span><b>{r.masteryAfter === r.masteryBefore ? "Giữ mức đánh giá" : `${r.masteryAfter > r.masteryBefore ? "+" : ""}${((r.masteryAfter-r.masteryBefore)*100).toLocaleString("vi-VN",{maximumFractionDigits:2})} điểm %`}</b></div>}
                       {done && (r.masteryBefore == null || r.masteryAfter == null) && <p className={styles.caption}>Chặng này chưa có đủ dữ liệu so sánh trước và sau.</p>}
                       {milestone && <div className={styles.questMilestone}><Star size={16} weight="fill" />Đã đạt mức {mastery(journey.graph.threshold)} sau bài luyện này</div>}
-                      <div className={styles.questCardActions}><details><summary>{done ? "Xem lại gợi ý" : "Vì sao luyện bài này?"}</summary><p>{r.reason}</p></details>{done && r.practiceAttemptId ? <Link className={styles.inlineLink} href={`/student/reading/attempts/${r.practiceAttemptId}/result`}>Xem kết quả →</Link> : !done ? <Link className={styles.inlineLink} href="/student/journey?view=practice">Đến bài luyện →</Link> : null}</div>
+                      <div className={styles.questCardActions}><details><summary>{done ? "Xem lại gợi ý" : "Vì sao luyện bài này?"}</summary><p>{adaptiveReasonText(r)}</p></details>{done && r.practiceAttemptId ? <Link className={styles.inlineLink} href={`/student/reading/attempts/${r.practiceAttemptId}/result`}>Xem kết quả →</Link> : !done ? <Link className={styles.inlineLink} href="/student/journey?view=practice">Đến bài luyện →</Link> : null}</div>
                     </article>
                   </li>;
                 })}
@@ -87,7 +89,7 @@ export function JourneyProgress({ journey }: { journey: AdaptiveJourney }) {
           <div className={styles.questStat}><Flag size={20} /><strong>{known.length - reached}</strong><span>Nội dung cần luyện thêm</span></div>
           <div className={styles.questStat}><MapTrifold size={20} /><strong>{journey.graph.components.filter((c) => !known.some((s) => s.componentCode === c.code)).length}</strong><span>Nội dung chưa được đánh giá</span></div>
           <p className={styles.caption}>Phần trăm là mức đánh giá hiện tại, không phải điểm kinh nghiệm hay band IELTS. Các chặng chỉ xuất hiện khi có bài luyện thật.</p>
-          <Link className={styles.button} href="/student/journey?view=skills">Khám phá bản đồ kỹ năng</Link>
+          <Link className={styles.button} href="/student/journey?view=progress">Xem kiến thức</Link>
         </aside>
       </div>
     </section>

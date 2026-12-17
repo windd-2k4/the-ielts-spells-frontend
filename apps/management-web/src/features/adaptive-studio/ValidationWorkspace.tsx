@@ -14,6 +14,8 @@ import {
 } from "./studio";
 import { DataState, Inspector, Pagination, Technical } from "./StudioUi";
 
+const tracePercent = (value: number | null | undefined) => value == null ? "—" : `${(value * 100).toLocaleString("vi-VN", {maximumFractionDigits:2})}%`;
+
 export function ValidationWorkspace({
   graph,
   policy,
@@ -25,6 +27,9 @@ export function ValidationWorkspace({
   const [mastery, setMastery] = useState("50");
   const [evidence, setEvidence] = useState("0");
   const [answers, setAnswers] = useState("Đúng, Sai, Đúng, Đúng, Đúng");
+  const [version,setVersion] = useState(policy.modelVersion);
+  const [questionType,setQuestionType] = useState("TRUE_FALSE_NOT_GIVEN");
+  const [recent,setRecent] = useState("");
   const [result, setResult] = useState<Simulation>();
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -39,12 +44,18 @@ export function ValidationWorkspace({
       setError("Nhập Đúng hoặc Sai, phân cách bằng dấu phẩy (tối đa 200 câu).");
       return;
     }
+    if (recent.trim() && recent.split(/[,;\n]+/).some(x => !["đúng","sai","1","0"].includes(x.trim().toLocaleLowerCase()))) {
+      setError("Kết quả gần đây phải là Đúng hoặc Sai."); return;
+    }
     setBusy(true);
     try {
       const value = await apiFetch<Simulation>(`${studio}/simulate`, {
         method: "POST",
         body: JSON.stringify({
           componentCode: component,
+          modelVersion: version,
+          questionTypes: parts.map(() => questionType),
+          initialRecentOutcomes: recent.trim() ? recent.split(/[,;\n]+/).map(x => x.trim() === "1" || x.trim().toLocaleLowerCase() === "đúng") : [],
           initialMastery: Number(mastery) / 100,
           initialEvidenceCount: Number(evidence),
           answers: parts.map((p) => p === "đúng" || p === "1"),
@@ -68,6 +79,10 @@ export function ValidationWorkspace({
           ghi dữ liệu học viên.
         </p>
         <form className="as-form" onSubmit={run}>
+          <label>Phiên bản policy<select value={version} onChange={e=>setVersion(e.target.value)}>{(policy.availableVersions ?? [policy.modelVersion]).map(v=><option key={v}>{v}</option>)}</select></label>
+          <label>Dạng câu<select value={questionType} onChange={e=>setQuestionType(e.target.value)}>{["TRUE_FALSE_NOT_GIVEN","YES_NO_NOT_GIVEN","MULTIPLE_CHOICE","SENTENCE_COMPLETION","MATCHING_HEADINGS"].map(t=><option key={t}>{t}</option>)}</select></label>
+          <label>Kết quả gần đây ban đầu (Đúng/Sai, tối đa 10 câu)<input value={recent} onChange={e=>setRecent(e.target.value)} /></label>
+
           <label>
             Đơn vị kiến thức
             <select
@@ -138,9 +153,9 @@ export function ValidationWorkspace({
         </form>
         <dl className="as-inspector-section">
           <dt>Giữ trạng thái cũ</dt>
-          <dd>{percent(policy.retainedWeight)}</dd>
+          <dd>{policy.retainedWeight == null ? "Thay đổi theo bằng chứng" : percent(policy.retainedWeight)}</dd>
           <dt>Trọng số kết quả mới</dt>
-          <dd>{percent(policy.evidenceWeight)}</dd>
+          <dd>{policy.evidenceWeight == null ? "Theo policy và dạng câu" : percent(policy.evidenceWeight)}</dd>
           <dt>Ngưỡng đề xuất</dt>
           <dd>{percent(policy.threshold)}</dd>
         </dl>
@@ -149,9 +164,9 @@ export function ValidationWorkspace({
         <div className="as-section-heading">
           <div>
             <h2>Diễn biến thành thạo theo bằng chứng</h2>
-            <p>p mới = 0,8 × p cũ + 0,2 × kết quả (đúng = 1, sai = 0)</p>
+            <p>Hệ số học và mức giảm ảnh hưởng đoán mò theo policy được chọn. Chỉ số hỗ trợ bằng chứng không phải xác suất hiệu chuẩn.</p>
           </div>
-          <span>{policy.modelVersion}</span>
+          <span>{result?.modelVersion ?? version}</span>
         </div>
         {!result ? (
           <div className="as-state">
@@ -169,11 +184,11 @@ export function ValidationWorkspace({
               </div>
               <div>
                 <span>Thành thạo</span>
-                <strong>{percent(current?.mastery)}</strong>
+                <strong>{current && current.evidenceCount >= 2 ? `${current.assessmentStatus === "PROVISIONAL" ? "Sơ bộ · " : ""}${tracePercent(current.mastery)}` : "Chưa đánh giá"}</strong>
               </div>
               <div>
-                <span>Độ tin cậy</span>
-                <strong>{percent(current?.confidence)}</strong>
+                <span>Chỉ số hỗ trợ bằng chứng</span>
+                <strong>{current && current.evidenceCount >= 2 ? tracePercent(current.confidence) : "Chưa đủ bằng chứng"}</strong>
               </div>
               <div>
                 <span>Đủ điều kiện xét đề xuất</span>
@@ -205,22 +220,22 @@ export function ValidationWorkspace({
               ))}
               <polyline
                 points={result.steps
-                  .slice(0, step + 1)
+                  .slice(0, step + 1).filter(s => s.evidenceCount >= 2)
                   .map(
-                    (s, i) =>
-                      `${45 + (i / Math.max(1, result.steps.length - 1)) * 725},${235 - s.mastery * 200}`,
+                    (s) =>
+                      `${45 + (s.step / Math.max(1, result.steps.length - 1)) * 725},${235 - s.mastery * 200}`,
                   )
                   .join(" ")}
               />
-              {result.steps.slice(0, step + 1).map((s, i) => (
+              {result.steps.slice(0, step + 1).filter(s => s.evidenceCount >= 2).map((s) => (
                 <circle
                   key={s.step}
-                  cx={45 + (i / Math.max(1, result.steps.length - 1)) * 725}
+                  cx={45 + (s.step / Math.max(1, result.steps.length - 1)) * 725}
                   cy={235 - s.mastery * 200}
                   r="3"
                 >
                   <title>
-                    Bước {s.step}: {percent(s.mastery)}
+                    Bước {s.step}: {tracePercent(s.mastery)}
                   </title>
                 </circle>
               ))}
@@ -262,7 +277,7 @@ export function ValidationWorkspace({
                     <th>Kết quả giả định</th>
                     <th>Thành thạo</th>
                     <th>Bằng chứng</th>
-                    <th>Tin cậy</th>
+                    <th>Hỗ trợ bằng chứng (chưa hiệu chuẩn)</th>
                     <th>Xét đề xuất</th>
                   </tr>
                 </thead>
@@ -277,9 +292,9 @@ export function ValidationWorkspace({
                             ? "Đúng"
                             : "Sai"}
                       </td>
-                      <td>{percent(s.mastery)}</td>
+                      <td>{s.evidenceCount >= 2 ? `${s.assessmentStatus === "PROVISIONAL" ? "Sơ bộ · " : ""}${tracePercent(s.mastery)}` : "Chưa đánh giá"}</td>
                       <td>{s.evidenceCount}</td>
-                      <td>{percent(s.confidence)}</td>
+                      <td>{tracePercent(s.confidence)}</td>
                       <td>{s.eligible ? "Có" : "Không"}</td>
                     </tr>
                   ))}

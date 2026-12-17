@@ -1,4 +1,5 @@
 "use client";
+import { ContextualTutor } from "@/features/ai-tutor/ContextualTutor";
 import { AttemptAnnotationsProvider } from "./AttemptAnnotations";
 import { VocabularySelection } from "@/features/flashcards/VocabularySelection";
 
@@ -351,7 +352,7 @@ function ReadingResultContent({
 
   const equivalentRawScore = totalQuestions > 0 ? Math.round(result.correctCount * 40 / totalQuestions) : 0;
   const completeStructure = totalQuestions === 40 || (attempt?.sections.length ?? 0) >= (skill === "READING" ? 3 : 4);
-  const estimatedBand = totalQuestions > 0 && result.maxScore === totalQuestions && completeStructure
+  const estimatedBand = !attempt?.adaptivePractice && totalQuestions > 0 && result.maxScore === totalQuestions && completeStructure
     ? calculateRawToBand(equivalentRawScore, skill)
     : null;
   const bandLabel = estimatedBand == null ? "—" : equivalentRawScore < 4 ? "< 2.5" : estimatedBand.toFixed(1);
@@ -390,7 +391,7 @@ function ReadingResultContent({
         <>
           <div className={styles.summaryGrid}>
             <section className={`${styles.card} ${styles.scoreCard}`} aria-label="Bảng điểm IELTS">
-              <div className={styles.scoreHeading}><span className={styles.eyebrow}><Trophy size={16} weight="duotone" aria-hidden="true" />{skillLabel}</span><span className={styles.estimateBadge} title="An estimate, not an official IELTS score.">Estimated band</span></div>
+              <div className={styles.scoreHeading}><span className={styles.eyebrow}><Trophy size={16} weight="duotone" aria-hidden="true" />{skillLabel}</span><span className={styles.estimateBadge} title="An estimate, not an official IELTS score.">{attempt?.adaptivePractice ? "Bài luyện nhỏ" : "Estimated band"}</span></div>
               <h1 className={styles.testTitle}>{attempt?.title ?? `${skillLabel} test`}</h1>
               <div className={styles.scoreHero}>
                 <div className={styles.bandRow}><strong className={styles.band}>{bandLabel}</strong><span className={styles.bandMax}>/ 9.0</span></div>
@@ -401,7 +402,7 @@ function ReadingResultContent({
                 <div className={styles.accuracyTrack} role="progressbar" aria-label="Answer accuracy" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percentage}>
                   {Array.from({ length: 20 }, (_, index) => <span key={index}><i style={{ width: `${Math.max(0, Math.min(100, (percentage / 5 - index) * 100))}%` }} /></span>)}
                 </div>
-                {estimatedBand == null ? <p className={styles.bandUnavailable}>Band tham khảo cần đủ cấu trúc bài thi và mỗi câu 1 điểm.</p>
+                {estimatedBand == null ? <p className={styles.bandUnavailable}>{attempt?.adaptivePractice ? "Bài luyện nhỏ theo kiến thức; không quy đổi kết quả thành band." : "Band tham khảo cần đủ cấu trúc bài thi và mỗi câu 1 điểm."}</p>
                   : totalQuestions !== 40 ? <p className={styles.bandUnavailable}>Band tham khảo từ {totalQuestions} câu, quy đổi tỷ lệ đúng về thang 40 câu.</p> : null}
               </div>
             </section>
@@ -505,7 +506,7 @@ function ReadingResultContent({
                 <article id={`question-${q.questionKey}`} key={q.questionKey} className="scroll-mt-24 rounded-xl border border-[var(--student-border)] bg-[var(--student-surface-raised)] p-4 transition hover:bg-[var(--student-surface-raised)]">
                   <div className="flex items-center justify-between gap-3">
                     <h4 className="font-extrabold text-[var(--student-text)] text-base">Câu {q.questionNo}</h4>
-                    <QuestionStatusBadge correct={q.correct} answered={q.answered} score={q.score} maxScore={q.maxScore} />
+                    <ContextualTutor reference={{ type: skill === "LISTENING" ? "LISTENING_QUESTION" : "READING_QUESTION", resourceId: attemptId, questionKey: q.questionKey, testVersionId: attempt?.testVersionId }} /><QuestionStatusBadge correct={q.correct} answered={q.answered} score={q.score} maxScore={q.maxScore} />
                   </div>
 
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm">

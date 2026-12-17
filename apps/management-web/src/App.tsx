@@ -9,6 +9,7 @@ import { hasAnyRole, managementHome, managementPortalRoles } from "./auth/roles"
 import "./admin.css";
 
 const AdaptiveStudioPage = lazy(() => import("./features/adaptive-studio/AdaptiveStudioPage"));
+const ZoomSettingsPage = lazy(() => import("./pages/ZoomSettingsPage"));
 const SettingsPage = lazy(() => import("./pages/SettingsPage").then(module => ({ default: module.SettingsPage })));
 const AiSettingsPage = lazy(() => import("./pages/AiSettingsPage").then(module => ({ default: module.AiSettingsPage })));
 
@@ -147,8 +148,10 @@ export default function App() {
                 <Route path="/test-builder/:skill/:testId" element={<TestBuilderPage />} />
                 <Route path="/media" element={<MediaLibraryPage />} />
               </Route>
-              <Route element={<RequireRoles any={["admin", "admissions"]} />}>
+              <Route element={<RequireRoles any={["admin", "teacher", "admissions"]} />}>
                 <Route path="/adaptive-learning/:section?" element={<AdaptiveStudioPage />} />
+              </Route>
+              <Route element={<RequireRoles any={["admin", "admissions"]} />}>
                 <Route path="/students" element={<EnrollmentsPage />} />
                 <Route path="/students/:studentId" element={<StudentDetailPage />} />
                 <Route path="/enrollments" element={<EnrollmentRedirect />} />
@@ -158,6 +161,7 @@ export default function App() {
                 <Route path="/staff" element={<StaffAdminPage />} />
                 <Route path="/settings" element={<SettingsPage />} />
                 <Route path="/settings/ai" element={<AiSettingsPage />} />
+                <Route path="/settings/zoom" element={<ZoomSettingsPage />} />
               </Route>
               <Route element={<RequireRoles any={["student_support"]} />}>
                 <Route path="/support/courses" element={<StudentSupportCoursesPage />} />

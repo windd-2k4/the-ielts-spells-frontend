@@ -1,0 +1,27 @@
+.panel { border-bottom: 1px solid var(--student-border); padding: 9px 18px; font-size: 12px; background: var(--student-surface); max-height: 34vh; overflow: auto; }
+.panel summary { cursor: pointer; font-weight: 600; }
+.analysisControls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-bottom: 8px; }
+.analysisControls select, .analysisControls button { min-height: 44px; padding: 6px 10px; border: 1px solid var(--student-border); border-radius: 8px; background: var(--student-surface-raised); color: var(--student-text); }
+.analysisControls button { color: var(--student-accent); font-weight: 600; }
+.controls { display: grid; gap: 10px; padding: 12px 0; }
+.controls label { display: grid; gap: 5px; }
+.controls select, .controls button { border: 1px solid var(--student-border); background: var(--student-surface-raised); color: var(--student-text); border-radius: 8px; padding: 8px; max-width: 100%; }
+.controls a, .blocks a { color: var(--student-accent); text-decoration: underline; }
+.consent { display: flex; gap: 8px; align-items: flex-start; line-height: 1.5; padding-top: 8px; }
+.consent input { margin-top: 3px; flex: 0 0 auto; }
+.blocks { display: grid; gap: 10px; padding-top: 12px; }
+.block { border-left: 3px solid var(--student-border); padding: 8px 12px; font-size: 12px; }
+.block blockquote { margin: 8px 0; white-space: pre-wrap; }
+.launcher { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border: 1px solid var(--student-border); border-radius: 9px; color: var(--student-accent); background: var(--student-surface-raised); font-size: 12px; }
+.drawer { position: fixed; z-index: 120; top: 12px; bottom: 12px; right: 12px; width: min(520px, 95vw); min-width: 340px; max-width: 96vw; resize: horizontal; overflow: auto; display: flex; flex-direction: column; border: 1px solid var(--student-border); border-radius: 16px; background: var(--student-surface); box-shadow: 0 16px 60px #0003; }
+.drawer > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--student-border); font-size: 13px; }
+.drawer > header a { font-size: 11px; color: var(--student-accent); text-decoration: underline; }
+.drawer > header button { padding: 6px; }
+.drawer > header strong { display: flex; align-items: center; gap: 7px; }
+.drawer { left: auto; margin: 0; padding: 0; height: calc(100dvh - 24px); max-height: none; color: var(--student-text); }
+.drawer:not([open]) { display: none; }
+.drawer::backdrop { background: transparent; }
+.embedded { flex: 1; min-height: 0; }
+.embedded > section { height: 100%; min-height: 0; width: 100%; border: 0; border-radius: 0; }
+.embedded > section > aside { display: none; }
+@media (max-width: 700px) { .drawer { inset: 5px; width: auto; max-width: none; min-width: 0; height: calc(100dvh - 10px); resize: none; } .panel { padding: 8px 12px; } }

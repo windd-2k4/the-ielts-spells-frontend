@@ -1,4 +1,4 @@
-import { supabase } from "@/lib/supabase";
+import { apiFetch } from "@/lib/api";
 import { getReadingAttempt, getReadingAttemptResult } from "@/features/reading/readingApi";
 import { getWritingAttempt, getWritingAttemptResult } from "@/features/writing/writingApi";
 import { getSpeakingAttempt, getSpeakingAttemptResult } from "@/features/speaking/speakingApi";
@@ -54,113 +54,18 @@ export function calculateRawToBand(rawCorrect: number, skill: "READING" | "LISTE
   }
 }
 
-export async function fetchCurrentPlacementTest(studentId: string): Promise<StudentPlacementTestRecord | null> {
-  const { data, error } = await supabase
-    .from("student_placement_tests")
-    .select("*")
-    .eq("student_id", studentId)
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  if (error) throw new Error("Không thể tải bài test đầu vào: " + error.message);
-  if (!data) return null;
-
-  // Merge cached attempt IDs if any
-  let readingAttemptId = data.reading_attempt_id;
-  let listeningAttemptId = data.listening_attempt_id;
-  let writingT1AttemptId = data.writing_t1_attempt_id;
-  let writingT2AttemptId = data.writing_t2_attempt_id;
-  let speakingAttemptId = data.speaking_attempt_id;
-
-  if (typeof window !== "undefined") {
-    try {
-      const cacheKey = `placement-attempts-${data.id}`;
-      const cached = JSON.parse(localStorage.getItem(cacheKey) || "{}");
-      if (cached.reading_attempt_id) readingAttemptId = cached.reading_attempt_id;
-      if (cached.listening_attempt_id) listeningAttemptId = cached.listening_attempt_id;
-      if (cached.writing_t1_attempt_id) writingT1AttemptId = cached.writing_t1_attempt_id;
-      if (cached.writing_t2_attempt_id) writingT2AttemptId = cached.writing_t2_attempt_id;
-      if (cached.speaking_attempt_id) speakingAttemptId = cached.speaking_attempt_id;
-    } catch {}
-  }
-
-  return {
-    id: data.id,
-    studentId: data.student_id,
-    status: data.status,
-    targetBand: Number(data.target_band || 6.5),
-    examDate: data.exam_date,
-    studyHoursPerWeek: data.study_hours_per_week || 10,
-    readingAttemptId,
-    listeningAttemptId,
-    writingT1AttemptId,
-    writingT2AttemptId,
-    speakingAttemptId,
-    estimatedOverallBand: data.estimated_overall_band ? Number(data.estimated_overall_band) : null,
-    estimatedReadingBand: data.estimated_reading_band ? Number(data.estimated_reading_band) : null,
-    estimatedListeningBand: data.estimated_listening_band ? Number(data.estimated_listening_band) : null,
-    estimatedWritingBand: data.estimated_writing_band ? Number(data.estimated_writing_band) : null,
-    estimatedSpeakingBand: data.estimated_speaking_band ? Number(data.estimated_speaking_band) : null,
-    detailedReport: data.detailed_report as DetailedPlacementReport | null,
-    startedAt: data.started_at,
-    completedAt: data.completed_at,
-  };
+export async function fetchCurrentPlacementTest(_studentId: string): Promise<StudentPlacementTestRecord | null> {
+  return apiFetch<StudentPlacementTestRecord | null>("/student/placement-tests/current");
 }
 
 export async function startOrRestartPlacementTest(
-  studentId: string,
+  _studentId: string,
   survey: PlacementSurveyData
 ): Promise<StudentPlacementTestRecord> {
-  // Update student profile with target band and exam date
-  await supabase
-    .from("student_profiles")
-    .update({
-      target_band: survey.targetBand,
-      planned_exam_date: survey.examDate || null,
-      exam_plan_status: survey.examDate ? "PLANNED" : "NONE",
-    })
-    .eq("user_id", studentId);
-
-  // Insert a new placement test record
-  const { data, error } = await supabase
-    .from("student_placement_tests")
-    .insert({
-      student_id: studentId,
-      status: "IN_PROGRESS",
-      target_band: survey.targetBand,
-      exam_date: survey.examDate || null,
-      study_hours_per_week: survey.studyHoursPerWeek,
-      started_at: new Date().toISOString(),
-    })
-    .select()
-    .single();
-
-  if (error) {
-    throw new Error("Không thể khởi tạo bài kiểm tra đầu vào: " + error.message);
-  }
-
-  return {
-    id: data.id,
-    studentId: data.student_id,
-    status: data.status,
-    targetBand: Number(data.target_band),
-    examDate: data.exam_date,
-    studyHoursPerWeek: data.study_hours_per_week,
-    readingAttemptId: data.reading_attempt_id,
-    listeningAttemptId: data.listening_attempt_id,
-    writingT1AttemptId: data.writing_t1_attempt_id,
-    writingT2AttemptId: data.writing_t2_attempt_id,
-    speakingAttemptId: data.speaking_attempt_id,
-    estimatedOverallBand: null,
-    estimatedReadingBand: null,
-    estimatedListeningBand: null,
-    estimatedWritingBand: null,
-    estimatedSpeakingBand: null,
-    detailedReport: null,
-    startedAt: data.started_at,
-    completedAt: null,
-  };
+  return apiFetch<StudentPlacementTestRecord>("/student/placement-tests", {
+    method: "POST",
+    body: JSON.stringify(survey),
+  });
 }
 
 export async function linkPlacementAttempt(
@@ -168,31 +73,10 @@ export async function linkPlacementAttempt(
   skillKey: "reading" | "listening" | "writingT1" | "writingT2" | "speaking",
   attemptId: string
 ): Promise<void> {
-  const columnMap = {
-    reading: "reading_attempt_id",
-    listening: "listening_attempt_id",
-    writingT1: "writing_t1_attempt_id",
-    writingT2: "writing_t2_attempt_id",
-    speaking: "speaking_attempt_id",
-  };
-
-  const column = columnMap[skillKey];
-  if (typeof window !== "undefined") {
-    try {
-      const cacheKey = `placement-attempts-${placementTestId}`;
-      const cached = JSON.parse(localStorage.getItem(cacheKey) || "{}");
-      cached[column] = attemptId;
-      localStorage.setItem(cacheKey, JSON.stringify(cached));
-    } catch {}
-  }
-  const { error } = await supabase
-    .from("student_placement_tests")
-    .update({ [column]: attemptId, updated_at: new Date().toISOString() })
-    .eq("id", placementTestId);
-
-  if (error) {
-    throw new Error("Không thể liên kết phần thi với bài test đầu vào: " + error.message);
-  }
+  await apiFetch<void>(`/student/placement-tests/${placementTestId}/attempts`, {
+    method: "POST",
+    body: JSON.stringify({ part: skillKey, attemptId }),
+  });
 }
 
 export async function getAttemptDetails(
@@ -206,16 +90,7 @@ export async function getAttemptDetails(
   final_score?: number | null;
   auto_score?: number | null;
 } | null> {
-  try {
-    const { data } = await supabase
-      .from("test_attempts")
-      .select("id, status, started_at, submitted_at, final_score, auto_score")
-      .eq("id", attemptId)
-      .maybeSingle();
-    if (data) return data;
-  } catch {}
-
-  // Fallback to backend API
+  // The backend owns attempt state; do not read business tables through Supabase.
   if (skill === "reading" || skill === "listening") {
     try {
       const att = await getReadingAttempt(attemptId, skill);
@@ -457,10 +332,6 @@ export async function evaluatePlacementTest(
     ),
   };
 
-  // Overall calculations
-  const writingOverallBand = roundIeltsBand((w1Band + 2 * w2Band) / 3);
-  const overallBand = roundIeltsBand((rBand + lBand + writingOverallBand + sBand) / 4);
-
   const detailedReport: DetailedPlacementReport = {
     reading: readingReport,
     listening: listeningReport,
@@ -469,53 +340,28 @@ export async function evaluatePlacementTest(
     speaking: speakingReport,
   };
 
-  // Update placement record with final evaluation
-  const nowIso = new Date().toISOString();
-  const { error: placementUpdateError } = await supabase
-    .from("student_placement_tests")
-    .update({
-      status: "COMPLETED",
-      estimated_overall_band: overallBand,
-      estimated_reading_band: rBand,
-      estimated_listening_band: lBand,
-      estimated_writing_band: writingOverallBand,
-      estimated_speaking_band: sBand,
-      detailed_report: detailedReport,
-      completed_at: nowIso,
-      updated_at: nowIso,
-    })
-    .eq("id", placement.id);
-
-  if (placementUpdateError) {
-    throw new Error("Không thể lưu kết quả test đầu vào: " + placementUpdateError.message);
-  }
-
-  // Sync back to student profile
-  const { error: profileUpdateError } = await supabase
-    .from("student_profiles")
-    .update({
-      current_band: overallBand,
-      target_band: placement.targetBand,
-      target_reading_band: placement.targetBand,
-      target_listening_band: placement.targetBand,
-      target_writing_band: placement.targetBand,
-      target_speaking_band: placement.targetBand,
-    })
-    .eq("user_id", placement.studentId);
-
-  if (profileUpdateError) {
-    throw new Error("Đã chấm xong nhưng chưa thể đồng bộ hồ sơ học tập: " + profileUpdateError.message);
-  }
+  const result = await apiFetch<{
+    estimatedOverallBand: number;
+    estimatedReadingBand: number;
+    estimatedListeningBand: number;
+    estimatedWritingBand: number;
+    estimatedSpeakingBand: number;
+    detailedReport: DetailedPlacementReport;
+    completedAt: string;
+  }>(`/student/placement-tests/${placement.id}/complete`, {
+    method: "POST",
+    body: JSON.stringify({ detailedReport }),
+  });
 
   return {
     ...placement,
     status: "COMPLETED",
-    estimatedOverallBand: overallBand,
-    estimatedReadingBand: rBand,
-    estimatedListeningBand: lBand,
-    estimatedWritingBand: writingOverallBand,
-    estimatedSpeakingBand: sBand,
-    detailedReport,
-    completedAt: nowIso,
+    estimatedOverallBand: result.estimatedOverallBand,
+    estimatedReadingBand: result.estimatedReadingBand,
+    estimatedListeningBand: result.estimatedListeningBand,
+    estimatedWritingBand: result.estimatedWritingBand,
+    estimatedSpeakingBand: result.estimatedSpeakingBand,
+    detailedReport: result.detailedReport,
+    completedAt: result.completedAt,
   };
 }

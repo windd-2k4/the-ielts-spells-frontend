@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { AiFeatureAccessNotice } from "../ai-connections/AiFeatureAccessNotice";
 import {
   BookmarkSimple,
   Sparkle,
@@ -83,6 +84,7 @@ export function SpeakingVocabPanel() {
 
   return (
     <div className={styles.vocabContainer}>
+      <AiFeatureAccessNotice feature="DICTIONARY_SELF" />
       {/* Direction selector pills */}
       <div className={styles.directionToggleContainer}>
         <button
@@ -186,6 +188,7 @@ export function SpeakingVocabPanel() {
 
                 {item.result && (
                   <div className={styles.aiResultCard}>
+                    {item.result.aiAccess && <small>{item.result.aiAccess.source === "PERSONAL" ? "Khóa cá nhân" : "Khóa hệ thống"} · {item.result.aiAccess.provider} / {item.result.aiAccess.model}</small>}
                     {/* Main Translation */}
                     <div className={styles.aiResultMainRow}>
                       <div>

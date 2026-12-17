@@ -1,4 +1,5 @@
 import type { ButtonHTMLAttributes, PropsWithChildren } from "react";
+export { LearningIllustration } from "./LearningIllustration";
 
 export function BrandMark() {
   return <span aria-label="The IELTS Spells" style={{ fontWeight: 900, letterSpacing: "-.04em", whiteSpace: "nowrap" }}>The <span style={{ color: "var(--brand-pink)" }}>IELTS Spells</span> ✦</span>;

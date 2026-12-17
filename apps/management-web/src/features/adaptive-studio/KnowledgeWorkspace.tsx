@@ -1,3 +1,4 @@
+import { isProvisional, hasReachedThreshold } from "@ielts/contracts";
 import {
   ArrowsOut,
   MagnifyingGlass,
@@ -343,11 +344,9 @@ export function KnowledgeWorkspace({
                         )}
                         {profile && (
                           <td>
-                            {percent(
-                              profile.knowledgeStates.find(
-                                (s) => s.componentCode === c.code,
-                              )?.masteryProbability,
-                            )}
+                            {profile.knowledgeStates.some(s => s.componentCode===c.code && s.evidenceCount>=2)
+                              ? `${isProvisional(profile.knowledgeStates.find(s=>s.componentCode===c.code)) ? "Sơ bộ · " : ""}${percent(profile.knowledgeStates.find(s => s.componentCode===c.code)?.masteryProbability)}`
+                              : "Chưa đánh giá"}
                           </td>
                         )}
                       </tr>
@@ -524,9 +523,8 @@ export function KnowledgeWorkspace({
                       );
                     })}
                     {nodes.map((c) => {
-                      const mastery = profile?.knowledgeStates.find(
-                        (s) => s.componentCode === c.code,
-                      )?.masteryProbability;
+                      const knowledgeState=profile?.knowledgeStates.find(s => s.componentCode===c.code);
+                      const mastery=knowledgeState && knowledgeState.evidenceCount>=2 ? knowledgeState.masteryProbability : undefined;
                       return (
                         <g
                           key={c.code}
@@ -534,7 +532,7 @@ export function KnowledgeWorkspace({
                           tabIndex={0}
                           role="button"
                           aria-label={c.name}
-                          className={`as-node ${selected?.code === c.code ? "as-node-selected" : ""} ${related.has(c.code) ? "as-node-related" : ""} ${profile ? (mastery == null ? "as-node-unknown" : mastery >= 0.75 ? "as-node-good" : "as-node-weak") : ""}`}
+                          className={`as-node ${selected?.code === c.code ? "as-node-selected" : ""} ${related.has(c.code) ? "as-node-related" : ""} ${profile ? (mastery == null ? "as-node-unknown" : hasReachedThreshold(knowledgeState,mastery) ? "as-node-good" : "as-node-weak") : ""}`}
                           transform={`translate(${c.x} ${c.y})`}
                           onClick={() => pick(c.code)}
                           onKeyDown={(e) => {
@@ -570,7 +568,7 @@ export function KnowledgeWorkspace({
                             y="16"
                           >
                             {profile
-                              ? `${percent(mastery)} · ${mastery == null ? "Chưa đánh giá" : "Thành thạo ước lượng"}`
+                              ? `${percent(mastery)} · ${mastery == null ? "Chưa đánh giá" : isProvisional(knowledgeState) ? "Sơ bộ" : "Thành thạo ước lượng"}`
                               : `Reading · ${c.active ? "Hoạt động" : "Tạm tắt"}`}
                           </text>
                           <title>
@@ -777,9 +775,9 @@ function ComponentInspector({
             {profile ? (
               <dl>
                 <dt>Thành thạo ước lượng</dt>
-                <dd>{percent(state?.masteryProbability)}</dd>
-                <dt>Độ tin cậy theo số câu</dt>
-                <dd>{percent(state?.confidence)}</dd>
+                <dd>{state && state.evidenceCount>=2 ? `${isProvisional(state) ? "Sơ bộ · " : ""}${percent(state.masteryProbability)}` : "Chưa đánh giá"}</dd>
+                <dt>Chỉ số hỗ trợ bằng chứng (chưa hiệu chuẩn)</dt>
+                <dd>{state && state.evidenceCount>=2 ? percent(state.confidence) : "Chưa đánh giá"}</dd>
                 <dt>Bằng chứng</dt>
                 <dd>{state?.evidenceCount ?? "—"}</dd>
               </dl>

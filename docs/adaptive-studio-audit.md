@@ -1,3 +1,5 @@
+> Tài liệu lịch sử trước 4a/4b, không mô tả UI hoặc mô hình hiện tại. Xem [nghiệm thu hiện tại](adaptive-studio-acceptance.md) và [báo cáo 4b](D:/KLTN/artifacts/phase4b/review.md). Danh sách màn/quy tắc bên dưới chỉ là baseline cũ.
+
 # Adaptive Learning Studio — audit và hướng triển khai
 
 ## Nguồn và ranh giới

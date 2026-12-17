@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import {
   BookOpen, CalendarBlank, CaretLeft, CaretRight, Check, CheckSquare, Clock, Ear, Exam, Gear, ImageSquare,
   LockKey, MagnifyingGlass, Microphone, PaperPlaneTilt, Pencil, Plus, Square, Trash,
@@ -148,20 +148,27 @@ interface CourseProgressProps {
   onSelectStudent?: (studentId: string) => void;
 }
 
-const STANDARD_TASKS = [
+const READING_TASKS = [
   { key: "translation", label: "Dịch bài" },
   { key: "vocabulary", label: "Từ vựng + test" },
   { key: "reread", label: "Đọc hiểu không cần từ vựng" },
 ] as const;
 
-const REPORT_ROWS = [
-  { key: "result", label: "Kết quả" },
-  { key: "errors", label: "Phân tích lỗi sai" },
-  ...STANDARD_TASKS,
+const LISTENING_TASKS = [
+  { key: "script", label: "Vừa nghe vừa đọc Script" },
+  { key: "vocabulary", label: "Học từ vựng mới" },
+  { key: "shadowing", label: "Shadowing / Gap filling / Nghe hiểu trong đầu" },
+  { key: "understanding", label: "Chỉ nghe hiểu (không nhìn script)?" },
+] as const;
+
+const REPORT_TAIL = [
   { key: "duration", label: "Tổng thời gian làm bài" },
   { key: "comprehension", label: "Mức độ thấu hiểu" },
 ] as const;
-type ReportRow = typeof REPORT_ROWS[number];
+type TaskDefinition = typeof READING_TASKS[number] | typeof LISTENING_TASKS[number];
+const READING_REPORT_ROWS = [{ key: "result", label: "Kết quả" }, ...READING_TASKS, ...REPORT_TAIL] as const;
+const LISTENING_REPORT_ROWS = [{ key: "result", label: "Kết quả" }, ...LISTENING_TASKS, ...REPORT_TAIL] as const;
+type ReportRow = typeof READING_REPORT_ROWS[number] | typeof LISTENING_REPORT_ROWS[number];
 
 function formatDuration(seconds: number | null) {
   if (seconds == null) return "—";
@@ -322,6 +329,9 @@ function taskKey(label: string) {
   if (normalized.includes("dịch")) return "translation";
   if (normalized.includes("từ vựng")) return "vocabulary";
   if (normalized.includes("không cần từ") || normalized.includes("đọc hiểu")) return "reread";
+  if (normalized.includes("script")) return "script";
+  if (normalized.includes("shadowing") || normalized.includes("gap filling")) return "shadowing";
+  if (normalized.includes("chỉ nghe hiểu")) return "understanding";
   return null;
 }
 
@@ -337,7 +347,7 @@ function checklistFor(activity: ClassActivityProgress) {
 function TaskState({ activity, attempt, task }: {
   activity: ClassActivityProgress;
   attempt?: ActivityAttempt;
-  task: typeof STANDARD_TASKS[number];
+  task: TaskDefinition;
 }) {
   const item = checklistFor(activity).get(task.key);
   const complete = item
@@ -365,10 +375,7 @@ function StudentMetric({ activity, studentId, row }: {
     const score = attempt?.score == null ? "Chưa chấm" : attempt.maxScore ? `${attempt.score}/${attempt.maxScore}` : String(attempt.score);
     return <span className="inline-flex rounded-full bg-primary-container/25 px-2.5 py-1 font-extrabold text-primary">{score}</span>;
   }
-  if (row.key === "errors") {
-    return <span className={attempt?.errorAnalysis ? "font-semibold text-on-surface" : "text-on-surface-variant"}>{attempt?.errorAnalysis || "Chưa có phân tích"}</span>;
-  }
-  const task = STANDARD_TASKS.find((item) => item.key === row.key);
+  const task = [...READING_TASKS, ...LISTENING_TASKS].find((item) => item.key === row.key);
   if (task) return <TaskState activity={activity} attempt={attempt} task={task} />;
   if (row.key === "duration") {
     return <span className="inline-flex items-center gap-1 font-bold tabular-nums"><Clock size={14} className="text-on-surface-variant" />{formatDuration(attempt?.durationSeconds ?? null)}</span>;
@@ -482,6 +489,8 @@ export default function CourseProgress({ courseId, courseCode, courseName, skill
   const [testViewerAttempt, setTestViewerAttempt] = useState<TestAttemptSummary | null>(null);
   const [testViewerLoading, setTestViewerLoading] = useState(false);
   const [progressReloadKey, setProgressReloadKey] = useState(0);
+  const progressTableRef = useRef<HTMLDivElement>(null);
+  const progressDragRef = useRef<{ startX: number; startScrollLeft: number; moved: boolean } | null>(null);
   const [activityCreatorOpen, setActivityCreatorOpen] = useState(false);
   const [activityComposerStep, setActivityComposerStep] = useState<"SELECT" | "SETTINGS" | "REVIEW">("SELECT");
   const [activityDueAt, setActivityDueAt] = useState("");
@@ -1071,6 +1080,7 @@ export default function CourseProgress({ courseId, courseCode, courseName, skill
   const activities = useMemo(() => progress.filter((activity) => (
     activity.skill === selectedSkill && activity.sessionId === selectedSessionId
   )), [progress, selectedSessionId, selectedSkill]);
+  const reportRows = selectedSkill === "LISTENING" ? LISTENING_REPORT_ROWS : READING_REPORT_ROWS;
   const filteredPublishedTests = useMemo(() => {
     const query = testAssignmentQuery.trim().toLocaleLowerCase("vi");
     return publishedTests.filter((test) => {
@@ -1143,6 +1153,41 @@ export default function CourseProgress({ courseId, courseCode, courseName, skill
     ? testMatrixRows
     : testMatrixRows.filter((row) => row.cells.some((cell) => cell.status === testAttemptFilter)),
   [testAttemptFilter, testMatrixRows]);
+
+  function isProgressInteractiveTarget(target: EventTarget | null) {
+    return target instanceof HTMLElement && Boolean(target.closest("button, input, select, textarea, a"));
+  }
+
+  function handleProgressPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    if (isProgressInteractiveTarget(event.target)) return;
+    const container = progressTableRef.current;
+    if (!container) return;
+    progressDragRef.current = {
+      startX: event.clientX,
+      startScrollLeft: container.scrollLeft,
+      moved: false,
+    };
+    container.setPointerCapture(event.pointerId);
+  }
+
+  function handleProgressPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+    const drag = progressDragRef.current;
+    const container = progressTableRef.current;
+    if (!drag || !container) return;
+    const delta = event.clientX - drag.startX;
+    if (Math.abs(delta) > 3) drag.moved = true;
+    if (drag.moved) {
+      event.preventDefault();
+      container.scrollLeft = drag.startScrollLeft - delta;
+    }
+  }
+
+  function handleProgressPointerUp(event: ReactPointerEvent<HTMLDivElement>) {
+    const container = progressTableRef.current;
+    if (container?.hasPointerCapture(event.pointerId)) container.releasePointerCapture(event.pointerId);
+    progressDragRef.current = null;
+  }
   const attemptComparisons = useMemo(() => {
     const grouped = new Map<string, { studentName: string; studentCode: string; testTitle: string; first: TestAttemptSummary | null; second: TestAttemptSummary | null }>();
     testInsights?.trends.forEach((trend) => {
@@ -1231,7 +1276,15 @@ export default function CourseProgress({ courseId, courseCode, courseName, skill
       </section>
 
       <section className="overflow-hidden rounded-xl border border-outline-variant/40 bg-surface shadow-xs" aria-label="Bảng tiến độ học viên theo session">
-        <div className="overflow-x-auto">
+        <div
+          ref={progressTableRef}
+          className="cursor-grab overflow-x-auto select-none active:cursor-grabbing"
+          style={{ touchAction: "pan-y" }}
+          onPointerDown={handleProgressPointerDown}
+          onPointerMove={handleProgressPointerMove}
+          onPointerUp={handleProgressPointerUp}
+          onPointerCancel={handleProgressPointerUp}
+        >
           <table className="w-max min-w-full table-fixed border-collapse text-left text-xs">
             <colgroup>
               <col className="w-24" />
@@ -1252,17 +1305,17 @@ export default function CourseProgress({ courseId, courseCode, courseName, skill
                 </th>)}
               </tr>
             </thead>
-            {!loading && filteredRoster.length > 0 && visibleActivities.map((activity) => {
+            {!loading && filteredRoster.length > 0 && visibleActivities.map((activity, activityIndex) => {
               const scheduleValue = activity.dueAt || selectedSession?.startsAt;
               const completed = activity.attempts.filter(isExerciseComplete).length;
               const evidence = activity.attempts.reduce((sum, attempt) => sum + (attempt.evidence?.length || 0), 0);
-              return <tbody key={activity.classActivityId} className="border-b-2 border-outline-variant/45">
-                {REPORT_ROWS.map((row, rowIndex) => <tr key={row.key} className="border-b border-outline-variant/20 align-middle hover:bg-surface-container-low/35">
-                  {rowIndex === 0 ? <th rowSpan={REPORT_ROWS.length} scope="rowgroup" className="sticky left-0 z-20 border-r border-outline-variant/35 bg-surface px-2 py-2 align-top">
+              return <tbody key={activity.classActivityId} className={`border-b-2 border-outline-variant/45 ${activityIndex ? "border-t-4 border-primary/35" : ""}`}>
+                {reportRows.map((row, rowIndex) => <tr key={row.key} className="border-b border-outline-variant/20 align-middle hover:bg-surface-container-low/35">
+                  {rowIndex === 0 ? <th rowSpan={reportRows.length} scope="rowgroup" className="sticky left-0 z-20 border-r border-outline-variant/35 bg-surface px-2 py-2 align-top">
                     <span className="block text-[10px] font-bold uppercase tracking-wide text-primary">{activity.dueAt ? "Deadline" : "Ngày học"}</span>
                     <time className="mt-1 block font-bold leading-5 text-on-surface">{formatDateTime(scheduleValue)}</time>
                   </th> : null}
-                  {rowIndex === 0 ? <th rowSpan={REPORT_ROWS.length} scope="rowgroup" className="sticky left-24 z-20 border-r border-outline-variant/35 bg-surface px-2 py-2 align-top">
+                  {rowIndex === 0 ? <th rowSpan={reportRows.length} scope="rowgroup" className="sticky left-24 z-20 border-r border-outline-variant/35 bg-surface px-2 py-2 align-top">
                     <div className="flex items-start gap-2"><BookOpen size={17} className="mt-0.5 shrink-0 text-primary" /><div><strong className="block leading-5 text-on-surface">{activity.title}</strong><span className="mt-1 block text-[10px] font-semibold text-on-surface-variant">{completed}/{roster.length} hoàn thành</span>{evidence ? <span className="mt-1 inline-flex items-center gap-1 text-[10px] font-bold text-primary"><ImageSquare size={13} />{evidence} minh chứng</span> : null}<div className="mt-2 flex flex-wrap gap-1.5">{activity.testAssignmentId ? <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-100 px-2 py-1 text-[10px] font-extrabold text-emerald-800"><Check size={12} weight="bold" />Đã giao đề</span> : activity.assignmentId ? <button type="button" onClick={() => void openAssignmentSettings(activity)} className="inline-flex items-center gap-1 rounded-lg border border-primary/30 px-2 py-1 text-[10px] font-extrabold text-primary hover:bg-primary/10"><Gear size={12} />Cấu hình</button> : <button type="button" onClick={() => void openActivityCreator(activity)} className="inline-flex items-center gap-1 rounded-lg bg-primary px-2 py-1 text-[10px] font-extrabold text-on-primary hover:opacity-90"><PaperPlaneTilt size={12} weight="bold" />Giao bài</button>}{activity.assignmentId ? <button type="button" onClick={() => void openReminder(activity)} className="rounded-lg border border-amber-300 bg-amber-50 px-2 py-1 text-[10px] font-extrabold text-amber-800 hover:bg-amber-100">Nhắc cả lớp</button> : null}</div></div></div>
                   </th> : null}
                   <th scope="row" className="sticky left-[17rem] z-20 border-r border-outline-variant/35 bg-surface px-2 py-2 text-[11px] font-bold leading-4 text-on-surface">{row.label}</th>

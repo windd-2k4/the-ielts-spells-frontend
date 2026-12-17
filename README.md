@@ -1,6 +1,18 @@
 # The IELTS Spells Frontend
 
-Main web local chạy Webpack qua `pnpm dev:main` và dùng cache `.next-dev-webpack` riêng. Cấu hình này khắc phục trường hợp dev router trả 404 cho trang kết quả/giải thích có `attemptId` dù route vẫn có trong mã nguồn. `NEXT_DEV_DIST_DIR` tiếp tục hỗ trợ cache riêng cho các phiên QA.
+## Zoom: kết nối một lần, tạo phòng và đối chiếu tên
+
+Admin mở **Cấu hình → Kết nối Zoom** (`/settings/zoom`) để lưu kết nối trung tâm. Trong buổi học đã lưu hoặc tab **Điểm danh**, dùng **Tạo phòng cho buổi học** / **Bắt đầu lớp**. Tab **Điểm danh → Đồng bộ & đối chiếu Zoom** ưu tiên tên cần đối chiếu, có tìm kiếm và gợi ý tên gần giống; chỉ giáo viên mới xác nhận việc gán. Điểm danh nháp không còn chờ chat. CSV có thể dùng riêng; TXT là tùy chọn. Chat đến sau được giữ trong bằng chứng, không ghi đè điểm danh đã có.
+
+Cần backend V151 và `ZOOM_SETTINGS_KEY` để lưu bí mật mã hóa; không có biến bí mật mới ở frontend. Xem [thiết lập, API và giới hạn vận hành](../the-ielts-spells-backend/docs/zoom-classroom.md). Luồng này thay thế yêu cầu chờ chat trong hướng dẫn các giai đoạn Zoom cũ bên dưới.
+
+Kiểm thử trình duyệt: `pnpm exec playwright test -c playwright.zoom.config.ts` (API fixtures, không gọi Zoom thật); ảnh desktop/mobile được ghi ở `test-results/zoom/`. Không coi kiểm thử giao diện là xác minh tài khoản Zoom thực tế.
+
+## Chạy main web trên máy cá nhân
+
+`pnpm dev:main` chạy Turbopack và lưu đầu ra trong `.next-dev-turbo`, tách khỏi bản build production (`.next`). Mỗi phiên dev dựng lại đồ thị module trong bộ nhớ để tránh dùng lại dữ liệu cũ trên đĩa. Lần đầu mở trang sau khi khởi động có thể mất thêm thời gian. Khi chạy nhiều phiên QA, đặt `NEXT_DEV_DIST_DIR` riêng cho từng phiên và khác `NEXT_BUILD_DIST_DIR`.
+
+Kiểm tra các đường dẫn kết quả và giải thích có `attemptId` bằng `pnpm exec playwright test --project=main-web e2e/student-attempt-routes-main-web.spec.ts e2e/listening-lifecycle-main-web.spec.ts`. Các ca này kiểm tra tải trực tiếp, phản hồi RSC, chuyển trang khi bài đã kết thúc và tải lại kết quả.
 
 ## Zoom Basic: vào/ra và tự gửi chat
 

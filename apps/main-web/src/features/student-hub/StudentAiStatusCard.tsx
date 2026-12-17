@@ -9,13 +9,13 @@ export function StudentAiStatusCard() {
         </span>
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="font-bold text-[#292528] dark:text-[#F5F0F3]">AI Tutor cá nhân hóa</h2>
+            <h2 className="font-bold text-[#292528] dark:text-[#F5F0F3]">Spellie AI Tutor</h2>
             <span className="inline-flex items-center gap-1 rounded-full bg-white dark:bg-[#221E24] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-[#894C5B] dark:text-[#E17A9B]">
-              <Sparkle size={11} weight="fill" /> Đang phát triển
+              <Sparkle size={11} weight="fill" /> Hội thoại học tập
             </span>
           </div>
           <p className="mt-2 text-xs leading-5 text-[#6F676C] dark:text-[#BEB2BC]">
-            Phân tích lỗi sai và hội thoại AI chưa được cấu hình. Hiện tại lộ trình và khóa học được gợi ý bằng quy tắc minh bạch từ Band mục tiêu, ghi danh và kết quả thật.
+            Hỏi đáp IELTS, từ vựng và ngữ pháp trong hội thoại có lưu lịch sử. Khả năng sử dụng phụ thuộc nguồn AI và quyền truy cập được cấu hình; phân tích lỗi sai cá nhân chưa được tích hợp.
           </p>
         </div>
       </div>

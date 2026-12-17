@@ -25,33 +25,32 @@
 }
 
 /* ==========================================================================
-   SLEEK CUSTOM SCROLLBARS (SYSTEM-WIDE)
+   SCROLLBARS WITHIN WRITING RESULT
    ========================================================================== */
 
 .promptPanel,
 .essayScrollArea,
-:global(body),
-:global(html) {
+.page {
   scrollbar-width: thin;
   scrollbar-color: #D8CEBC transparent;
 }
 
 .promptPanel::-webkit-scrollbar,
 .essayScrollArea::-webkit-scrollbar,
-:global(::-webkit-scrollbar) {
+.page::-webkit-scrollbar {
   width: 5px;
   height: 5px;
 }
 
 .promptPanel::-webkit-scrollbar-track,
 .essayScrollArea::-webkit-scrollbar-track,
-:global(::-webkit-scrollbar-track) {
+.page::-webkit-scrollbar-track {
   background: transparent;
 }
 
 .promptPanel::-webkit-scrollbar-thumb,
 .essayScrollArea::-webkit-scrollbar-thumb,
-:global(::-webkit-scrollbar-thumb) {
+.page::-webkit-scrollbar-thumb {
   background: var(--student-warning-soft);
   border-radius: 99px;
   transition: background 180ms ease;
@@ -59,7 +58,7 @@
 
 .promptPanel::-webkit-scrollbar-thumb:hover,
 .essayScrollArea::-webkit-scrollbar-thumb:hover,
-:global(::-webkit-scrollbar-thumb:hover) {
+.page::-webkit-scrollbar-thumb:hover {
   background: var(--accent);
 }
 

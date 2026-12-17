@@ -1,389 +1,427 @@
-import {
-  ArrowClockwise,
-  Graph as GraphIcon,
-  ArrowUpRight,
-} from "@phosphor-icons/react";
+import { ArrowClockwise, Graph as GraphIcon, SquaresFour, Student, TreeStructure, ClipboardText, SlidersHorizontal } from "@phosphor-icons/react";
+import { LearningIllustration } from "@ielts/ui";
 import { useState } from "react";
 import {
-  Link,
-  NavLink,
   Navigate,
+  Link,
   useNavigate,
   useParams,
   useSearchParams,
 } from "react-router-dom";
 import type { AdaptiveLearnerProfile } from "@ielts/contracts";
 import { useAuth } from "../../auth/AuthContext";
-import {
-  base,
-  studio,
-  percent,
-  useStudioData,
-  type Graph,
-  type Overview,
-  type Policy,
-} from "./studio";
+import { base, studio, useStudioData, type Graph, type Policy } from "./studio";
 import { DataState } from "./StudioUi";
 import { KnowledgeWorkspace } from "./KnowledgeWorkspace";
 import { MappingWorkspace } from "./MappingWorkspace";
 import { LearnerWorkspace } from "./LearnerWorkspace";
 import { AuditWorkspace, ValidationWorkspace } from "./ValidationWorkspace";
+import { MasteryPolicyPanel } from "./MasteryPolicyPanel";
+import {
+  ClassroomOverviewPanel,
+  ClassroomLearners,
+  classroomBase,
+  type Classroom,
+  type ClassroomOverview,
+} from "./ClassroomWorkspace";
 import "./studio.css";
 
 const sections = [
-  ["overview", "Tổng quan", false],
-  ["knowledge", "Bản đồ kiến thức", false],
-  ["components", "Đơn vị kiến thức", false],
-  ["questions", "Ánh xạ câu hỏi", true],
-  ["activities", "Hoạt động", true],
-  ["learners", "Năng lực học viên", false],
-  ["evidence", "Bằng chứng", false],
-  ["recommendations", "Đề xuất & lịch sử", false],
-  ["validation", "Mô phỏng", true],
-  ["policy", "Quy tắc", false],
-  ["audit", "Nhật ký", true],
+  ["overview", "Tổng quan lớp", SquaresFour],
+  ["learners", "Học viên", Student],
+  ["model", "Mô hình kiến thức", TreeStructure],
+  ["decisions", "Đề xuất & bằng chứng", ClipboardText],
+  ["advanced", "Nâng cao", SlidersHorizontal],
 ] as const;
-
+const legacy: Record<string, [string, string]> = {
+  knowledge: ["model", "knowledge"],
+  components: ["model", "components"],
+  questions: ["model", "questions"],
+  activities: ["model", "activities"],
+  evidence: ["decisions", "evidence"],
+  recommendations: ["decisions", "decisions"],
+  audit: ["decisions", "audit"],
+  validation: ["advanced", "simulation"],
+  policy: ["advanced", "policy"],
+};
 export default function AdaptiveStudioPage() {
   const { section } = useParams();
-  const { roles } = useAuth();
-  const canManage = roles.includes("admin");
-  const visible = sections.filter((s) => !s[2] || canManage);
-  const [revision, setRevision] = useState(0);
-  const [params] = useSearchParams();
   const navigate = useNavigate();
-  const graph = useStudioData<Graph>(`${base}/knowledge-map`, revision);
-  const overview = useStudioData<Overview>(base, revision);
-  const policy = useStudioData<Policy>(`${studio}/policy`, revision);
-  const learnerId = params.get("learnerId");
-  const learner = useStudioData<AdaptiveLearnerProfile>(
-    section === "knowledge" && learnerId
-      ? `${base}/learners/${learnerId}`
+  const { roles } = useAuth();
+  const admin = roles.includes("admin"),
+    globalRead = admin || roles.includes("admissions");
+  const canOverride = admin || roles.includes("teacher");
+  const [params, setParams] = useSearchParams();
+  const [revision, setRevision] = useState(0);
+  const old = section ? legacy[section] : undefined;
+  const current = old?.[0] ?? section ?? "overview";
+  const globalScope =
+    globalRead &&
+    params.get("scope") === "global" &&
+    ["learners", "decisions"].includes(current);
+  const courses = useStudioData<Classroom[]>(
+    `${base}/classrooms${!params.get("courseId") && params.get("learnerId") ? `?learnerId=${params.get("learnerId")}` : ""}`,
+    revision,
+  );
+  const course = globalScope
+    ? ""
+    : (params.get("courseId") ?? courses.data?.[0]?.id ?? "");
+  const needsCourse =
+    ["overview", "learners", "decisions"].includes(current) &&
+    !(current === "decisions" && params.get("tab") === "audit");
+  const selectedProfile = useStudioData<AdaptiveLearnerProfile>(
+    globalRead && current === "model" && params.get("learnerId")
+      ? `${base}/learners/${params.get("learnerId")}`
       : null,
     revision,
   );
-  const refresh = () => setRevision((v) => v + 1);
-  if (!visible.some((s) => s[0] === section))
-    return <Navigate to="/adaptive-learning/overview" replace />;
+  const overview = useStudioData<ClassroomOverview>(
+    course && needsCourse ? classroomBase(course) : null,
+    revision,
+  );
+  const graph = useStudioData<Graph>(
+    globalRead && (["model", "advanced"].includes(current) || globalScope)
+      ? `${base}/knowledge-map`
+      : null,
+    revision,
+  );
+  const policy = useStudioData<Policy>(
+    globalRead && current === "advanced" ? `${studio}/policy` : null,
+    revision,
+  );
+  const recommendationPolicy = useStudioData<{
+    version: string;
+    parameters: unknown;
+    overrideMaximumDays: number;
+  }>(
+    admin && current === "advanced" ? `${studio}/recommendation-policy` : null,
+    revision,
+  );
+  const visible = sections.filter(
+    ([key]) => globalRead || !["model", "advanced"].includes(key),
+  );
+  const tab =
+    params.get("tab") ??
+    (current === "model"
+      ? "components"
+      : current === "advanced"
+        ? "policy"
+        : "decisions");
+  if (old) {
+    const query = new URLSearchParams(params);
+    query.set("tab", old[1]);
+    return <Navigate replace to={`/adaptive-learning/${old[0]}?${query}`} />;
+  }
+  if (!section || !visible.some(([key]) => key === current))
+    return (
+      <Navigate
+        replace
+        to={`/adaptive-learning/overview${params.size ? `?${params}` : ""}`}
+      />
+    );
+  function target(key: string) {
+    const query = new URLSearchParams(params);
+    query.delete("tab");
+    return `/adaptive-learning/${key}${query.size ? `?${query}` : ""}`;
+  }
+  const mainGraph = globalScope ? graph.data : overview.data?.graph;
   return (
     <div className="adaptive-studio">
       <header className="as-page-header">
         <div className="as-page-title">
           <span className="as-studio-icon">
-            <GraphIcon size={25} />
+            <GraphIcon size={24} />
           </span>
           <div>
-            <p>THE IELTS SPELLS / ACADEMIC WORKSPACE</p>
             <h1>Adaptive Learning Studio</h1>
+            <p>Reading · Mastery không phải band IELTS</p>
           </div>
         </div>
-        <div className="as-header-actions">
-          <span
-            className={`as-engine-state ${graph.data?.enabled ? "as-engine-on" : ""}`}
-          >
-            {graph.data
-              ? graph.data.enabled
-                ? "Đang vận hành · Reading"
-                : "Tạm tắt"
-              : "Đang kiểm tra…"}
-          </span>
-          <button
-            onClick={refresh}
-            disabled={graph.loading || overview.loading || policy.loading}
-          >
-            <ArrowClockwise size={16} />
-            Làm mới
-          </button>
-        </div>
+        <div className="as-header-actions"><LearningIllustration className="as-academic-mark"/><button
+          onClick={() => setRevision((r) => r + 1)}
+          disabled={courses.loading || overview.loading || graph.loading}
+        >
+          <ArrowClockwise size={16} />
+          Làm mới
+        </button></div>
       </header>
       <nav className="as-navigation" aria-label="Các khu vực Adaptive Learning">
-        {visible.map(([key, label]) => (
-          <NavLink
+        {visible.map(([key, label, Icon]) => (
+          <Link
             key={key}
-            to={`/adaptive-learning/${key}${learnerId ? `?learnerId=${learnerId}` : ""}`}
+            to={target(key)}
+            aria-current={current === key ? "page" : undefined}
           >
-            {label}
-          </NavLink>
+            <Icon size={21} weight="duotone" aria-hidden="true"/>{label}
+          </Link>
         ))}
       </nav>
-      <select
-        className="as-mobile-navigation"
-        aria-label="Khu vực Studio"
-        value={section}
-        onChange={(e) =>
-          navigate(
-            `/adaptive-learning/${e.target.value}${learnerId ? `?learnerId=${learnerId}` : ""}`,
-          )
-        }
-      >
-        {visible.map(([key, label]) => (
-          <option value={key} key={key}>
-            {label}
-          </option>
-        ))}
-      </select>
-      {!canManage && (
-        <p className="as-caption">
-          Chế độ xem theo quyền tuyển sinh. Chỉnh sửa mô hình và mô phỏng dành
-          cho quản trị viên.
-        </p>
+      <label className="as-mobile-navigation">
+        Màn hình
+        <select
+          aria-label="Chọn màn Adaptive Learning"
+          value={current}
+          onChange={(e) => navigate(target(e.target.value))}
+        >
+          {visible.map(([key, label]) => (
+            <option key={key} value={key}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {needsCourse && (
+        <div className="as-toolbar as-class-filter">
+          <label>
+            Khóa học / lớp
+            <select
+              aria-label="Khóa học / lớp"
+              value={globalScope ? "global" : course}
+              onChange={(e) =>
+                setParams((p) => {
+                  p.delete("learnerId");
+                  p.delete("tab");
+                  if (e.target.value === "global") {
+                    p.set("scope", "global");
+                    p.delete("courseId");
+                  } else {
+                    p.delete("scope");
+                    p.set("courseId", e.target.value);
+                  }
+                  return p;
+                })
+              }
+            >
+              <option value="">Chọn khóa Reading…</option>
+              {globalRead && ["learners", "decisions"].includes(current) && (
+                <option value="global">
+                  Toàn hệ thống — ma trận và hồ sơ cũ
+                </option>
+              )}
+              {courses.data?.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.code} · {c.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="as-caption">
+            Một khóa học là một lớp. Chỉ hiển thị dữ liệu trong phạm vi được cấp
+            quyền.
+          </p>
+        </div>
       )}
-      <DataState
-        loading={
-          (graph.loading && !graph.data) || (policy.loading && !policy.data)
-        }
-        error={graph.error || policy.error}
-      >
-        {graph.data && policy.data && (
-          <div className="as-content" key={section}>
-            {section === "overview" && (
-              <DataState {...overview}>
-                {overview.data && (
-                  <OverviewWorkspace
-                    graph={graph.data}
-                    overview={overview.data}
-                  />
-                )}
-              </DataState>
+      <DataState loading={courses.loading} error={courses.error}>
+        {needsCourse && !course && !globalScope && (
+          <div className="as-state">
+            Chọn khóa Reading để xem dữ liệu lớp. Chưa có khóa phù hợp với quyền
+            hiện tại.
+          </div>
+        )}
+        {current === "overview" && course && (
+          <DataState {...overview}>
+            {overview.data && (
+              <ClassroomOverviewPanel data={overview.data} course={course} />
             )}
-            {(section === "knowledge" || section === "components") && (
-              <DataState loading={learner.loading} error={learner.error}>
-                <KnowledgeWorkspace
-                  graph={graph.data}
-                  canManage={canManage}
-                  refresh={refresh}
-                  initialList={section === "components"}
-                  profile={learner.data}
-                />
-              </DataState>
-            )}
-            {(section === "questions" || section === "activities") && (
-              <MappingWorkspace
-                graph={graph.data}
-                mode={section}
-                refresh={refresh}
+          </DataState>
+        )}
+        {current === "learners" && course && (
+          <DataState {...overview}>
+            {mainGraph && (
+              <ClassroomLearners
+                key={course}
+                course={course}
+                graph={mainGraph}
+                canOverride={canOverride}
               />
             )}
-            {(section === "learners" ||
-              section === "evidence" ||
-              section === "recommendations") && (
+          </DataState>
+        )}
+        {current === "decisions" && (
+          <>
+            {admin && (
+              <nav className="as-subnav">
+                <Link
+                  to={`/adaptive-learning/decisions?${new URLSearchParams({ ...Object.fromEntries(params), tab: "decisions" })}`}
+                >
+                  Đề xuất và bằng chứng
+                </Link>
+                <Link
+                  to={`/adaptive-learning/decisions?${new URLSearchParams({ ...Object.fromEntries(params), tab: "audit" })}`}
+                >
+                  Nhật ký hệ thống
+                </Link>
+              </nav>
+            )}
+            {tab === "audit" ? (
+              admin ? (
+                <AuditWorkspace />
+              ) : (
+                <p role="alert">Nhật ký hệ thống dành cho quản trị viên.</p>
+              )
+            ) : (
+              course && (
+                <DataState {...overview}>
+                  {mainGraph && (
+                    <ClassroomLearners
+                      key={course}
+                      course={course}
+                      graph={mainGraph}
+                      canOverride={canOverride}
+                      records
+                    />
+                  )}
+                </DataState>
+              )
+            )}
+          </>
+        )}
+        {globalScope && tab !== "audit" && (
+          <DataState {...graph}>
+            {graph.data && (
               <LearnerWorkspace
                 graph={graph.data}
-                canManage={canManage}
-                mode={section}
+                canManage={admin}
+                mode={
+                  current === "learners"
+                    ? "learners"
+                    : tab === "evidence"
+                      ? "evidence"
+                      : "recommendations"
+                }
               />
             )}
-            {section === "validation" && (
-              <ValidationWorkspace graph={graph.data} policy={policy.data} />
+          </DataState>
+        )}
+        {current === "model" && globalRead && (
+          <DataState
+            loading={graph.loading || selectedProfile.loading}
+            error={graph.error || selectedProfile.error}
+          >
+            {graph.data && (
+              <>
+                <nav className="as-subnav" aria-label="Mô hình kiến thức">
+                  {[
+                    ["components", "Kiến thức"],
+                    ...(admin
+                      ? [
+                          ["questions", "Ánh xạ câu hỏi"],
+                          ["activities", "Hoạt động"],
+                        ]
+                      : []),
+                  ].map(([key, label]) => (
+                    <button
+                      key={key}
+                      aria-pressed={
+                        tab === key ||
+                        (key === "components" && tab === "knowledge")
+                      }
+                      onClick={() =>
+                        setParams((p) => {
+                          p.set("tab", key);
+                          return p;
+                        })
+                      }
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </nav>
+                {(tab === "components" || tab === "knowledge") && (
+                  <KnowledgeWorkspace
+                    key={tab}
+                    graph={graph.data}
+                    canManage={admin}
+                    refresh={() => setRevision((r) => r + 1)}
+                    initialList={tab !== "knowledge"}
+                    profile={selectedProfile.data}
+                  />
+                )}
+                {(tab === "questions" || tab === "activities") && admin && (
+                  <MappingWorkspace
+                    graph={graph.data}
+                    mode={tab}
+                    refresh={() => setRevision((r) => r + 1)}
+                  />
+                )}
+              </>
             )}
-            {section === "audit" && <AuditWorkspace />}
-            {section === "policy" && (
-              <section className="as-policy">
-                <div>
-                  <p className="as-eyebrow">Mô hình đang vận hành</p>
-                  <h2>{policy.data.modelVersion}</h2>
-                  <p>
-                    Tham số chỉ đọc, lấy trực tiếp từ thuật toán backend. Thay
-                    đổi trọng số cần kiểm định và triển khai phiên bản thuật
-                    toán.
-                  </p>
-                  <div className="as-formula">
-                    p mới = {policy.data.retainedWeight} × p cũ +{" "}
-                    {policy.data.evidenceWeight} × kết quả
-                  </div>
-                  <dl>
-                    <dt>Trọng số trạng thái cũ</dt>
-                    <dd>{percent(policy.data.retainedWeight)}</dd>
-                    <dt>Trọng số bằng chứng mới</dt>
-                    <dd>{percent(policy.data.evidenceWeight)}</dd>
-                    <dt>Ngưỡng xét đề xuất</dt>
-                    <dd>&lt; {percent(policy.data.threshold)}</dd>
-                    <dt>Độ tin cậy</dt>
-                    <dd>min(n / {policy.data.confidenceEvidenceCap}, 1)</dd>
-                    <dt>Quan hệ tiên quyết tham gia chọn bài</dt>
-                    <dd>
-                      {policy.data.prerequisitesAffectSelection
-                        ? "Có"
-                        : "Chưa áp dụng"}
-                    </dd>
-                  </dl>
-                </div>
-                <aside>
-                  <h2>Quy tắc quyết định</h2>
-                  <p>{policy.data.selectionRule}</p>
-                  <ol>
-                    <li>
-                      Chỉ dùng bài Reading đã chấm và được phép công bố kết quả.
-                    </li>
-                    <li>
-                      Câu đã trả lời, có ánh xạ mới cập nhật năng lực. Nhiều câu
-                      cùng kiến thức được cập nhật theo thứ tự.
-                    </li>
-                    <li>
-                      Chưa có bằng chứng hiển thị “—”; prior nội bộ 50% không
-                      phải kết quả đánh giá.
-                    </li>
-                    <li>
-                      Đề xuất liên kết bài luyện thật. Hoàn thành bài luyện cập
-                      nhật năng lực và kết quả đề xuất.
-                    </li>
-                  </ol>
-                  <p>
-                    Chưa hỗ trợ Listening, Writing, Speaking, RAG Tutor, dự báo
-                    hoặc lộ trình dài hạn. Các dạng câu Reading chỉ là proxy
-                    theo ánh xạ, không chứng minh nguyên nhân lỗi sai.
-                  </p>
-                </aside>
-              </section>
+          </DataState>
+        )}
+        {current === "advanced" && globalRead && (
+          <DataState {...policy}>
+            {policy.data && (
+              <>
+                <nav className="as-subnav" aria-label="Nâng cao">
+                  <button
+                    aria-pressed={tab === "policy"}
+                    onClick={() =>
+                      setParams((p) => {
+                        p.set("tab", "policy");
+                        return p;
+                      })
+                    }
+                  >
+                    Quy tắc
+                  </button>
+                  {admin && (
+                    <button
+                      aria-pressed={tab === "simulation"}
+                      onClick={() =>
+                        setParams((p) => {
+                          p.set("tab", "simulation");
+                          return p;
+                        })
+                      }
+                    >
+                      Mô phỏng
+                    </button>
+                  )}
+                </nav>
+                {tab === "simulation" && admin ? (
+                  <DataState {...graph}>
+                    {graph.data && (
+                      <ValidationWorkspace
+                        graph={graph.data}
+                        policy={policy.data}
+                      />
+                    )}
+                  </DataState>
+                ) : (
+                  <>
+                    <MasteryPolicyPanel policy={policy.data} />
+                    {admin && (
+                      <DataState {...recommendationPolicy}>
+                        {recommendationPolicy.data && (
+                          <details className="as-section">
+                            <summary>
+                              Chính sách đề xuất ·{" "}
+                              {recommendationPolicy.data.version}
+                            </summary>
+                            <p>
+                              Giới hạn khóa giáo viên:{" "}
+                              {recommendationPolicy.data.overrideMaximumDays}{" "}
+                              ngày. Trọng số theo tần suất dữ liệu hệ thống,
+                              không phải mức tác động đã đo lên band.
+                            </p>
+                            <pre>
+                              {JSON.stringify(
+                                recommendationPolicy.data.parameters,
+                                null,
+                                2,
+                              )}
+                            </pre>
+                          </details>
+                        )}
+                      </DataState>
+                    )}
+                  </>
+                )}
+              </>
             )}
-          </div>
+          </DataState>
         )}
       </DataState>
     </div>
-  );
-}
-
-function OverviewWorkspace({
-  graph,
-  overview,
-}: {
-  graph: Graph;
-  overview: Overview;
-}) {
-  const assessed = graph.components.filter(
-    (c) => c.questionMappings || c.questionTypeMappings,
-  ).length;
-  const activities = graph.components.filter((c) => c.contentMappings).length;
-  const evidence = graph.components.filter(
-    (c) => c.learnersWithEvidence,
-  ).length;
-  return (
-    <section className="as-section">
-      <div className="as-metrics">
-        <div>
-          <span>Mô hình kiến thức</span>
-          <strong>
-            {graph.components.length}
-            <small> đơn vị</small>
-          </strong>
-          <Link to="/adaptive-learning/knowledge">
-            {
-              graph.relations.filter((r) => r.relationType === "PREREQUISITE")
-                .length
-            }{" "}
-            quan hệ tiên quyết <ArrowUpRight />
-          </Link>
-        </div>
-        <div>
-          <span>Phủ câu hỏi</span>
-          <strong>
-            {assessed}
-            <small> / {graph.components.length} kiến thức</small>
-          </strong>
-          <span>Cụ thể hoặc theo dạng câu</span>
-        </div>
-        <div>
-          <span>Hoạt động đang bật</span>
-          <strong>{overview.activeContentMappings}</strong>
-          <Link to="/adaptive-learning/activities">
-            Kiểm tra nội dung khả dụng <ArrowUpRight />
-          </Link>
-        </div>
-        <div>
-          <span>Học viên có bằng chứng</span>
-          <strong>{overview.learnersWithEvidence}</strong>
-          <span>{overview.processedEvents} bài Reading đã xử lý</span>
-        </div>
-      </div>
-      <div className="as-overview-grid">
-        <section>
-          <div className="as-section-heading">
-            <div>
-              <h2>Độ phủ mô hình kiến thức</h2>
-              <p>Chọn ô để xử lý ánh xạ hoặc xem dữ liệu liên quan.</p>
-            </div>
-            <span>Reading</span>
-          </div>
-          <div className="as-table-scroll">
-            <table className="as-coverage">
-              <thead>
-                <tr>
-                  <th>Đơn vị kiến thức</th>
-                  <th>Câu hỏi cụ thể</th>
-                  <th>Theo dạng câu</th>
-                  <th>Hoạt động</th>
-                  <th>HV có bằng chứng</th>
-                </tr>
-              </thead>
-              <tbody>
-                {graph.components.map((c) => (
-                  <tr key={c.code}>
-                    <th>
-                      <Link
-                        to={`/adaptive-learning/components?component=${encodeURIComponent(c.code)}`}
-                      >
-                        {c.name}
-                      </Link>
-                    </th>
-                    {[
-                      c.questionMappings,
-                      c.questionTypeMappings,
-                      c.contentMappings,
-                      c.learnersWithEvidence,
-                    ].map((value, i) => (
-                      <td key={i}>
-                        <Link
-                          className={
-                            value ? "as-coverage-present" : "as-coverage-empty"
-                          }
-                          to={`/adaptive-learning/${i < 2 ? "questions" : i === 2 ? "activities" : "learners"}?component=${encodeURIComponent(c.code)}`}
-                        >
-                          {value || "Chưa có"}
-                        </Link>
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-        <aside className="as-quality">
-          <h2>Chất lượng dữ liệu</h2>
-          <p>Những khoảng trống cần xử lý trong mô hình.</p>
-          <Link to="/adaptive-learning/components">
-            <strong>{graph.components.length - assessed}</strong>
-            <span>Kiến thức chưa có ánh xạ câu hỏi</span>
-            <ArrowUpRight />
-          </Link>
-          <Link to="/adaptive-learning/activities">
-            <strong>{graph.components.length - activities}</strong>
-            <span>Kiến thức chưa có hoạt động</span>
-            <ArrowUpRight />
-          </Link>
-          <Link to="/adaptive-learning/learners">
-            <strong>{graph.components.length - evidence}</strong>
-            <span>Kiến thức chưa có bằng chứng</span>
-            <ArrowUpRight />
-          </Link>
-          <div className="as-queue-summary">
-            <h3>Hàng đợi luyện tập</h3>
-            <dl>
-              <dt>Đề xuất đang ưu tiên</dt>
-              <dd>{overview.activeRecommendations}</dd>
-              <dt>Đề xuất đã được tiếp nhận</dt>
-              <dd>{overview.acceptedRecommendations}</dd>
-            </dl>
-            <Link to="/adaptive-learning/recommendations">
-              Xem theo học viên →
-            </Link>
-          </div>
-          <p className="as-caption">
-            Kiến thức không có tiên quyết có thể là kiến thức nền tảng. Không
-            xem đây là lỗi dữ liệu.
-          </p>
-        </aside>
-      </div>
-    </section>
   );
 }

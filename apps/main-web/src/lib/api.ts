@@ -106,3 +106,17 @@ export function apiAssetUrl(path: string) {
 export function revokeMediaUrl(url: string) {
   if (url.startsWith("blob:")) URL.revokeObjectURL(url);
 }
+
+/** Authenticated read-only SSE request. Reconnect never resubmits a generation. */
+export async function apiStreamFetch(path: string, signal: AbortSignal): Promise<Response> {
+  const send = (token?: string) => fetch(`${apiUrl}/${path.replace(/^\//, "")}`, {
+    signal, cache: "no-store", headers: { Accept: "text/event-stream", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+  });
+  let response = await send(await accessToken());
+  if (response.status === 401) response = await send(await refreshedAccessToken());
+  if (!response.ok) {
+    const payload = await response.json().catch(() => undefined) as { message?: string; code?: string } | undefined;
+    throw new ApiClientError(response.status, payload?.message ?? "Không thể kết nối phản hồi AI.", payload?.code);
+  }
+  return response;
+}

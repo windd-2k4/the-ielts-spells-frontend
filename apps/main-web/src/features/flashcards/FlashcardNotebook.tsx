@@ -1,4 +1,5 @@
 "use client";
+import { ContextualTutor } from "@/features/ai-tutor/ContextualTutor";
 
 import {
   BookOpen,
@@ -325,7 +326,7 @@ function VocabularyRow({ card, onEdit }: { card: VocabularyCard; onEdit: () => v
     <td>{card.meaning || <span className={styles.missing}>Chưa bổ sung</span>}</td>
     <td className={styles.context}>{card.exampleSentence || <span className={styles.missing}>Chưa có ngữ cảnh</span>}</td>
     <td>{card.note || <span className={styles.missing}>—</span>}</td>
-    <td><button type="button" className={styles.editButton} onClick={onEdit} aria-label={`Sửa từ ${card.term}`}><PencilSimple size={17} /></button></td>
+    <td><ContextualTutor reference={{ type: "VOCABULARY_ITEM", resourceId: card.id }} /><button type="button" className={styles.editButton} onClick={onEdit} aria-label={`Sửa từ ${card.term}`}><PencilSimple size={17} /></button></td>
   </tr>;
 }
 

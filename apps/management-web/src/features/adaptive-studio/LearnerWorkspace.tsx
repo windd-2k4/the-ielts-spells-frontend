@@ -1,3 +1,5 @@
+import { adaptiveReasonText } from "@ielts/contracts";
+import { hasReachedThreshold, isProvisional } from "@ielts/contracts";
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import type { AdaptiveLearnerProfile } from "@ielts/contracts";
@@ -57,10 +59,10 @@ export function LearnerWorkspace({
     matrixOrder === "name"
       ? a.name.localeCompare(b.name)
       : (matrix.data?.filter(
-          (s) => s.componentCode === b.code && s.evidenceCount > 0,
+          (s) => s.componentCode === b.code && s.evidenceCount >= 2,
         ).length ?? 0) -
           (matrix.data?.filter(
-            (s) => s.componentCode === a.code && s.evidenceCount > 0,
+            (s) => s.componentCode === a.code && s.evidenceCount >= 2,
           ).length ?? 0) || a.name.localeCompare(b.name),
   );
   function select(id: string) {
@@ -144,7 +146,7 @@ export function LearnerWorkspace({
                 <option value="evidence">Có bằng chứng trước</option>
                 <option value="name">Tên kiến thức A–Z</option>
               </select>
-              <span className="as-good-text">≥75% Đạt ngưỡng</span>
+              <span className="as-good-text">Đủ bằng chứng + ≥75%: Đạt ngưỡng</span>
               <span className="as-weak-text">&lt;75% Cần củng cố</span>
               <span>— Chưa đánh giá</span>
             </div>
@@ -177,7 +179,7 @@ export function LearnerWorkspace({
                           (v) =>
                             v.learnerId === s.id &&
                             v.componentCode === c.code &&
-                            v.evidenceCount > 0,
+                            v.evidenceCount >= 2,
                         );
                         return (
                           <td key={s.id}>
@@ -185,18 +187,18 @@ export function LearnerWorkspace({
                               className={
                                 !state
                                   ? "as-heat-unknown"
-                                  : state.mastery >= 0.75
+                                  : hasReachedThreshold(state,state.mastery)
                                     ? "as-heat-good"
                                     : "as-heat-weak"
                               }
                               title={
                                 state
-                                  ? `${c.name} · ${s.fullName}: ${percent(state.mastery)} · ${state.evidenceCount} bằng chứng · Độ tin cậy ${percent(state.confidence)}`
+                                  ? `${c.name} · ${s.fullName}: ${isProvisional(state) ? "Sơ bộ · " : ""}${percent(state.mastery)} · ${state.evidenceCount} bằng chứng · Chỉ số hỗ trợ bằng chứng ${percent(state.confidence)}`
                                   : `${c.name} · ${s.fullName}: Chưa đánh giá`
                               }
-                              onClick={() => navigate(`/adaptive-learning/evidence?learnerId=${s.id}&component=${encodeURIComponent(c.code)}`)}
+                              onClick={() => navigate(`/adaptive-learning/evidence?scope=global&learnerId=${s.id}&component=${encodeURIComponent(c.code)}`)}
                             >
-                              {percent(state?.mastery)}
+                              {state ? `${isProvisional(state) ? "Sơ bộ · " : ""}${percent(state.mastery)}` : "Chưa đánh giá"}
                             </button>
                           </td>
                         );
@@ -227,23 +229,23 @@ export function LearnerWorkspace({
         <>
           <div className="as-learner-strip">
             <strong>{student.data?.fullName ?? "Đang tải học viên…"}</strong>
-            <span>Reading · weighted-average-v1</span>
+            <span>Reading · {profile.data?.knowledgeStates[0]?.modelVersion ?? "Chưa đánh giá"}</span>
             <Link to={`/students/${learnerId}`}>Mở hồ sơ học viên →</Link>
             {student.error && <span role="alert">{student.error}</span>}
           </div>
           <nav className="as-subnav">
-            <Link to={`/adaptive-learning/learners?learnerId=${learnerId}`}>
+            <Link to={`/adaptive-learning/learners?scope=global&learnerId=${learnerId}`}>
               Năng lực
             </Link>
-            <Link to={`/adaptive-learning/evidence?learnerId=${learnerId}`}>
+            <Link to={`/adaptive-learning/evidence?scope=global&learnerId=${learnerId}`}>
               Bằng chứng
             </Link>
             <Link
-              to={`/adaptive-learning/recommendations?learnerId=${learnerId}`}
+              to={`/adaptive-learning/recommendations?scope=global&learnerId=${learnerId}`}
             >
               Đề xuất &amp; lịch sử
             </Link>
-            <Link to={`/adaptive-learning/knowledge?learnerId=${learnerId}`}>
+            <Link to={`/adaptive-learning/knowledge?scope=global&learnerId=${learnerId}`}>
               Bản đồ cá nhân
             </Link>
           </nav>
@@ -291,6 +293,8 @@ function LearnerAnalysis({
   const [intervening, setIntervening] = useState(false);
   const [mappingId, setMappingId] = useState("");
   const [reason, setReason] = useState("");
+  const [courseId,setCourseId] = useState("");
+  const [lockedUntil,setLockedUntil] = useState("");
   const mappings = useStudioData<{
     mappings: {
       id: string;
@@ -299,6 +303,8 @@ function LearnerAnalysis({
       active: boolean;
     }[];
   }>(intervening ? `${base}/content-mappings` : null);
+  const courses=useStudioData<Page<{id:string;name:string;code:string}>>(intervening ? "/admin/courses?size=100" : null);
+  const enrollments=useStudioData<Page<{courseId:string;status:string}>>(intervening ? `/admin/enrollments?studentId=${learnerId}&size=100` : null);
   const eligible = mappings.data?.mappings.filter(
     (m) =>
       m.active &&
@@ -325,7 +331,7 @@ function LearnerAnalysis({
       setBusy(false);
     }
   }
-  const known = profile.knowledgeStates.filter((s) => s.evidenceCount > 0);
+  const known = profile.knowledgeStates.filter((s) => s.evidenceCount >= 2);
   const active = profile.recommendations.find((r) => r.status === "ACTIVE");
   return (
     <>
@@ -338,16 +344,16 @@ function LearnerAnalysis({
           </strong>
         </div>
         <div>
-          <span>Đạt ngưỡng ≥75%</span>
+          <span>Đạt ≥75% khi đủ bằng chứng</span>
           <strong>
-            {known.filter((s) => s.masteryProbability >= 0.75).length}
+            {known.filter((s) => hasReachedThreshold(s,s.masteryProbability)).length}
             <small> kiến thức</small>
           </strong>
         </div>
         <div>
           <span>Cần củng cố &lt;75%</span>
           <strong>
-            {known.filter((s) => s.masteryProbability < 0.75).length}
+            {known.filter((s) => !hasReachedThreshold(s,s.masteryProbability)).length}
             <small> kiến thức</small>
           </strong>
         </div>
@@ -375,12 +381,12 @@ function LearnerAnalysis({
               return (
                 <div key={c.code}>
                   <Link
-                    to={`/adaptive-learning/evidence?learnerId=${learnerId}&component=${encodeURIComponent(c.code)}`}
+                    to={`/adaptive-learning/evidence?scope=global&learnerId=${learnerId}&component=${encodeURIComponent(c.code)}`}
                   >
                     {c.name}
                   </Link>
                   <div
-                    className={`as-bar ${s ? (s.masteryProbability >= 0.75 ? "as-bar-good" : "as-bar-weak") : ""}`}
+                    className={`as-bar ${s ? (hasReachedThreshold(s,s.masteryProbability) ? "as-bar-good" : "as-bar-weak") : ""}`}
                   >
                     <span
                       style={{
@@ -389,10 +395,10 @@ function LearnerAnalysis({
                     />
                     <i />
                   </div>
-                  <strong>{percent(s?.masteryProbability)}</strong>
+                  <strong>{s ? `${isProvisional(s) ? "Sơ bộ · " : ""}${percent(s.masteryProbability)}` : "Chưa đánh giá"}</strong>
                   <small>
                     {s
-                      ? `${s.evidenceCount} câu · tin cậy ${percent(s.confidence)}`
+                      ? `${s.evidenceCount} câu · hỗ trợ bằng chứng ${percent(s.confidence)}`
                       : "Chưa đánh giá"}
                   </small>
                 </div>
@@ -400,12 +406,17 @@ function LearnerAnalysis({
             })}
           </div>
         </section>
+        <section className="as-inspector-section" aria-label="Tỷ lệ bỏ trống theo kiến thức">
+          <h2>Câu bỏ trống theo kiến thức</h2>
+          <p>Chỉ số riêng trên các câu đã ánh xạ trong bài nộp. Câu bỏ trống không cập nhật mastery.</p>
+          {profile.omissionMetrics?.length ? <table><thead><tr><th>Kiến thức</th><th>Tổng câu trong bài nộp</th><th>Bỏ trống</th><th>Tỷ lệ bỏ trống</th></tr></thead><tbody>{profile.omissionMetrics.map(m=><tr key={m.componentCode}><th>{m.componentName}</th><td>{m.presentedCount}</td><td>{m.unansweredCount}</td><td>{percent(m.unansweredRate)}</td></tr>)}</tbody></table> : <p>Chưa có câu hỏi được ánh xạ để thống kê.</p>}
+        </section>
         <section className="as-next-practice">
           <h2>Quyết định luyện tập hiện tại</h2>
           {active ? (
             <>
               <h3>{active.title}</h3>
-              <p>{active.reason}</p>
+              <p>{adaptiveReasonText(active)}</p>
               <dl>
                 <dt>Nguồn quyết định</dt>
                 <dd>{statusLabels[active.decisionSource] ?? "Tự động"}</dd>
@@ -420,7 +431,7 @@ function LearnerAnalysis({
             </p>
           )}
           <Link
-            to={`/adaptive-learning/recommendations?learnerId=${learnerId}`}
+            to={`/adaptive-learning/recommendations?scope=global&learnerId=${learnerId}`}
           >
             Xem quyết định &amp; kết quả →
           </Link>
@@ -449,6 +460,8 @@ function LearnerAnalysis({
                   body: JSON.stringify({
                     contentMappingId: mappingId,
                     reason: reason.trim(),
+                    courseId,
+                    lockedUntil:new Date(lockedUntil).toISOString(),
                   }),
                 })
                   .then(() => {
@@ -467,7 +480,10 @@ function LearnerAnalysis({
                   .finally(() => setBusy(false));
               }}
             >
-              <p>Thay thế đề xuất đang ưu tiên của học viên này.</p>
+              <p>Thay thế đề xuất và tạm khóa lựa chọn tự động. Có thể xem/hủy trong Khóa học → Học viên → Bài luyện ưu tiên.</p>
+              <label>Khóa học của học viên<select required value={courseId} onChange={e=>setCourseId(e.target.value)}><option value="">Chọn khóa học…</option>{courses.data?.content.filter(c=>enrollments.data?.content.some(e=>e.courseId===c.id && e.status==="ACTIVE")).map(c=><option key={c.id} value={c.id}>{c.code} · {c.name}</option>)}</select></label>
+              {(courses.error || enrollments.error) && <p role="alert">{courses.error || enrollments.error}</p>}
+              <label>Khóa đến (giờ máy của bạn)<input required type="datetime-local" value={lockedUntil} onChange={e=>setLockedUntil(e.target.value)}/></label>
               <DataState {...mappings} empty={!eligible?.length}>
                 <label>
                   Hoạt động
@@ -502,8 +518,7 @@ function LearnerAnalysis({
           )}
           {notice && <p role="status">{notice}</p>}
           <p className="as-caption">
-            Độ tin cậy = min(số câu đã trả lời / 10, 1). Đây là chỉ báo số bằng
-            chứng, chưa phải xác suất đo lường đã được hiệu chuẩn.
+            Chỉ số hỗ trợ bằng chứng phản ánh số câu và độ ổn định theo phiên bản mô hình; không phải xác suất đã hiệu chuẩn.
           </p>
         </section>
       </div>
@@ -511,12 +526,14 @@ function LearnerAnalysis({
   );
 }
 
-function LearnerRecords({
+export function LearnerRecords({
   learnerId,
   graph,
   mode,
   revision,
+  endpointRoot,
 }: {
+  endpointRoot?: string;
   learnerId: string;
   graph: Graph;
   mode: "evidence" | "recommendations";
@@ -531,13 +548,13 @@ function LearnerRecords({
   const [decision, setDecision] = useState<Decision>();
   const evidenceData = useStudioData<Page<Evidence>>(
     mode === "evidence"
-      ? `${studio}/learners/${learnerId}/evidence?${new URLSearchParams({ component, correct, page: String(page), size: "20" })}`
+      ? `${endpointRoot ?? `${studio}/learners/${learnerId}`}/evidence?${new URLSearchParams({ component, correct, page: String(page), size: "20" })}`
       : null,
     revision,
   );
   const decisions = useStudioData<Page<Decision>>(
     mode === "recommendations"
-      ? `${studio}/learners/${learnerId}/decisions?${new URLSearchParams({ status, page: String(page), size: "20" })}`
+      ? `${endpointRoot ?? `${studio}/learners/${learnerId}`}/decisions?${new URLSearchParams({ status, page: String(page), size: "20" })}`
       : null,
     revision,
   );
@@ -621,7 +638,7 @@ function LearnerRecords({
               <button key={r.id} onClick={() => setDecision(r)}>
                 <span
                   className={
-                    r.masteryAtDecision >= 0.75
+                    (r.evidenceCountAtDecision ?? 0) >= (r.confirmationEvidenceThreshold ?? 5) && r.masteryAtDecision >= 0.75
                       ? "as-good-text"
                       : "as-weak-text"
                   }
@@ -660,7 +677,7 @@ function LearnerRecords({
                   {mode === "evidence" ? (
                     <tr>
                       <th>Bài làm</th>
-                      <th>Dạng câu</th>
+                      <th>Dạng câu</th><th>Nguồn bằng chứng</th>
                       <th>Kiến thức hiện ánh xạ</th>
                       <th>Kết quả</th>
                       <th>Thời điểm</th>
@@ -694,6 +711,7 @@ function LearnerRecords({
                             {adaptiveQuestionLabels[e.questionType] ??
                               "Dạng khác"}
                           </td>
+                          <td>{e.source === "PLACEMENT" ? "Test đầu vào" : e.source}</td>
                           <td>
                             {graph.components.find(
                               (c) => c.code === e.componentCode,
@@ -702,7 +720,7 @@ function LearnerRecords({
                           <td>
                             {!e.answered
                               ? "Chưa trả lời"
-                              : e.correct
+                              : e.correct == null ? "Chưa có kết quả" : e.correct
                                 ? "Đúng"
                                 : "Sai"}
                           </td>
@@ -756,6 +774,7 @@ function LearnerRecords({
                 </dd>
                 <dt>Thời điểm</dt>
                 <dd>{date(evidence.occurredAt)}</dd>
+                <dt>Nguồn bằng chứng</dt><dd>{evidence.source === "PLACEMENT" ? "Test đầu vào" : evidence.source}</dd>
               </dl>
               <p>
                 Kiến thức hiển thị dựa trên ánh xạ hiện tại. Sự kiện không lưu
@@ -781,7 +800,7 @@ function LearnerRecords({
           >
             <section className="as-inspector-section">
               <h3>{decision.title}</h3>
-              <p>{decision.reason}</p>
+              <p>{adaptiveReasonText(decision)}</p>
               <dl>
                 <dt>Kiến thức</dt>
                 <dd>{decision.componentName}</dd>
@@ -808,13 +827,12 @@ function LearnerRecords({
                 </dd>
               </dl>
               <p>
-                Chọn kiến thức có bằng chứng với mastery thấp nhất dưới 75%, rồi
-                priority cao nhất. Quan hệ tiên quyết chưa tham gia thuật toán.
-                Priority hiện tại có thể khác thời điểm tạo quyết định.
+                Điểm ưu tiên kết hợp mức yếu đã đủ bằng chứng, trọng số tác động và ôn lại cho kiến thức đã đạt. Kết quả sơ bộ dùng điểm bổ sung bằng chứng riêng. Quan hệ tiên quyết chỉ là metadata; lịch sử cũ có thể dùng chính sách trước.
               </p>
             </section>
             <Technical>
               <p>{decision.modelVersion}</p>
+              {decision.reasonDetails && <dl><dt>Chính sách đề xuất</dt><dd>{decision.reasonDetails.policyVersion}</dd><dt>Trọng số tác động</dt><dd>{decision.reasonDetails.impactWeight}</dd><dt>Điểm ưu tiên tại quyết định</dt><dd>{decision.reasonDetails.priorityScore.toFixed(4)}</dd><dt>Ngày chưa luyện</dt><dd>{decision.reasonDetails.daysSincePractice}</dd></dl>}
               <p>Quyết định: {decision.id}</p>
               <p>Bài gốc: {decision.sourceAttemptId ?? "—"}</p>
               <p>Bài luyện: {decision.practiceAttemptId ?? "—"}</p>

@@ -143,7 +143,7 @@ export default function PlacementTestLandingPage() {
                 <div className={styles.scoreTargetBig}>{bandText(placement?.targetBand)}</div>
                 <div className={styles.targetMeta}>
                   <span>Số ngày còn lại: <strong>{daysRemaining == null ? "Chưa đặt lịch" : `${daysRemaining} ngày`}</strong></span>
-                  <span>Thời gian học: <strong>{placement ? `${placement.studyHoursPerWeek} giờ/tuần` : "Chưa thiết lập"}</strong></span>
+                  <span>Thời gian học: <strong>{placement?.studyHoursPerWeek != null ? `${placement.studyHoursPerWeek} giờ/tuần` : "Chưa thiết lập"}</strong></span>
                 </div>
               </div>
             </div>
@@ -237,7 +237,7 @@ export default function PlacementTestLandingPage() {
         isOpen={showSurveyModal}
         initialData={{
           targetBand: placement?.targetBand || 6.5,
-          examDate: placement?.examDate,
+          examDate: placement?.examDate ?? undefined,
           studyHoursPerWeek: placement?.studyHoursPerWeek || 10,
         }}
         onClose={() => setShowSurveyModal(false)}

@@ -1,4 +1,7 @@
 "use client";
+
+import { AiAssessmentAccessNotice } from "../ai-connections/AiFeatureAccessNotice";
+import { ContextualTutor } from "@/features/ai-tutor/ContextualTutor";
 import { AttemptAnnotationsProvider } from "@/features/reading/AttemptAnnotations";
 
 import { PlanFeatureLink } from "@/features/student-plans/PlanFeatureLink";
@@ -395,6 +398,7 @@ function SpeakingResultContent({ attemptId }: { attemptId: string }) {
 
                         return (
                           <div key={q.id} className={styles.questionRow}>
+                            {result.resultVisible && <ContextualTutor reference={{ type: "SPEAKING_SESSION", resourceId: attemptId, questionKey: q.questionKey }} />}
                             <div className={styles.questionRowTop}>
                               <div className={styles.questionTitleWrap}>
                                 <span className={styles.questionNumber}>
@@ -784,7 +788,8 @@ function SpeakingResultContent({ attemptId }: { attemptId: string }) {
                             : "AI Speaking dành cho gói Pro và có hạn mức mỗi tuần. Xem gói học tập để kiểm tra quyền AI, số lượt còn lại hoặc yêu cầu nâng cấp. Bản ghi âm và transcript vẫn được giữ nguyên."}
                   </p>
 
-                  {result.resultVisible && !pending && !insufficientData && result.aiEligible ? (
+                  <AiAssessmentAccessNotice attemptId={attemptId} skill="speaking" />
+              {result.resultVisible && !pending && !insufficientData && result.aiEligible ? (
                     <button
                       type="button"
                       onClick={() => void requestAi()}

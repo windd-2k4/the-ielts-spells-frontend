@@ -36,9 +36,9 @@ export interface StudentPlacementTestRecord {
   id: string;
   studentId: string;
   status: PlacementTestStatus;
-  targetBand: number;
-  examDate?: string;
-  studyHoursPerWeek: number;
+  targetBand: number | null;
+  examDate?: string | null;
+  studyHoursPerWeek: number | null;
   readingAttemptId?: string | null;
   listeningAttemptId?: string | null;
   writingT1AttemptId?: string | null;

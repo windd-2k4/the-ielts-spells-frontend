@@ -3,6 +3,11 @@ import { test, expect, qaOrigin, staffSession, silentWav } from "./fixtures";
 for (const skill of ["reading", "listening", "speaking", "writing"] as const) {
   test(`Vocabulary selection in ${skill} review saves context and retries errors`, async ({ page }, testInfo) => {
     await staffSession(page, "student");
+    if (skill === "speaking") {
+      await page.route(`${qaOrigin}/api/v1/student/ai/usage`, route => route.fulfill({
+        json: { requestsToday: 0, reservedTokensToday: 0, activeRequests: 0, dailyRequestLimit: 20, dailyTokenLimit: 20000, concurrencyLimit: 2 },
+      }));
+    }
     await page.route(`${qaOrigin}/api/v1/student/vocabulary`, r => r.fulfill({ json: { topics: [{ id: "deck-selected", name: "Bộ từ đã chọn", cardCount: 0 }], cards: [], summary: { total: 0 } } }));
     await page.route(`${qaOrigin}/api/v1/student/attempts/qa-vocabulary/annotations`, r => r.fulfill({ json: [] }));
     await page.route(`${qaOrigin}/api/v1/student/access-plan`, r => r.fulfill({ json: { plan: "BASIC" } }));

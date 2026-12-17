@@ -7,10 +7,16 @@ export interface AdaptiveRecommendation {
   componentCode: string;
   componentName: string;
   masteryProbability: number;
+  /** Compatibility alias; not a calibrated probability. */
   confidence: number;
+  evidenceSupportScore?: number;
+  confidenceKind?: "EVIDENCE_SUPPORT_NOT_CALIBRATED";
+  assessmentStatus?: "UNASSESSED" | "PROVISIONAL" | "ASSESSED";
+  confirmationEvidenceThreshold?: number;
   evidenceCount: number;
   title: string;
   reason: string;
+  reasonDetails?: import("@ielts/contracts").AdaptiveReason | null;
   durationMinutes: number | null;
   difficulty: "EASY" | "MEDIUM" | "HARD" | null;
   href: string;

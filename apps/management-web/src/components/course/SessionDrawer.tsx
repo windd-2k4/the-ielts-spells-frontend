@@ -22,8 +22,10 @@ import {
 import type { SessionStatus, SkillPair, TeacherOption } from "../../academic-types";
 import type { ItemDraft, SessionDraft } from "./CourseSchedule";
 import { CONTENT_SUGGESTIONS } from "./ScheduleSetupModal";
+import ZoomSessionRoom from "./ZoomSessionRoom";
 
 interface SessionDrawerProps {
+  courseId: string;
   draft: SessionDraft;
   editingId: string | null;
   drawerMode: "SESSION" | "TEST";
@@ -61,6 +63,7 @@ function getDurationText(startsAt: string, endsAt: string): string | null {
 }
 
 export default function SessionDrawer({
+  courseId,
   draft,
   editingId,
   drawerMode,
@@ -401,6 +404,7 @@ export default function SessionDrawer({
                 </div>
               </div>
 
+              {editingId && <ZoomSessionRoom courseId={courseId} sessionId={editingId} disabled={saving} onCreated={room => onPatchDraft({ zoomMeetingId: room.meetingId, zoomUrl: room.joinUrl ?? "" })}/>}
               {/* Online Classroom (Zoom) & Internal Notes */}
               <div className="rounded-xl border border-outline-variant/30 bg-surface-container-lowest p-4">
                 <div className="mb-3 flex items-center gap-2 text-xs font-bold text-on-surface">

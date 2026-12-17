@@ -322,3 +322,23 @@
 :global(.dark) .highlightUnderline {
   text-decoration-color: #E17A9B;
 }
+/* Keep analysis readable without oversized nested panels. */
+.accordion { margin-bottom:10px; border-radius:14px; box-shadow:none; }
+.header { min-height:52px; padding:12px 18px; }
+.contentBody { padding:0 16px 16px; }
+.generalCommentBox { padding:12px 14px; margin:12px 0; background:var(--surface-muted); border-color:var(--border); }
+.generalCommentText { font-size:15px; }
+.analysisTable { font-size:14px; }
+.analysisTable th { padding:10px 14px; }
+.analysisTable td { padding:12px 14px; }
+.criterionName,.knowledgeList li { font-size:14px; }
+.header:focus-visible { outline:2px solid var(--primary,#894c5b); outline-offset:-3px; }
+@media(max-width:640px) {
+ .analysisTable,.analysisTable tbody,.analysisTable tr,.analysisTable td { display:block; width:100%; min-width:0; }
+ .analysisTable thead { display:none; }
+ .analysisTable td { padding:10px 12px; }
+ .analysisTable .colCriterion { background:var(--surface-muted); }
+ .analysisTable .colKnowledge { background:var(--surface); }
+ .analysisTable .colKnowledge::before { content:"Kiến thức cần học"; display:block; font-weight:650; margin-bottom:8px; }
+ .knowledgeList li { margin-bottom:6px; }
+}

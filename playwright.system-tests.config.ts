@@ -5,7 +5,7 @@ import base from "./playwright.config";
 const servers = Array.isArray(base.webServer) ? base.webServer : [];
 const production = process.env.E2E_PRODUCTION === "1";
 const mainServer = { ...servers[0], command: production
-  ? "pnpm --filter @ielts/main-web build && pnpm --filter @ielts/main-web start --hostname 127.0.0.1 --port 3300"
+  ? (process.env.E2E_REUSE_BUILD === "1" ? "pnpm --filter @ielts/main-web start --hostname 127.0.0.1 --port 3300" : "pnpm --filter @ielts/main-web build && pnpm --filter @ielts/main-web start --hostname 127.0.0.1 --port 3300")
   : "pnpm --filter @ielts/main-web dev --hostname 127.0.0.1 --port 3300",
   env: { ...servers[0]?.env, NEXT_DEV_DIST_DIR: ".next-qa-system-tests", NEXT_BUILD_DIST_DIR: ".next-qa-system-production" }, timeout: 300_000 };
 export default defineConfig({

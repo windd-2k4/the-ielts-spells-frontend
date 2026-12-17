@@ -1,4 +1,5 @@
 "use client";
+import { ContextualTutor } from "@/features/ai-tutor/ContextualTutor";
 import { AttemptAnnotationsProvider } from "@/features/reading/AttemptAnnotations";
 import { citedEvidenceExcerpts, normalizeEvidenceText, normalizedTextWithOffsets, joinEvidenceText } from "./readingEvidenceText";
 
@@ -152,7 +153,8 @@ function ReadingExplanationContent({
       setAttempt(nextAttempt);
       setResult(nextResult);
 
-      const hashKey = typeof window !== "undefined" ? window.location.hash.replace(/^#question-/, "") : "";
+      let hashKey = "";
+      try { hashKey = typeof window !== "undefined" ? decodeURIComponent(window.location.hash.replace(/^#question-/, "")) : ""; } catch { /* Invalid fragment selects the first permitted question. */ }
       const initialKey = hashKey && nextResult.questions.some((q) => q.questionKey === hashKey)
         ? hashKey
         : nextResult.questions[0]?.questionKey ?? "";
@@ -423,6 +425,7 @@ function ReadingExplanationContent({
 
         {/* Top Right Controls & Score */}
         <div className={styles.headerMeta}>
+      {selectedResult && <ContextualTutor reference={{ type: skill === "LISTENING" ? "LISTENING_QUESTION" : "READING_QUESTION", resourceId: attemptId, questionKey: selectedResult.questionKey, testVersionId: attempt.testVersionId }} />}
           <div className={styles.fontScalePill} role="group" aria-label="Cỡ chữ phần đáp án" title="Tùy chỉnh cỡ chữ">
             {READING_FONT_SCALE_OPTIONS.map((option) => (
               <button

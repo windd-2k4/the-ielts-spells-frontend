@@ -1,1 +1,1 @@
-{"name":"@ielts/contracts","version":"0.1.0","private":true,"type":"module","exports":{".":"./src/index.ts","./landing-cms":"./src/landing-cms.ts","./adaptive-learning":"./src/adaptive-learning.ts"}}
+{"name":"@ielts/contracts","version":"0.1.0","private":true,"type":"module","exports":{".":"./src/index.ts","./landing-cms":"./src/landing-cms.ts","./adaptive-learning":"./src/adaptive-learning.ts","./adaptive-assessment":"./src/adaptive-assessment.ts","./adaptive-reason":"./src/adaptive-reason.ts","./ai-access":"./src/ai-access.ts"}}

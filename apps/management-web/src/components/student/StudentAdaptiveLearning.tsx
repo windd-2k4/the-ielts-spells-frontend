@@ -1,3 +1,5 @@
+import { adaptiveReasonText } from "@ielts/contracts";
+import { hasReachedThreshold,isProvisional } from "@ielts/contracts";
 import { ArrowClockwise, ArrowUpRight } from "@phosphor-icons/react";
 import type { AdaptiveLearnerProfile } from "@ielts/contracts";
 import { useState } from "react";
@@ -27,7 +29,7 @@ export default function StudentAdaptiveLearning({
     (item) => item.status === "ACTIVE",
   );
   const known =
-    profile?.knowledgeStates.filter((state) => state.evidenceCount > 0) ?? [];
+    profile?.knowledgeStates.filter((state) => state.evidenceCount >= 2) ?? [];
   return (
     <section className="rounded-2xl border border-outline-variant/40 bg-surface p-4 sm:p-5">
       <header className="flex flex-wrap items-start justify-between gap-3">
@@ -84,7 +86,7 @@ export default function StudentAdaptiveLearning({
                   Cần củng cố dưới 75%
                 </dt>
                 <dd className="mt-1 text-xl font-bold">
-                  {known.filter((s) => s.masteryProbability < 0.75).length}
+                  {known.filter((s) => !hasReachedThreshold(s,s.masteryProbability)).length}
                 </dd>
               </div>
               <div>
@@ -101,7 +103,7 @@ export default function StudentAdaptiveLearning({
               <div className="mt-2">
                 <p className="font-semibold text-primary">{active.title}</p>
                 <p className="mt-1 text-sm leading-6 text-on-surface-variant">
-                  {active.reason}
+                  {adaptiveReasonText(active)}
                 </p>
               </div>
             ) : (
@@ -140,7 +142,7 @@ export default function StudentAdaptiveLearning({
                             {s.componentName}
                           </th>
                           <td className="px-3 py-3">
-                            {percent(s.masteryProbability)}
+                            {isProvisional(s) ? "Sơ bộ · " : ""}{percent(s.masteryProbability)}
                           </td>
                           <td className="py-3">{s.evidenceCount} câu</td>
                         </tr>

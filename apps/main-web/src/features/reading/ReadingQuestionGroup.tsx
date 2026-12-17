@@ -171,6 +171,7 @@ function renderReadingQuestionGroupInner({
         onSeekAudio={onSeekAudio}
         isExamMode={isExamMode}
         renderQuestionPrompt={renderQuestionPrompt}
+        renderQuestionText={renderQuestionText}
       />
     );
   }
@@ -203,6 +204,7 @@ function renderReadingQuestionGroupInner({
         onToggleFlag={onToggleFlag}
         isExamMode={isExamMode}
         renderQuestionPrompt={renderQuestionPrompt}
+        renderQuestionText={renderQuestionText}
       />
     );
   }
@@ -219,6 +221,7 @@ function renderReadingQuestionGroupInner({
         onToggleFlag={onToggleFlag}
         isExamMode={isExamMode}
         renderQuestionPrompt={renderQuestionPrompt}
+        renderQuestionText={renderQuestionText}
       />
     );
   }
@@ -235,6 +238,7 @@ function renderReadingQuestionGroupInner({
         onToggleFlag={onToggleFlag}
         isExamMode={isExamMode}
         renderQuestionPrompt={renderQuestionPrompt}
+        renderQuestionText={renderQuestionText}
       />
     );
   }
@@ -251,6 +255,7 @@ function renderReadingQuestionGroupInner({
         onToggleFlag={onToggleFlag}
         isExamMode={isExamMode}
         renderQuestionPrompt={renderQuestionPrompt}
+        renderQuestionText={renderQuestionText}
       />
     );
   }
@@ -297,9 +302,10 @@ function renderReadingQuestionGroupInner({
         <div className={styles.sharedOptions}>
           <p><ListBullets size={19} aria-hidden="true" />Danh sách lựa chọn</p>
           <ul>
-            {group.sharedOptions.map((option) => (
-              <li key={option.key}>{optionLabel(option.code, option.text)}</li>
-            ))}
+            {group.sharedOptions.map((option, optionIndex) => {
+              const label = optionLabel(option.code, option.text);
+              return <li key={option.key}>{renderQuestionText?.(label, group, 700_000 + optionIndex * 1_000, `shared-option-${option.key}`) ?? label}</li>;
+            })}
           </ul>
         </div>
       ) : null}
@@ -446,6 +452,7 @@ function MCQuestionGroup({
   onToggleFlag,
   isExamMode,
   renderQuestionPrompt,
+  renderQuestionText,
 }: ReadingQuestionGroupProps) {
   const isMultipleAnswers = group.typeFormat === "MULTIPLE_ANSWERS";
   const requiredCount =
@@ -578,9 +585,11 @@ function MCQuestionGroup({
                 <MultipleAnswerCounter selectedValues={selectedValues} requiredCount={requiredCount} />
 
                 <div className={styles.mcOptionsList} style={{ marginLeft: 0 }}>
-                  {options.map((option) => {
+                  {options.map((option, optionIndex) => {
                     const isChecked = selectedValues.includes(option.key) || selectedValues.includes(option.code ?? "");
                     const label = isExamMode ? (option.text || option.code) : cleanOptionText(option.code, option.text);
+                    const firstQuestionNo = group.questions[0]?.number ?? primaryQuestion.number;
+                    const annotationOffset = 500_000 + (primaryQuestion.number - firstQuestionNo) * 10_000 + optionIndex * 1_000;
 
                     return (
                       <label
@@ -600,7 +609,7 @@ function MCQuestionGroup({
                         {!isExamMode && option.code ? (
                           <span className={styles.ypMcOptionCode}>{option.code}.</span>
                         ) : null}
-                        <span className={styles.radioLabelText}>{label}</span>
+                        <span className={styles.radioLabelText}>{renderQuestionText?.(label ?? "", group, annotationOffset, `choice-${primaryQuestion.key}-${option.key}`) ?? label}</span>
                       </label>
                     );
                   })}
@@ -679,9 +688,11 @@ function MCQuestionGroup({
               </div>
 
               <div className={styles.mcOptionsList}>
-                {options.map((option) => {
+                {options.map((option, optionIndex) => {
                   const isChecked = selectedValues.includes(option.key) || selectedValues.includes(option.code ?? "");
                   const label = isExamMode ? (option.text || option.code) : cleanOptionText(option.code, option.text);
+                  const firstQuestionNo = group.questions[0]?.number ?? question.number;
+                  const annotationOffset = 500_000 + (question.number - firstQuestionNo) * 10_000 + optionIndex * 1_000;
 
                   return (
                     <label
@@ -700,7 +711,7 @@ function MCQuestionGroup({
                       {!isExamMode && option.code ? (
                         <span className={styles.ypMcOptionCode}>{option.code}.</span>
                       ) : null}
-                      <span className={styles.radioLabelText}>{label}</span>
+                      <span className={styles.radioLabelText}>{renderQuestionText?.(label ?? "", group, annotationOffset, `choice-${question.key}-${option.key}`) ?? label}</span>
                     </label>
                   );
                 })}
@@ -728,6 +739,7 @@ function MatchingQuestionGroup({
   onSeekAudio,
   isExamMode,
   renderQuestionPrompt,
+  renderQuestionText,
 }: ReadingQuestionGroupProps) {
   const [selectedOptionKey, setSelectedOptionKey] = useState("");
   const [dragOverKey, setDragOverKey] = useState("");
@@ -796,16 +808,17 @@ function MatchingQuestionGroup({
           : "Kéo đáp án thả vào ô trống, hoặc bấm chọn đáp án rồi bấm vào ô trống để điền."}
       </p>
       <div className={isExamMode ? styles.matchingListeningBankList : styles.matchingOptionsPillsGrid}>
-        {bankOptions.map((opt) => {
+        {bankOptions.map((opt, optionIndex) => {
           const isSelected = selectedOptionKey === opt.key;
           const isUsed = !canReuseOptions && (usedOptionKeys.has(opt.key) || usedOptionKeys.has(opt.code ?? ""));
+          const label = optionLabel(opt.code, opt.text);
 
           return (
             <button
               key={opt.key}
               type="button"
-              draggable={!isUsed}
-              disabled={isUsed}
+              draggable={!isExamMode && !isUsed}
+              disabled={!isExamMode && isUsed}
               onDragStart={(e) => {
                 if (isUsed) return;
                 e.dataTransfer.setData("text/plain", opt.key);
@@ -824,9 +837,10 @@ function MatchingQuestionGroup({
                       isSelected ? styles.matchingOptionPillActive : isUsed ? styles.matchingOptionPillUsed : ""
                     }`
               }`}
+              style={isExamMode ? { cursor: "text" } : undefined}
               title={isUsed ? "Lựa chọn này đã được sử dụng" : "Bấm hoặc kéo để điền vào câu hỏi"}
             >
-              <span>{optionLabel(opt.code, opt.text)}</span>
+              <span>{renderQuestionText?.(label, group, 700_000 + optionIndex * 1_000, `matching-option-${opt.key}`) ?? label}</span>
             </button>
           );
         })}
@@ -1091,7 +1105,7 @@ function MatchingQuestionGroup({
             ) : null}
 
             <div className={styles.matchingListeningBankList}>
-              {bankOptions.map((opt) => {
+              {bankOptions.map((opt, optionIndex) => {
                 const isSelected = selectedOptionKey === opt.key;
                 const isUsed = !canReuseOptions && (usedOptionKeys.has(opt.key) || usedOptionKeys.has(opt.code ?? ""));
                 const labelText = opt.text ? `${opt.code ? `${opt.code}. ` : ""}${opt.text}` : opt.code;
@@ -1100,8 +1114,8 @@ function MatchingQuestionGroup({
                   <button
                     key={opt.key}
                     type="button"
-                    draggable={!isUsed}
-                    disabled={isUsed}
+                    draggable={!isExamMode && !isUsed}
+                    disabled={!isExamMode && isUsed}
                     onDragStart={(e) => {
                       if (isUsed) return;
                       e.dataTransfer.setData("text/plain", opt.key);
@@ -1124,9 +1138,10 @@ function MatchingQuestionGroup({
                               : ""
                           }`
                     }`}
+                    style={isExamMode ? { cursor: "text" } : undefined}
                     title={isUsed ? "Lựa chọn này đã được sử dụng" : "Bấm hoặc kéo để điền vào câu hỏi"}
                   >
-                    <span>{labelText}</span>
+                    <span>{renderQuestionText?.(labelText ?? "", group, 700_000 + optionIndex * 1_000, `matching-option-${opt.key}`) ?? labelText}</span>
                   </button>
                 );
               })}
@@ -1480,9 +1495,10 @@ function GapFillQuestionGroup({
         <div className={styles.sharedOptions}>
           <p><ListBullets size={18} aria-hidden="true" />Danh sách lựa chọn</p>
           <ul>
-            {group.sharedOptions.map((option) => (
-              <li key={option.key}>{optionLabel(option.code, option.text)}</li>
-            ))}
+            {group.sharedOptions.map((option, optionIndex) => {
+              const label = optionLabel(option.code, option.text);
+              return <li key={option.key}>{renderQuestionText?.(label, group, 700_000 + optionIndex * 1_000, `shared-option-${option.key}`) ?? label}</li>;
+            })}
           </ul>
         </div>
       ) : null}
@@ -1544,7 +1560,7 @@ function GapFillQuestionGroup({
                   <div key={question.key} className={styles.gapFillLine}>
                     {tokens.map((token, tokenIdx) => {
                       if (token.type === "text") {
-                        return <span key={tokenIdx}>{token.text}</span>;
+                        return renderStaticText(token.text, `${question.key}-${tokenIdx}`);
                       }
                       const q = question;
                       return renderGapSlot(q);
@@ -1559,7 +1575,7 @@ function GapFillQuestionGroup({
                   <div key={question.key} className={styles.gapFillLine}>
                     {parts.map((part, pIdx) => (
                       <Fragment key={pIdx}>
-                        <span>{part}</span>
+                        {renderStaticText(part, `${question.key}-${pIdx}`)}
                         {pIdx < parts.length - 1 ? (
                           renderGapSlot(question)
                         ) : null}
@@ -1581,15 +1597,16 @@ function GapFillQuestionGroup({
         </div>
       </div>
 
-      {isOptionBank ? <GapOptionBank options={group.sharedOptions} selectedOptionKey={selectedOptionKey} setSelectedOptionKey={setSelectedOptionKey} usedOptionKeys={usedOptionKeys} canReuseOptions={canReuseOptions} onDragEnd={() => setDragOverKey("")} /> : null}
+      {isOptionBank ? <GapOptionBank options={group.sharedOptions} selectedOptionKey={selectedOptionKey} setSelectedOptionKey={setSelectedOptionKey} usedOptionKeys={usedOptionKeys} canReuseOptions={canReuseOptions} onDragEnd={() => setDragOverKey("")} isExamMode={isExamMode} renderOptionText={(text, index, key) => renderQuestionText?.(text, group, 700_000 + index * 1_000, key) ?? text} /> : null}
     </section>
   );
 }
 
 
-function GapOptionBank({ options, selectedOptionKey, setSelectedOptionKey, usedOptionKeys, canReuseOptions, onDragEnd, showCodes = false }: {
+function GapOptionBank({ options, selectedOptionKey, setSelectedOptionKey, usedOptionKeys, canReuseOptions, onDragEnd, showCodes = false, isExamMode = false, renderOptionText }: {
   options: ReadingQuestionGroupModel["sharedOptions"]; selectedOptionKey: string; setSelectedOptionKey: (key: string) => void;
   usedOptionKeys: Set<string>; canReuseOptions: boolean; onDragEnd: () => void; showCodes?: boolean;
+  isExamMode?: boolean; renderOptionText?: (text: string, index: number, key: string) => ReactNode;
 }) {
   return (<div className={styles.gapOptionBank} role="group" aria-label="Danh sách lựa chọn">
           <p className={styles.gapOptionHint}>
@@ -1597,19 +1614,21 @@ function GapOptionBank({ options, selectedOptionKey, setSelectedOptionKey, usedO
             Kéo đáp án thả vào ô trống, hoặc bấm chọn đáp án rồi bấm vào ô trống để điền.
           </p>
           <div className={styles.gapOptionList}>
-            {options.map((option) => {
+            {options.map((option, optionIndex) => {
               const isSelected = selectedOptionKey === option.key;
               const isUsed = !canReuseOptions && (usedOptionKeys.has(option.key) || usedOptionKeys.has(option.code ?? ""));
+              const optionText = showCodes ? optionLabel(option.code, option.text) : option.text || option.code || "";
 
               return (
                 <button
                   key={option.key}
                   type="button"
-                  draggable={!isUsed}
-                  disabled={isUsed}
+                  draggable={!isExamMode && !isUsed}
+                  disabled={!isExamMode && isUsed}
                   className={`${styles.gapOptionPill} ${isSelected ? styles.gapOptionPillSelected : ""} ${
                     isUsed ? styles.gapOptionPillUsed : ""
                   }`}
+                style={isExamMode ? { cursor: "text" } : undefined}
                   onDragStart={(event) => {
                     if (isUsed) return;
                     event.dataTransfer.setData("text/plain", option.key);
@@ -1622,7 +1641,7 @@ function GapOptionBank({ options, selectedOptionKey, setSelectedOptionKey, usedO
                   aria-pressed={isSelected}
                   title={isUsed ? "Lựa chọn này đã được sử dụng" : "Bấm hoặc kéo để điền vào ô trống"}
                 >
-                  {showCodes ? optionLabel(option.code, option.text) : option.text || option.code}
+                  {renderOptionText?.(optionText, optionIndex, `gap-option-${option.key}`) ?? optionText}
                 </button>
               );
             })}
@@ -1643,6 +1662,7 @@ function TableCompletionGroup({
   onToggleFlag,
   isExamMode,
   renderQuestionPrompt,
+  renderQuestionText,
 }: ReadingQuestionGroupProps) {
   const wordLimit =
     typeof group.answerConfig?.wordLimitRule === "string" && group.answerConfig.wordLimitRule.trim()
@@ -1698,7 +1718,7 @@ function TableCompletionGroup({
               <thead>
                 <tr>
                   {parsedTable.headers.map((h, hIdx) => (
-                    <th key={hIdx}>{h}</th>
+                    <th key={hIdx}>{renderQuestionText?.(h, group, 850_000 + hIdx * 1_000, `table-header-${hIdx}`) ?? h}</th>
                   ))}
                 </tr>
               </thead>
@@ -1712,7 +1732,7 @@ function TableCompletionGroup({
                       <td key={cIdx}>
                         {tokens.map((token, tIdx) => {
                           if (token.type === "text") {
-                            return <span key={tIdx}>{token.text}</span>;
+                            return renderQuestionText?.(token.text, group, 900_000 + rIdx * 10_000 + cIdx * 1_000 + tIdx * 500, `table-text-${rIdx}-${cIdx}-${tIdx}`) ?? <span key={tIdx}>{token.text}</span>;
                           }
                           const q = resolveTemplateQuestion(group, questionByNumber, token.questionNo, useRelativeTemplateSlots);
                           if (!q) return <span key={tIdx}>[[{token.questionNo}]]</span>;
@@ -1792,6 +1812,7 @@ function FlowChartCompletionGroup({
   onToggleFlag,
   isExamMode,
   renderQuestionPrompt,
+  renderQuestionText,
 }: ReadingQuestionGroupProps) {
   const configuredWordLimit =
     typeof group.answerConfig?.wordLimitRule === "string" && group.answerConfig.wordLimitRule.trim()
@@ -1861,8 +1882,8 @@ function FlowChartCompletionGroup({
               {step.title ? <div className={styles.flowStepHeader}><h5 className={styles.flowStepTitle}>{step.title}</h5></div> : null}
               <div className={styles.flowStepContent}>
                 {step.body.includes("[[") ? (
-                  parseLineTokens(step.body).map((token, tIdx) => {
-                    if (token.type === "text") return <span key={tIdx}>{token.text}</span>;
+                parseLineTokens(step.body).map((token, tIdx) => {
+                    if (token.type === "text") return renderQuestionText?.(token.text, group, 900_000 + idx * 10_000 + tIdx * 1_000, `flow-text-${idx}-${tIdx}`) ?? <span key={tIdx}>{token.text}</span>;
                     const q = resolveTemplateQuestion(group, questionByNumber, token.questionNo, useRelativeTemplateSlots);
                     if (!q) return <span key={tIdx}>[[{token.questionNo}]]</span>;
                     return (
@@ -1887,7 +1908,7 @@ function FlowChartCompletionGroup({
                   })
                 ) : step.question ? (
                   <>
-                    <span>{step.body.replace(/_{2,}/g, "")} </span>
+                    {renderQuestionText?.(step.body.replace(/_{2,}/g, ""), group, 900_000 + idx * 10_000, `flow-text-${idx}`) ?? <span>{step.body.replace(/_{2,}/g, "")}</span>}{" "}
                     <GapInlineSlot
                       question={step.question}
                       answer={answers[step.question.key]}
@@ -1906,7 +1927,7 @@ function FlowChartCompletionGroup({
                     />
                   </>
                 ) : (
-                  <span>{step.body}</span>
+                  renderQuestionText?.(step.body, group, 900_000 + idx * 10_000, `flow-text-${idx}`) ?? <span>{step.body}</span>
                 )}
               </div>
             </div>
@@ -1919,7 +1940,7 @@ function FlowChartCompletionGroup({
           </Fragment>
         ))}
       </div>
-      {choices.length > 0 ? <aside className={styles.flowInteractiveBank} aria-label="Danh sách lựa chọn"><GapOptionBank options={choices} selectedOptionKey={selectedOptionKey} setSelectedOptionKey={setSelectedOptionKey} usedOptionKeys={usedOptionKeys} canReuseOptions={canReuseOptions} onDragEnd={() => setDragOverKey("")} showCodes /></aside> : null}
+      {choices.length > 0 ? <aside className={styles.flowInteractiveBank} aria-label="Danh sách lựa chọn"><GapOptionBank options={choices} selectedOptionKey={selectedOptionKey} setSelectedOptionKey={setSelectedOptionKey} usedOptionKeys={usedOptionKeys} canReuseOptions={canReuseOptions} onDragEnd={() => setDragOverKey("")} showCodes isExamMode={isExamMode} renderOptionText={(text, optionIndex, key) => renderQuestionText?.(text, group, 700_000 + optionIndex * 1_000, key) ?? text} /></aside> : null}
       </div>
     </section>
   );
@@ -1938,6 +1959,7 @@ function DiagramLabelingGroup({
   onToggleFlag,
   isExamMode,
   renderQuestionPrompt,
+  renderQuestionText,
 }: ReadingQuestionGroupProps) {
   const wordLimit =
     typeof group.answerConfig?.wordLimitRule === "string" && group.answerConfig.wordLimitRule.trim()
@@ -1966,7 +1988,7 @@ function DiagramLabelingGroup({
       <div className={styles.diagramImageWrapper}>
         <AuthenticatedDiagramImage src={imageUrl} alt={imageAlt} className={styles.diagramImage} />
         {rawIllustration?.altText?.trim() ? (
-          <p className={styles.diagramImageCaption}>{rawIllustration.altText}</p>
+          <p className={styles.diagramImageCaption}>{renderQuestionText?.(rawIllustration.altText, group, 800_000, "diagram-caption") ?? rawIllustration.altText}</p>
         ) : null}
       </div>
     ) : (
@@ -2080,10 +2102,10 @@ function DiagramLabelingGroup({
         <div className={styles.diagramGridLegend}>
           <p className={styles.diagramGridLegendTitle}>Danh sách lựa chọn</p>
           <div className={styles.diagramGridLegendList}>
-            {optionsWithText.map((opt) => (
+            {optionsWithText.map((opt, optionIndex) => (
               <div key={opt.key || opt.code} className="flex items-center gap-1.5">
                 <strong className="text-[#8f4458] font-bold">{opt.code}:</strong>
-                <span>{opt.text}</span>
+                <span>{renderQuestionText?.(opt.text, group, 700_000 + optionIndex * 1_000, `diagram-option-${opt.key || opt.code}`) ?? opt.text}</span>
               </div>
             ))}
           </div>

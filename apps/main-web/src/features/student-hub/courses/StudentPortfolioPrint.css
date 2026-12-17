@@ -1,0 +1,12 @@
+/* Body-wide print rules belong in global CSS, outside CSS Modules pure mode. */
+@media print {
+  body.print-student-portfolio * { visibility: hidden; }
+  body.print-student-portfolio #student-sw-portfolio,
+  body.print-student-portfolio #student-sw-portfolio * { visibility: visible; }
+  body.print-student-portfolio #student-sw-portfolio {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+  }
+}

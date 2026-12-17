@@ -1,0 +1,25 @@
+.panel { font-size: 12px; line-height: 1.55; color: var(--student-text); }
+.panel header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; }
+.panel header span, .panel small { color: var(--student-text-muted); }
+.panel p { margin: 6px 0; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
+.controls select { min-width: 0; max-width: 100%; }
+.panel button, .panel select, .panel a { min-height: 44px; border: 1px solid var(--student-border); border-radius: 8px; padding: 7px 10px; color: var(--student-accent); background: var(--student-surface-raised); }
+.panel a { display: inline-flex; align-items: center; text-decoration: underline; }
+.knowledge { max-height: 210px; overflow: auto; margin: 8px 0; }
+.knowledge table { width: 100%; border-collapse: collapse; text-align: left; font-variant-numeric: tabular-nums; }
+.knowledge caption { text-align: left; color: var(--student-text-muted); }
+.knowledge td, .knowledge th { border-bottom: 1px solid var(--student-border); padding: 7px; vertical-align: top; }
+.knowledge tbody th { width: 34%; font-weight: 600; }
+.knowledge th button { padding: 4px 0; border: 0; background: transparent; text-align: left; }
+.knowledge td small, .knowledge meter { display: block; }
+.knowledge meter { width: 100%; height: 8px; accent-color: var(--student-accent); }
+.panel summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; border-top: 1px solid var(--student-border); font-weight: 600; }
+.recommendation { border-left: 3px solid var(--student-accent); padding: 10px 12px; margin: 10px 0; background: var(--student-surface-raised); }
+.recommendation h3 { font-size: 14px; margin: 6px 0; }
+.graph { margin: 8px 0; }
+.graph > div { display: grid; grid-template-columns: 1fr 90px 1fr; gap: 5px; align-items: center; padding: 6px 0; }
+.graph span { text-align: center; overflow-wrap: anywhere; }
+.graph span:first-child, .graph span:last-child { border: 1px solid var(--student-border); border-radius: 8px; padding: 8px; }
+.graph small { display: block; font-size: 10px; }
+@media (max-width: 700px) { .knowledge { font-size: 11px; } .knowledge td, .knowledge th { padding: 5px 3px; } .graph > div { grid-template-columns: 1fr 64px 1fr; } }

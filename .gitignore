@@ -2,6 +2,7 @@ node_modules/
 .next/
 .next-dev/
 .next-dev-webpack/
+.next-dev-turbo/
 .next-route-probe/
 .next-qa/
 .next-qa-system-tests/
@@ -20,3 +21,7 @@ playwright-report/
 next-env.d.ts
 .DS_Store
 
+
+.next-*/
+
+.dist-*/

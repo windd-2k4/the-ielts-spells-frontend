@@ -8,6 +8,7 @@ import type {
 } from "../../academic-types";
 import { apiFetch } from "../../lib/api";
 import { useAuth } from "../../auth/AuthContext";
+import ZoomSessionRoom from "./ZoomSessionRoom";
 import AttendanceFileImport from "./AttendanceFileImport";
 
 interface CourseAttendanceProps {
@@ -188,11 +189,12 @@ export default function CourseAttendance({ courseId, roster, onSelectStudent, on
 
       {sheet && <div className="flex flex-wrap items-center gap-2 border-b border-outline-variant/30 p-3 text-sm">
         <strong>{locked ? "Đã khóa" : "Bản nháp"}</strong>
-        {editable && <button type="button" disabled={dirty.size > 0} className="min-h-11 rounded-xl border border-outline-variant/50 px-3 font-bold disabled:opacity-40" onClick={() => setImportOpen(value => !value)}>{importOpen ? "Đóng nhập file" : "Nhập file Zoom"}</button>}
+        {editable && <button type="button" disabled={dirty.size > 0} className="min-h-11 rounded-xl border border-outline-variant/50 px-3 font-bold disabled:opacity-40" onClick={() => setImportOpen(value => !value)}>{importOpen ? "Đóng đối chiếu" : "Đồng bộ & đối chiếu Zoom"}</button>}
         {dirty.size > 0 && <span className="text-xs">Lưu thay đổi trước khi nhập file hoặc đổi buổi học.</span>}
         {editable && !dirty.size && rows.length > 0 && rows.every(row => row.status !== "PENDING") && <button type="button" className="min-h-11 rounded-xl bg-primary px-3 font-bold text-on-primary" onClick={() => void changeLock("lock")}>Xác nhận và khóa</button>}
         {locked && canReopen && <><label className="min-w-48 flex-1"><span className="sr-only">Lý do mở lại</span><input maxLength={500} placeholder="Lý do mở lại bảng" value={reopenReason} onChange={e => setReopenReason(e.target.value)} className="min-h-11 w-full rounded-xl border-outline-variant/50 text-sm"/></label><button type="button" disabled={busy || !reopenReason.trim()} className="min-h-11 rounded-xl border border-outline-variant/50 px-3 font-bold disabled:opacity-40" onClick={() => void changeLock("reopen")}>Mở lại bảng</button></>}
       </div>}
+    {selectedId && canMark && <ZoomSessionRoom key={selectedId} courseId={courseId} sessionId={selectedId} disabled={busy || dirty.size > 0}/>}
     {importOpen && sheet && !locked && canMark && <AttendanceFileImport key={`${courseId}:${selectedId}`} courseId={courseId} sessionId={selectedId} students={rows} canConfigure={canReopen} onBusyChange={setBusy} onImported={value => { setSheet(value); setRows(value.students); setDirty(new Set()); void loadSessions(selectedId); }}/>}
       {error && <div role="alert" className="m-4 flex items-start gap-3 rounded-xl border border-error/20 bg-error-container/20 p-3 text-sm font-semibold text-error"><Warning className="mt-0.5 shrink-0" size={18}/><span>{error}</span></div>}
       {notice && <div className="m-4 flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm font-semibold text-emerald-800"><CheckCircle className="mt-0.5 shrink-0" size={18}/><span>{notice}</span></div>}
