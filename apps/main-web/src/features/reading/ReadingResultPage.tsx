@@ -349,10 +349,11 @@ function ReadingResultContent({
   });
 
   const percentage = totalQuestions > 0 ? Math.round((result.correctCount / totalQuestions) * 100) : 0;
+  const correctCountOnly = attempt?.title === "FINAL TEST - Kickstart";
 
   const equivalentRawScore = totalQuestions > 0 ? Math.round(result.correctCount * 40 / totalQuestions) : 0;
   const completeStructure = totalQuestions === 40 || (attempt?.sections.length ?? 0) >= (skill === "READING" ? 3 : 4);
-  const estimatedBand = !attempt?.adaptivePractice && totalQuestions > 0 && result.maxScore === totalQuestions && completeStructure
+  const estimatedBand = !correctCountOnly && !attempt?.adaptivePractice && totalQuestions > 0 && result.maxScore === totalQuestions && completeStructure
     ? calculateRawToBand(equivalentRawScore, skill)
     : null;
   const bandLabel = estimatedBand == null ? "—" : equivalentRawScore < 4 ? "< 2.5" : estimatedBand.toFixed(1);
@@ -390,21 +391,21 @@ function ReadingResultContent({
       ) : (
         <>
           <div className={styles.summaryGrid}>
-            <section className={`${styles.card} ${styles.scoreCard}`} aria-label="Bảng điểm IELTS">
-              <div className={styles.scoreHeading}><span className={styles.eyebrow}><Trophy size={16} weight="duotone" aria-hidden="true" />{skillLabel}</span><span className={styles.estimateBadge} title="An estimate, not an official IELTS score.">{attempt?.adaptivePractice ? "Bài luyện nhỏ" : "Estimated band"}</span></div>
+            <section className={`${styles.card} ${styles.scoreCard}`} aria-label={correctCountOnly ? "Số câu đúng" : "Bảng điểm IELTS"}>
+              <div className={styles.scoreHeading}><span className={styles.eyebrow}><Trophy size={16} weight="duotone" aria-hidden="true" />{skillLabel}</span>{!correctCountOnly && <span className={styles.estimateBadge} title="An estimate, not an official IELTS score.">{attempt?.adaptivePractice ? "Bài luyện nhỏ" : "Estimated band"}</span>}</div>
               <h1 className={styles.testTitle}>{attempt?.title ?? `${skillLabel} test`}</h1>
               <div className={styles.scoreHero}>
-                <div className={styles.bandRow}><strong className={styles.band}>{bandLabel}</strong><span className={styles.bandMax}>/ 9.0</span></div>
-                <div className={styles.correctMetric}><strong>{result.correctCount}<span>/{totalQuestions}</span></strong><span><CheckCircle size={14} weight="fill" aria-hidden="true" />Correct</span></div>
+                {!correctCountOnly && <div className={styles.bandRow}><strong className={styles.band}>{bandLabel}</strong><span className={styles.bandMax}>/ 9.0</span></div>}
+                <div className={styles.correctMetric}><strong>{result.correctCount}<span>/{totalQuestions}</span></strong><span><CheckCircle size={14} weight="fill" aria-hidden="true" />Câu đúng</span></div>
               </div>
-              <div className={styles.scoreFooter}>
+              {!correctCountOnly && <div className={styles.scoreFooter}>
                 <div className={styles.accuracyLabels}><span>Accuracy</span><strong>{percentage}%</strong></div>
                 <div className={styles.accuracyTrack} role="progressbar" aria-label="Answer accuracy" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percentage}>
                   {Array.from({ length: 20 }, (_, index) => <span key={index}><i style={{ width: `${Math.max(0, Math.min(100, (percentage / 5 - index) * 100))}%` }} /></span>)}
                 </div>
                 {estimatedBand == null ? <p className={styles.bandUnavailable}>{attempt?.adaptivePractice ? "Bài luyện nhỏ theo kiến thức; không quy đổi kết quả thành band." : "Band tham khảo cần đủ cấu trúc bài thi và mỗi câu 1 điểm."}</p>
                   : totalQuestions !== 40 ? <p className={styles.bandUnavailable}>Band tham khảo từ {totalQuestions} câu, quy đổi tỷ lệ đúng về thang 40 câu.</p> : null}
-              </div>
+              </div>}
             </section>
             <section className={`${styles.card} ${styles.summaryCard}`} aria-label="Tổng kết bài làm">
               <header className={styles.cardHeader}><h2>Kết quả làm bài</h2>{timeTaken ? <span className={styles.time}><Clock size={14} aria-hidden="true" /> Thời gian <strong>{timeTaken}</strong></span> : null}</header>
