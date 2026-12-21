@@ -7,9 +7,10 @@ interface Props {
   fileUrl: string;
   alt: string;
   className?: string;
+  framed?: boolean;
 }
 
-export function PracticeCoverImage({ fileUrl, alt, className = "" }: Props) {
+export function PracticeCoverImage({ fileUrl, alt, className = "", framed = false }: Props) {
   const [objectUrl, setObjectUrl] = useState("");
   const [failed, setFailed] = useState(false);
 
@@ -34,5 +35,13 @@ export function PracticeCoverImage({ fileUrl, alt, className = "" }: Props) {
   }, [fileUrl]);
 
   if (failed || !objectUrl) return null;
+  if (framed) {
+    return (
+      <span className={className}>
+        <img src={objectUrl} alt="" aria-hidden="true" />
+        <img src={objectUrl} alt={alt} />
+      </span>
+    );
+  }
   return <img src={objectUrl} alt={alt} className={className} />;
 }

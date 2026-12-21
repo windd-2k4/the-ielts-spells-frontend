@@ -8,6 +8,7 @@ import type {
   PracticeProgressFilter,
   SpeakingSessionVariant,
   StudentPracticeCatalogItem,
+  TestCollectionCover,
 } from "@ielts/contracts";
 import {
   ArrowLeft,
@@ -42,7 +43,7 @@ import { FormEvent, Suspense, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { PracticeCoverImage } from "@/features/practice/PracticeCoverImage";
 import { readCachedStudentPreferences } from "@/features/student-hub/studentPortalPreferences";
-import { getPracticeCatalog } from "@/features/practice/practiceApi";
+import { getPracticeCatalog, getPracticeCollectionCovers } from "@/features/practice/practiceApi";
 import { questionTypeOption, questionTypesBySkill } from "@/features/practice/questionTypeCatalog";
 import { getReadingAttempt, startOrResumeSelfPractice } from "@/features/reading/readingApi";
 import { getWritingAttempt, startOrResumeWritingSelfPractice } from "@/features/writing/writingApi";
@@ -56,6 +57,12 @@ const skills = [
   { id: "LISTENING", label: "Listening", icon: Headphones },
   { id: "WRITING", label: "Writing", icon: PencilSimpleLine },
   { id: "SPEAKING", label: "Speaking", icon: Microphone },
+] as const;
+
+const practiceCollections = [
+  { id: "INTENSIVE", title: "Đề Intensive Listening Reading", image: "/images/practice/reading-orbit-book.png", badge: "INTENSIVE" },
+  { id: "FREE", title: "Final Test", image: "/images/practice/listening-orbit-headphones.png", badge: "FINAL TEST" },
+  { id: "VOL", title: "Đề Vol", image: "/images/practice/reading-orbit-book.png", badge: "VOL" },
 ] as const;
 
 type PracticePlayerMode = "PRACTICE" | "EXAM" | "AI_EXAMINER";
@@ -338,11 +345,19 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
     : selectedQuestionTypes;
   const questionTypesKey = catalogQuestionTypes.join(",");
   const query = searchParams.get("q") ?? "";
+  const collectionParam = searchParams.get("collection");
+  const collection = collectionParam === "INTENSIVE" || collectionParam === "FREE" || collectionParam === "VOL" ? collectionParam : null;
+  const hasCatalogFilters = Boolean(query || progress !== "ALL" || selectedQuestionTypes.length
+    || (!aiExaminerCatalog && (testType !== "ALL" || format !== "ALL")));
+  const hasCollections = skill === "READING" || skill === "LISTENING";
+  const showCollectionCards = hasCollections && !collectionParam && !hasCatalogFilters;
   const currentPage = Math.max(0, Number(searchParams.get("page") ?? "1") - 1 || 0);
   const [searchDraft, setSearchDraft] = useState(query);
   const [result, setResult] = useState(emptyPage);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [collectionCovers, setCollectionCovers] = useState<TestCollectionCover[]>([]);
+  const [collectionCoverError, setCollectionCoverError] = useState("");
   const [startingId, setStartingId] = useState("");
   const [resumePrompt, setResumePrompt] = useState<ResumePrompt | null>(null);
   const [resumeError, setResumeError] = useState("");
@@ -389,10 +404,20 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
   }, [skill, aiExaminerCatalog]);
 
   useEffect(() => {
+    if (!hasCollections) return;
+    let active = true;
+    void getPracticeCollectionCovers()
+      .then((covers) => { if (active) { setCollectionCovers(covers); setCollectionCoverError(""); } })
+      .catch(() => { if (active) setCollectionCoverError("Không tải được ảnh riêng của bộ đề. Đang hiển thị ảnh mặc định."); });
+    return () => { active = false; };
+  }, [hasCollections]);
+
+  useEffect(() => {
+    if (showCollectionCards) return;
     let active = true;
     setLoading(true);
     setError("");
-    void getPracticeCatalog({ skill, query, testType, format, questionTypes: catalogQuestionTypes, progress, page: currentPage, size: 24 })
+    void getPracticeCatalog({ skill, query, testType, format, questionTypes: catalogQuestionTypes, progress, collection: collection ?? undefined, page: currentPage, size: 24 })
       .then((response) => {
         if (active) setResult(response);
       })
@@ -406,11 +431,11 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
         if (active) setLoading(false);
       });
     return () => { active = false; };
-  }, [currentPage, format, progress, query, questionTypesKey, skill, testType]);
+  }, [collection, currentPage, format, progress, query, questionTypesKey, skill, testType, showCollectionCards]);
 
   function submitSearch(event: FormEvent) {
     event.preventDefault();
-    updateParams({ q: searchDraft.trim() || null });
+    updateParams({ q: searchDraft.trim() || null, collection: collectionParam ?? (searchDraft.trim() ? "ALL_TESTS" : null) });
   }
 
   function toggleQuestionType(id: string) {
@@ -535,8 +560,7 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
 
   const currentSkill = skills.find((item) => item.id === skill) ?? skills[0];
   const CurrentSkillIcon = currentSkill.icon;
-  const hasFilters = Boolean(query || progress !== "ALL" || selectedQuestionTypes.length
-    || (!aiExaminerCatalog && (testType !== "ALL" || format !== "ALL")));
+  const hasFilters = hasCatalogFilters;
 
   return (
     <main className={`${styles.page} ${styles[skill.toLowerCase()]} ${aiExaminerCatalog ? styles.aiExaminerPage : ""}`}>
@@ -583,10 +607,10 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
             </div>
           </div>
         ) : (
-          <div className={styles.metric} aria-label={`${result.totalElements} đề phù hợp`}>
+          <div className={styles.metric} aria-label={showCollectionCards ? "3 bộ đề" : `${result.totalElements} đề phù hợp`}>
             <span>Đang hiển thị</span>
-            <strong>{loading ? "-" : result.totalElements}</strong>
-            <small>{`đề ${currentSkill.label}`}</small>
+            <strong>{showCollectionCards ? practiceCollections.length : loading ? "-" : result.totalElements}</strong>
+            <small>{showCollectionCards ? "bộ đề" : `đề ${currentSkill.label}`}</small>
           </div>
         )}
       </header>
@@ -782,18 +806,58 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
             <button type="submit">Tìm kiếm</button>
           </form>
 
-          {error ? <div className={styles.error} role="alert"><WarningCircle size={20} weight="fill" />{error}</div> : null}
-          {loading ? <CatalogSkeleton /> : null}
-          {!loading && !error && result.content.length === 0 ? (
+          {hasCollections ? (
+            <div className={styles.collectionNavigation}>
+              <div>
+                {showCollectionCards ? <strong>Chọn bộ đề</strong> : (
+                  <button type="button" className={styles.collectionBack} onClick={() => updateParams({ collection: null, q: null, type: null, format: null, status: null, questionTypes: null })}>
+                    <ArrowLeft size={15} /> Các bộ đề
+                  </button>
+                )}
+                {!showCollectionCards ? <span>{practiceCollections.find((entry) => entry.id === collection)?.title ?? "Tất cả đề"}</span> : null}
+              </div>
+              <button type="button" className={styles.collectionAll} aria-current={collectionParam === "ALL_TESTS" ? "page" : undefined}
+                onClick={() => { setSearchDraft(""); updateParams({ collection: "ALL_TESTS", q: null, type: null, format: null, status: null, questionTypes: null }); }}>Xem tất cả đề <ArrowRight size={15} /></button>
+            </div>
+          ) : null}
+
+          {showCollectionCards ? (
+            <>
+            {collectionCoverError ? <p role="alert" className={styles.error}>{collectionCoverError}</p> : null}
+            <div className={styles.catalog} aria-label="Các bộ đề">
+              {practiceCollections.map((entry) => (
+                <Link key={entry.id} href={`${pathname}?skill=${skill}&collection=${entry.id}`}
+                  className={`${styles.card} ${styles.collectionCard}`}>
+                  <span className={`${styles.collectionArt} ${styles[`collectionArt${entry.id}`]}`}>
+                    <Image src={entry.image} alt="" width={400} height={300} className={styles.collectionImage} sizes="(max-width: 820px) 100vw, 25vw" />
+                    {collectionCovers.find((cover) => cover.collection === entry.id)?.imageUrl ? (
+                      <PracticeCoverImage framed fileUrl={collectionCovers.find((cover) => cover.collection === entry.id)!.imageUrl}
+                        alt="" className={styles.collectionCustomImage} />
+                    ) : null}
+                    <span className={styles.collectionBadge}>{entry.badge}</span>
+                  </span>
+                  <span className={styles.collectionCopy}>
+                    <strong>{entry.title}</strong>
+                    <ArrowRight size={18} weight="bold" aria-hidden="true" />
+                  </span>
+                </Link>
+              ))}
+            </div>
+            </>
+          ) : null}
+
+          {!showCollectionCards && error ? <div className={styles.error} role="alert"><WarningCircle size={20} weight="fill" />{error}</div> : null}
+          {!showCollectionCards && loading ? <CatalogSkeleton /> : null}
+          {!showCollectionCards && !loading && !error && result.content.length === 0 ? (
             <div className={styles.empty}>
               <CurrentSkillIcon size={42} weight="duotone" /><h2>Chưa có đề phù hợp</h2>
               <p>{forecastCatalog
                 ? "Chưa có bộ Speaking Forecast nào được xuất bản cho Part đã chọn."
                 : hasFilters ? "Hãy thử từ khóa hoặc bộ lọc khác." : `Chưa có đề ${currentSkill.label} nào được xuất bản trong danh mục tự luyện.`}</p>
-              {hasFilters ? <button type="button" onClick={() => { setSearchDraft(""); updateParams({ q: null, type: null, format: null, status: null, questionTypes: null }); }}>Xem tất cả đề</button> : null}
+              {hasFilters ? <button type="button" onClick={() => { setSearchDraft(""); updateParams({ q: null, type: null, format: null, status: null, questionTypes: null, collection: hasCollections ? "ALL_TESTS" : null }); }}>Xem tất cả đề</button> : null}
             </div>
           ) : null}
-          {!loading && result.content.length > 0 ? (
+          {!showCollectionCards && !loading && result.content.length > 0 ? (
             <div className={styles.catalog} aria-label={`Danh sách đề ${currentSkill.label}`}>
               {result.content.map((item) => (
                 <PracticeCard
@@ -820,7 +884,7 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
             </div>
           ) : null}
 
-          {!loading && result.totalPages > 1 ? (
+          {!showCollectionCards && !loading && result.totalPages > 1 ? (
             <nav className={styles.pagination} aria-label="Phân trang danh mục đề">
               <button type="button" disabled={result.first} onClick={() => updateParams({ page: String(result.page) }, false)}>Trang trước</button>
               <span>Trang {result.page + 1}/{result.totalPages}</span>

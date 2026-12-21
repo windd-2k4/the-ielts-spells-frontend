@@ -6,6 +6,7 @@ import type {
   PracticeProgressFilter,
   StudentPracticeCatalogItem,
 } from "@ielts/contracts";
+import type { TestCollectionCover } from "@ielts/contracts";
 import { apiFetch } from "@/lib/api";
 
 export interface PracticeCatalogQuery {
@@ -15,6 +16,7 @@ export interface PracticeCatalogQuery {
   format?: string;
   questionTypes?: string[];
   progress?: PracticeProgressFilter;
+  collection?: "INTENSIVE" | "FREE" | "VOL";
   page?: number;
   size?: number;
 }
@@ -30,5 +32,10 @@ export function getPracticeCatalog(filters: PracticeCatalogQuery) {
   });
   if (filters.query?.trim()) params.set("query", filters.query.trim());
   if (filters.questionTypes?.length) params.set("questionTypes", filters.questionTypes.join(","));
+  if (filters.collection) params.set("collection", filters.collection);
   return apiFetch<PageResponse<StudentPracticeCatalogItem>>(`/student/practice-tests?${params.toString()}`);
+}
+
+export function getPracticeCollectionCovers() {
+  return apiFetch<TestCollectionCover[]>("/practice-collections");
 }

@@ -995,3 +995,4 @@ export * from "@ielts/contracts/ai-access";
 export type * from "./ai-conversations";
 export type * from "./tutor-adaptive";
 export type * from "./tutor-tools";
+export type * from "./practice-collections";
