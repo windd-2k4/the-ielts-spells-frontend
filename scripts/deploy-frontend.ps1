@@ -102,6 +102,9 @@ if ($supabaseUrl -match 'localhost|127\.0\.0\.1' -or -not $supabaseAnonKey) {
   throw "Main Web Supabase production configuration is missing."
 }
 
+# Run before build/upload, including when -SkipChecks is used.
+& (Join-Path $PSScriptRoot 'assert-release-features.ps1') -SourceRoot $repoRoot
+
 $temporaryBase = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
 $temporaryRoot = [IO.Path]::GetFullPath((Join-Path $temporaryBase "ielts-frontend-$Release"))
 if (-not $temporaryRoot.StartsWith($temporaryBase, [StringComparison]::OrdinalIgnoreCase)) {

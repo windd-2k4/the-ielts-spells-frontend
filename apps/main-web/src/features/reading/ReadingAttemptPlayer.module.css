@@ -1443,6 +1443,7 @@
   gap: 8px;
 }
 .matchingOptionPill {
+  user-select: text;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1456,6 +1457,16 @@
   cursor: grab;
   transition: all 150ms ease;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+.optionDragHandle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  cursor: grab;
+  user-select: none;
+}
+.optionDragHandle:active {
+  cursor: grabbing;
 }
 .matchingOptionPill:hover {
   border-color: var(--exam-accent);
@@ -1773,6 +1784,7 @@
   gap: 8px;
 }
 .gapOptionPill {
+  user-select: text;
   min-height: 34px;
   padding: 5px 12px;
   border: 1px solid var(--exam-line);
@@ -2405,6 +2417,7 @@
 }
 
 .matchingListeningOptionCard {
+  user-select: text;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -2898,6 +2911,7 @@
 }
 
 .examMatchingBankCard {
+  user-select: text;
   display: flex;
   align-items: center;
   gap: 8px;

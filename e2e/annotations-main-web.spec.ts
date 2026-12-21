@@ -1,5 +1,5 @@
 import type { Locator, Page, Route } from "@playwright/test";
-import { test, expect, qaOrigin, staffSession } from "./fixtures";
+import { test, expect, qaOrigin, staffSession, silentWav } from "./fixtures";
 
 const passage = "Resilient students learn words and remember useful phrases.";
 async function selectWord(locator: Locator, word: string) {
@@ -12,7 +12,8 @@ async function selectWord(locator: Locator, word: string) {
       const range = document.createRange(); range.setStart(node, start); range.setEnd(node, start + word.length);
       const selection = window.getSelection()!; selection.removeAllRanges(); selection.addRange(range);
       document.dispatchEvent(new Event("selectionchange"));
-      root.dispatchEvent(new MouseEvent("mouseup", { bubbles: true })); return;
+      root.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+      document.dispatchEvent(new PointerEvent("pointerup", { bubbles: true })); return;
     }
     throw new Error(`Missing selected text: ${word}`);
   }, word);
@@ -118,6 +119,28 @@ test("Reading practice and review share icon tools, restore marks and preserve e
   await expect.poll(() => page.evaluate(() => CSS.highlights.get("student-mark-strikethrough")?.size ?? 0)).toBeGreaterThan(0);
 });
 
+test("Dragging question text opens the toolbar on the first selection", async ({ page }) => {
+  await setup(page);
+  await page.goto("/student/reading/attempts/qa-annotations?mode=practice");
+  const question = page.locator("[data-question-annotation-surface]").filter({ hasText: "Resilient students remember words." });
+  await expect(question).toBeVisible();
+  const points = await question.evaluate(element => {
+    const node = [...element.childNodes].find(child => child.nodeType === Node.TEXT_NODE && child.textContent?.includes("Resilient students"));
+    if (!node) throw new Error("Question text node missing");
+    const text = node.textContent ?? "";
+    const start = text.indexOf("Resilient");
+    const from = document.createRange(); from.setStart(node, start); from.setEnd(node, start + 1);
+    const to = document.createRange(); to.setStart(node, start + 18); to.setEnd(node, start + 19);
+    const a = from.getBoundingClientRect(); const b = to.getBoundingClientRect();
+    return { from: { x: a.left + 1, y: a.top + a.height / 2 }, to: { x: b.left + 1, y: b.top + b.height / 2 } };
+  });
+  await page.mouse.move(points.from.x, points.from.y);
+  await page.mouse.down();
+  await page.mouse.move(points.to.x, points.to.y, { steps: 8 });
+  await page.mouse.up();
+  await expect(page.getByRole("toolbar", { name: "Công cụ văn bản" })).toBeVisible();
+});
+
 test("Real exam exposes all text tools except dictionary and never sends a lookup", async ({ page }) => {
   await setup(page, "EXAM");
   const calls: string[] = [];
@@ -137,6 +160,117 @@ test("Real exam exposes all text tools except dictionary and never sends a looku
   await expect(picker.getByLabel("Phiên âm IPA")).toHaveCount(0);
   await picker.getByRole("button", { name: "Hủy", exact: true }).click();
   expect(calls).toHaveLength(0);
+});
+
+test("Reading exam question opens text tools after a real mouse selection", async ({ page }) => {
+  const { marks } = await setup(page, "EXAM");
+  await page.goto("/student/reading/attempts/qa-annotations?mode=exam");
+  const prompt = page.getByText("Resilient students remember words.", { exact: true });
+  await expect(prompt).toBeVisible();
+  const bounds = await prompt.evaluate(element => {
+    const text = element.firstChild;
+    if (!text) throw new Error("Question text is missing");
+    const start = document.createRange();
+    start.setStart(text, 0); start.setEnd(text, 1);
+    const end = document.createRange();
+    end.setStart(text, 9); end.setEnd(text, 10);
+    return { start: start.getBoundingClientRect().toJSON(), end: end.getBoundingClientRect().toJSON() };
+  });
+  await page.mouse.move(bounds.start.x + 1, bounds.start.y + bounds.start.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(bounds.end.right - 1, bounds.end.y + bounds.end.height / 2, { steps: 12 });
+  await page.mouse.up();
+  await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toContain("Resilient");
+  const toolbar = page.getByRole("toolbar", { name: "Công cụ văn bản" });
+  await expect(toolbar).toBeVisible();
+  await toolbar.getByRole("button", { name: "Tô vàng", exact: true }).click();
+  await expect.poll(() => marks.some(mark => String(mark.selectedText).includes("Resilient"))).toBe(true);
+  await expect(prompt.locator("mark[data-reading-annotation]")).toContainText("Resilient");
+});
+
+test("Listening form text opens text tools on localhost", async ({ page }) => {
+  await setup(page, "EXAM");
+  const marks: Array<Record<string, unknown>> = [];
+  const attempt = { attemptId: "qa-listening-highlight", testVersionId: "v1", title: "Listening annotation regression", status: "IN_PROGRESS", timerMode: "EXAM", remainingSeconds: 2400, annotations: marks, responses: [], showResultAfterSubmit: true,
+    sections: [{ key: "s1", sectionNo: 1, title: "Part 1", contentHtml: "", audioMode: "PER_PART", audioUrl: "/audio/part-1", questionGroups: [{ key: "g1", typeFormat: "NOTE_COMPLETION", title: "Customer information", instructions: "Write ONE WORD ONLY.", answerConfig: { gapFillTemplate: "Destination: Sydney\nMoving from: [[1]], Western Australia" }, sharedOptions: [], questions: [{ key: "q1", number: 1, typeFormat: "NOTE_COMPLETION", prompt: "Moving from: _____", maxScore: 1, options: [] }] }] }] };
+  await page.route(`${qaOrigin}/api/v1/audio/**`, r => r.fulfill({ contentType: "audio/wav", body: silentWav() }));
+  await page.route(`${qaOrigin}/api/v1/student/listening/attempts/qa-listening-highlight**`, r => {
+    if (r.request().method() === "PUT" && r.request().url().includes("/annotations/")) {
+      const value = { ...r.request().postDataJSON(), id: new URL(r.request().url()).pathname.split("/").at(-1), createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+      marks.push(value);
+      return r.fulfill({ json: value });
+    }
+    return r.fulfill({ json: attempt });
+  });
+  await page.goto("/student/listening/attempts/qa-listening-highlight?mode=exam");
+  await page.getByRole("button", { name: "Bắt đầu làm bài & Phát Audio", exact: true }).click();
+  const text = page.getByText("Destination: Sydney", { exact: true });
+  await expect(text).toBeVisible();
+  await selectWord(text, "Destination");
+  const toolbar = page.getByRole("toolbar", { name: "Công cụ văn bản" });
+  await expect(toolbar).toBeVisible();
+  await toolbar.getByRole("button", { name: "Tô vàng", exact: true }).click();
+  await expect.poll(() => marks.some(mark => mark.selectedText === "Destination")).toBe(true);
+  await expect(text.locator("mark[data-reading-annotation]")).toContainText("Destination");
+
+  await page.evaluate(() => {
+    const surfaces = [...document.querySelectorAll<HTMLElement>("[data-question-annotation-surface]")];
+    const before = surfaces.find(element => element.textContent?.includes("Moving from:"));
+    const after = surfaces.find(element => element.textContent?.includes("Western Australia"));
+    if (!before?.firstChild || !after?.firstChild) throw new Error("Gap text surfaces missing");
+    const range = document.createRange();
+    range.setStart(before.firstChild, 0);
+    range.setEnd(after.firstChild, Math.min(8, after.firstChild.textContent?.length ?? 0));
+    const selection = window.getSelection()!;
+    selection.removeAllRanges(); selection.addRange(range);
+    document.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+  });
+  await expect(toolbar).toHaveCount(1);
+  await toolbar.getByRole("button", { name: "Tô vàng", exact: true }).click();
+  await expect.poll(() => marks.filter(mark => String(mark.selectedText).includes("Moving from:") || String(mark.selectedText).includes("Wester")).length).toBe(2);
+
+  await page.evaluate(() => {
+    const instruction = [...document.querySelectorAll<HTMLElement>("[data-question-annotation-surface]")]
+      .find(element => element.textContent?.includes("Write ONE WORD ONLY."));
+    if (!instruction?.firstChild) throw new Error("Group instruction surface missing");
+    const range = document.createRange();
+    range.setStart(instruction.firstChild, 0);
+    range.setEnd(instruction.firstChild, 5);
+    const selection = window.getSelection()!;
+    selection.removeAllRanges(); selection.addRange(range);
+    document.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+  });
+  await expect(toolbar).toBeVisible();
+  await selectWord(page.getByRole("heading", { name: "Customer information" }), "Customer");
+  await expect(toolbar).toHaveCount(1);
+  await toolbar.getByRole("button", { name: "Tô vàng", exact: true }).click();
+  await expect.poll(() => marks.some(mark => mark.selectedText === "Customer")).toBe(true);
+});
+
+test("Matching option text can be selected without choosing the option", async ({ page }) => {
+  const { attempt } = await setup(page, "EXAM");
+  const group = attempt.sections[0].questionGroups[0];
+  group.typeFormat = "MATCHING_INFORMATION";
+  group.instructions = "Match each statement with a paragraph.";
+  group.sharedOptions = [{ key: "option-a", code: "A", text: "Paragraph A" }, { key: "option-b", code: "B", text: "Paragraph B" }];
+  group.questions[0].typeFormat = "MATCHING_INFORMATION";
+  await page.goto("/student/reading/attempts/qa-annotations?mode=exam");
+  const option = page.getByRole("button", { name: /A\. Paragraph A/ }).first();
+  await expect(option).toBeVisible();
+  const text = option.getByText("A. Paragraph A", { exact: true });
+  const bounds = await text.boundingBox();
+  if (!bounds) throw new Error("Matching option text missing");
+  await page.mouse.move(bounds.x + 6, bounds.y + bounds.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x + bounds.width - 6, bounds.y + bounds.height / 2, { steps: 12 });
+  await page.mouse.up();
+  await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toContain("Paragraph");
+  await expect(option).not.toHaveClass(/Active/);
+  await expect(page.getByRole("toolbar", { name: "Công cụ văn bản" })).toBeVisible();
+  await text.dispatchEvent("dragstart", { dataTransfer: await page.evaluateHandle(() => new DataTransfer()) });
+  await expect(option).not.toHaveClass(/Active/);
+  await option.locator("[data-answer-drag-handle]").dispatchEvent("dragstart", { dataTransfer: await page.evaluateHandle(() => new DataTransfer()) });
+  await expect(option).toHaveClass(/Active/);
 });
 
 test("Dictionary tools use shared dictionary and Libre translation endpoints, including flashcard meaning", async ({ page }) => {

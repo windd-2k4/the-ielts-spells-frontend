@@ -47,7 +47,8 @@ const NAV_ITEMS = [
   { id: "progress", href: "/student/history", label: "Tiến độ", icon: ChartLineUp },
 ] as const;
 
-const AI_EXAMINER_ENABLED = process.env.NEXT_PUBLIC_AI_SPEAKING_EXAMINER_ENABLED === "true";
+// Keep the main navigation focused on the practice library even when the examiner is enabled.
+const SHOW_AI_EXAMINER_IN_TOPBAR = false;
 
 export function StudentTopbar({ onToggleMobileMenu }: StudentTopbarProps) {
   const pathname = usePathname();
@@ -163,7 +164,7 @@ export function StudentTopbar({ onToggleMobileMenu }: StudentTopbarProps) {
               const count = item.href === "/student/assignments"
                 ? (data?.metrics.pendingTests ?? 0) + (data?.metrics.pendingCourseAssignments ?? 0)
                 : 0;
-              if (item.href === "/student/practice" && AI_EXAMINER_ENABLED) {
+              if (item.href === "/student/practice" && SHOW_AI_EXAMINER_IN_TOPBAR) {
                 return (
                   <div
                     key={item.href}

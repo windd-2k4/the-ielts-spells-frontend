@@ -3,13 +3,38 @@
 import { parseFlowChartSteps, parseInlineFlowOptions, flowChartOptionValue } from "@ielts/ui/flow-chart";
 
 import type { ReadingAnswer, ReadingQuestion, ReadingQuestionGroup as ReadingQuestionGroupModel } from "@ielts/contracts";
-import type { ReactNode } from "react";
-import { ArrowDown, BookmarkSimple, CheckSquare, Flag, Lightbulb, ListBullets, TextT, TreeStructure, X } from "@phosphor-icons/react";
+import type { PointerEvent as ReactPointerEvent, MouseEvent as ReactMouseEvent, ReactNode } from "react";
+import { ArrowDown, BookmarkSimple, CheckSquare, DotsSixVertical, Flag, Lightbulb, ListBullets, TextT, TreeStructure, X } from "@phosphor-icons/react";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { answerValues, canonicalReadingBooleanAnswer, cleanDisplayText, groupQuestionLabel, optionLabel, questionOptions } from "./readingFormat";
 import { AuthenticatedDiagramImage } from "./AuthenticatedDiagramImage";
 import { resolveTemplateQuestion, templateUsesRelativeQuestionSlots } from "./readingTemplateSlots";
 import styles from "./ReadingAttemptPlayer.module.css";
+
+const optionPointerStarts = new WeakMap<HTMLElement, { x: number; y: number }>();
+const optionDragSelections = new WeakSet<HTMLElement>();
+
+function recordOptionPointerStart(event: ReactPointerEvent<HTMLElement>) {
+  optionPointerStarts.set(event.currentTarget, { x: event.clientX, y: event.clientY });
+  optionDragSelections.delete(event.currentTarget);
+}
+
+function recordOptionPointerEnd(event: ReactPointerEvent<HTMLElement>) {
+  const start = optionPointerStarts.get(event.currentTarget);
+  if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 4) {
+    optionDragSelections.add(event.currentTarget);
+  }
+}
+
+function optionClickSelectedText(event: ReactMouseEvent<HTMLElement>) {
+  const dragged = optionDragSelections.has(event.currentTarget);
+  optionDragSelections.delete(event.currentTarget);
+  return dragged || Boolean(window.getSelection()?.toString().trim());
+}
+
+function isAnswerDragHandle(target: EventTarget) {
+  return target instanceof Element && Boolean(target.closest("[data-answer-drag-handle]"));
+}
 
 export type ReadingQuestionGroupProps = {
   group: ReadingQuestionGroupModel;
@@ -45,12 +70,14 @@ function QuestionGroupHeading({
   group,
   isExamMode,
   instructionsOverride,
+  renderQuestionText,
   wordLimit,
   hideExamCount,
 }: {
   group: ReadingQuestionGroupModel;
   isExamMode?: boolean;
   instructionsOverride?: string;
+  renderQuestionText?: ReadingQuestionGroupProps["renderQuestionText"];
   wordLimit?: string;
   hideExamCount?: boolean;
 }) {
@@ -62,9 +89,9 @@ function QuestionGroupHeading({
     return (
       <div className={styles.ypGroupHeading}>
         <h3 id={`group-${group.key}`} className={styles.ypGroupTitle}>
-          {titleText}
+          {renderQuestionText?.(titleText, group, 50_000, `group-title-${group.key}`) ?? titleText}
         </h3>
-        {instructionsText ? <p className={styles.ypInstructions}>{instructionsText}</p> : null}
+        {instructionsText ? <p className={styles.ypInstructions}>{renderQuestionText?.(instructionsText, group, 100_000, `group-instructions-${group.key}`) ?? instructionsText}</p> : null}
         {wordLimit ? (
           <div className={styles.gapFillWordLimit}>
             <CheckSquare size={16} aria-hidden="true" />
@@ -77,8 +104,8 @@ function QuestionGroupHeading({
 
   return (
     <div className={styles.examGroupHeading}>
-      <h3 id={`group-${group.key}`} className={styles.examGroupTitle}>{titleText}</h3>
-      {instructionsText ? <p className={styles.examGroupInstructions}>{instructionsText}</p> : null}
+      <h3 id={`group-${group.key}`} className={styles.examGroupTitle}>{renderQuestionText?.(titleText, group, 50_000, `group-title-${group.key}`) ?? titleText}</h3>
+      {instructionsText ? <p className={styles.examGroupInstructions}>{renderQuestionText?.(instructionsText, group, 100_000, `group-instructions-${group.key}`) ?? instructionsText}</p> : null}
       {wordLimit ? (
         <div className={styles.gapFillWordLimit}>
           <CheckSquare size={16} aria-hidden="true" />
@@ -188,6 +215,7 @@ function renderReadingQuestionGroupInner({
         onToggleFlag={onToggleFlag}
         isExamMode={isExamMode}
         renderQuestionPrompt={renderQuestionPrompt}
+        renderQuestionText={renderQuestionText}
       />
     );
   }
@@ -272,6 +300,7 @@ function renderReadingQuestionGroupInner({
         onToggleFlag={onToggleFlag}
         isExamMode={isExamMode}
         renderQuestionPrompt={renderQuestionPrompt}
+        renderQuestionText={renderQuestionText}
       />
     );
   }
@@ -296,7 +325,7 @@ function renderReadingQuestionGroupInner({
   // Default question format (Fallback)
   return (
     <section className={styles.questionGroup} aria-labelledby={`group-${group.key}`}>
-      <QuestionGroupHeading group={group} isExamMode={isExamMode} />
+      <QuestionGroupHeading group={group} isExamMode={isExamMode} renderQuestionText={renderQuestionText} />
 
       {group.sharedOptions.length > 0 ? (
         <div className={styles.sharedOptions}>
@@ -343,6 +372,7 @@ function TFNGQuestionGroup({
   onToggleFlag,
   isExamMode,
   renderQuestionPrompt,
+  renderQuestionText,
 }: ReadingQuestionGroupProps) {
   const options =
     group.typeFormat === "TRUE_FALSE_NOT_GIVEN"
@@ -351,7 +381,7 @@ function TFNGQuestionGroup({
 
   return (
     <section className={styles.questionGroup} aria-labelledby={`group-${group.key}`}>
-      <QuestionGroupHeading group={group} isExamMode={isExamMode} />
+      <QuestionGroupHeading group={group} isExamMode={isExamMode} renderQuestionText={renderQuestionText} />
 
       <div className={styles.questionList}>
         {group.questions.map((question) => {
@@ -469,7 +499,7 @@ function MCQuestionGroup({
 
     return (
       <section className={styles.questionGroup} aria-labelledby={`group-${group.key}`}>
-        <QuestionGroupHeading group={group} isExamMode={isExamMode} />
+        <QuestionGroupHeading group={group} isExamMode={isExamMode} renderQuestionText={renderQuestionText} />
 
         <div className={styles.questionList}>
           {clusters.map((cluster) => {
@@ -624,7 +654,7 @@ function MCQuestionGroup({
 
   return (
     <section className={styles.questionGroup} aria-labelledby={`group-${group.key}`}>
-      <QuestionGroupHeading group={group} isExamMode={isExamMode} />
+      <QuestionGroupHeading group={group} isExamMode={isExamMode} renderQuestionText={renderQuestionText} />
 
       <div className={styles.questionList}>
         {group.questions.map((question) => {
@@ -817,15 +847,17 @@ function MatchingQuestionGroup({
             <button
               key={opt.key}
               type="button"
-              draggable={!isExamMode && !isUsed}
+              draggable={false}
+              onPointerDown={recordOptionPointerStart}
+              onPointerUp={recordOptionPointerEnd}
               disabled={!isExamMode && isUsed}
               onDragStart={(e) => {
-                if (isUsed) return;
+                if (isUsed || !isAnswerDragHandle(e.target)) { e.preventDefault(); return; }
                 e.dataTransfer.setData("text/plain", opt.key);
                 setSelectedOptionKey(opt.key);
               }}
-              onClick={() => {
-                if (isUsed) return;
+              onClick={(event) => {
+                if (isUsed || optionClickSelectedText(event)) return;
                 setSelectedOptionKey(isSelected ? "" : opt.key);
               }}
               className={`${
@@ -840,6 +872,7 @@ function MatchingQuestionGroup({
               style={isExamMode ? { cursor: "text" } : undefined}
               title={isUsed ? "Lựa chọn này đã được sử dụng" : "Bấm hoặc kéo để điền vào câu hỏi"}
             >
+              {!isUsed ? <span className={styles.optionDragHandle} data-answer-drag-handle draggable title="Kéo đáp án" aria-hidden="true"><DotsSixVertical size={15} /></span> : null}
               <span>{renderQuestionText?.(label, group, 700_000 + optionIndex * 1_000, `matching-option-${opt.key}`) ?? label}</span>
             </button>
           );
@@ -974,7 +1007,7 @@ function MatchingQuestionGroup({
 
   return (
     <section className={`${styles.questionGroup} ${styles.matchingGroup}`} aria-labelledby={`group-${group.key}`}>
-      <QuestionGroupHeading group={group} isExamMode={isExamMode} />
+      <QuestionGroupHeading group={group} isExamMode={isExamMode} renderQuestionText={renderQuestionText} />
 
       {/* Listening Matching Information: 2-Column Split Layout (Ảnh 1) */}
       {isListening ? (
@@ -1114,15 +1147,17 @@ function MatchingQuestionGroup({
                   <button
                     key={opt.key}
                     type="button"
-                    draggable={!isExamMode && !isUsed}
+                    draggable={false}
+                    onPointerDown={recordOptionPointerStart}
+                    onPointerUp={recordOptionPointerEnd}
                     disabled={!isExamMode && isUsed}
                     onDragStart={(e) => {
-                      if (isUsed) return;
+                      if (isUsed || !isAnswerDragHandle(e.target)) { e.preventDefault(); return; }
                       e.dataTransfer.setData("text/plain", opt.key);
                       setSelectedOptionKey(opt.key);
                     }}
-                    onClick={() => {
-                      if (isUsed) return;
+                    onClick={(event) => {
+                      if (isUsed || optionClickSelectedText(event)) return;
                       setSelectedOptionKey(isSelected ? "" : opt.key);
                     }}
                     className={`${
@@ -1141,6 +1176,7 @@ function MatchingQuestionGroup({
                     style={isExamMode ? { cursor: "text" } : undefined}
                     title={isUsed ? "Lựa chọn này đã được sử dụng" : "Bấm hoặc kéo để điền vào câu hỏi"}
                   >
+                    {!isUsed ? <span className={styles.optionDragHandle} data-answer-drag-handle draggable title="Kéo đáp án" aria-hidden="true"><DotsSixVertical size={15} /></span> : null}
                     <span>{renderQuestionText?.(labelText ?? "", group, 700_000 + optionIndex * 1_000, `matching-option-${opt.key}`) ?? labelText}</span>
                   </button>
                 );
@@ -1480,6 +1516,7 @@ function GapFillQuestionGroup({
       <QuestionGroupHeading
         group={group}
         isExamMode={isExamMode}
+        renderQuestionText={renderQuestionText}
         instructionsOverride={
           isOptionBank
             ? "Complete the summary using the list of phrases below."
@@ -1623,24 +1660,27 @@ function GapOptionBank({ options, selectedOptionKey, setSelectedOptionKey, usedO
                 <button
                   key={option.key}
                   type="button"
-                  draggable={!isExamMode && !isUsed}
+                  draggable={false}
+                  onPointerDown={recordOptionPointerStart}
+                  onPointerUp={recordOptionPointerEnd}
                   disabled={!isExamMode && isUsed}
                   className={`${styles.gapOptionPill} ${isSelected ? styles.gapOptionPillSelected : ""} ${
                     isUsed ? styles.gapOptionPillUsed : ""
                   }`}
                 style={isExamMode ? { cursor: "text" } : undefined}
                   onDragStart={(event) => {
-                    if (isUsed) return;
+                    if (isUsed || !isAnswerDragHandle(event.target)) { event.preventDefault(); return; }
                     event.dataTransfer.setData("text/plain", option.key);
                     setSelectedOptionKey(option.key);
                   }}
                   onDragEnd={() => onDragEnd()}
-                  onClick={() => {
-                    if (!isUsed) setSelectedOptionKey(isSelected ? "" : option.key);
+                  onClick={(event) => {
+                    if (!isUsed && !optionClickSelectedText(event)) setSelectedOptionKey(isSelected ? "" : option.key);
                   }}
                   aria-pressed={isSelected}
                   title={isUsed ? "Lựa chọn này đã được sử dụng" : "Bấm hoặc kéo để điền vào ô trống"}
                 >
+                  {!isUsed ? <span className={styles.optionDragHandle} data-answer-drag-handle draggable title="Kéo đáp án" aria-hidden="true"><DotsSixVertical size={15} /></span> : null}
                   {renderOptionText?.(optionText, optionIndex, `gap-option-${option.key}`) ?? optionText}
                 </button>
               );
@@ -1708,7 +1748,7 @@ function TableCompletionGroup({
 
   return (
     <section className={styles.questionGroup} aria-labelledby={`group-${group.key}`}>
-      <QuestionGroupHeading group={group} isExamMode={isExamMode} wordLimit={wordLimit} />
+      <QuestionGroupHeading group={group} isExamMode={isExamMode} wordLimit={wordLimit} renderQuestionText={renderQuestionText} />
 
       <div className={isExamMode ? styles.examTableWrapper : styles.tableWrapper}>
         {contentTitle ? <h4 className={styles.gapFillTitle}>{contentTitle}</h4> : null}
@@ -1871,7 +1911,7 @@ function FlowChartCompletionGroup({
 
   return (
     <section className={styles.questionGroup} aria-labelledby={`group-${group.key}`}>
-      <QuestionGroupHeading group={group} isExamMode={isExamMode} wordLimit={wordLimit} instructionsOverride={inlineChoices.instructions} />
+      <QuestionGroupHeading group={group} isExamMode={isExamMode} wordLimit={wordLimit} instructionsOverride={inlineChoices.instructions} renderQuestionText={renderQuestionText} />
 
       {contentTitle ? <h4 className={styles.gapFillTitle}>{contentTitle}</h4> : null}
       <div className={choices.length ? styles.flowChoiceLayout : undefined}>
@@ -2116,7 +2156,7 @@ function DiagramLabelingGroup({
 
   return (
     <section className={styles.questionGroup} aria-labelledby={`group-${group.key}`}>
-      <QuestionGroupHeading group={group} isExamMode={isExamMode} wordLimit={wordLimit} />
+      <QuestionGroupHeading group={group} isExamMode={isExamMode} wordLimit={wordLimit} renderQuestionText={renderQuestionText} />
 
       {isExamMode && hasSharedOptions ? (
         imageUrl ? (
@@ -2187,6 +2227,7 @@ function ShortAnswerQuestionGroup({
   onToggleFlag,
   isExamMode,
   renderQuestionPrompt,
+  renderQuestionText,
 }: ReadingQuestionGroupProps) {
   const wordLimit =
     typeof group.answerConfig?.wordLimitRule === "string" && group.answerConfig.wordLimitRule.trim()
@@ -2195,7 +2236,7 @@ function ShortAnswerQuestionGroup({
 
   return (
     <section className={styles.questionGroup} aria-labelledby={`group-${group.key}`}>
-      <QuestionGroupHeading group={group} isExamMode={isExamMode} wordLimit={wordLimit} />
+      <QuestionGroupHeading group={group} isExamMode={isExamMode} wordLimit={wordLimit} renderQuestionText={renderQuestionText} />
 
       <div className={styles.shortAnswerList}>
         {group.questions.map((question) => {

@@ -4,6 +4,7 @@ import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent
 import type { ReadingAnnotation, ReadingAnnotationColor, ReadingAnnotationType, SaveReadingAnnotationRequest } from "@ielts/contracts";
 import { Cards, Check, Highlighter, NotePencil, PencilSimpleLine, SpinnerGap, Translate, Trash, WarningCircle, X } from "@phosphor-icons/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useVocabularySave } from "@/features/flashcards/VocabularySaveDialog";
 import { vocabularyExample, vocabularyExampleAtOffsets } from "@/features/flashcards/vocabularyExample";
 import { deleteReadingAnnotation, saveReadingAnnotation } from "./readingApi";
@@ -51,12 +52,9 @@ const QUESTION_ANNOTATION_OFFSET = 1_000_000;
 const QUESTION_ANNOTATION_STRIDE = 100_000;
 
 function selectionRangeWithinElement(range: Range, element: HTMLElement) {
+  if (!range.intersectsNode(element)) return null;
   const elementRange = document.createRange();
   elementRange.selectNodeContents(element);
-  if (
-    range.compareBoundaryPoints(Range.END_TO_START, elementRange) <= 0 ||
-    range.compareBoundaryPoints(Range.START_TO_END, elementRange) >= 0
-  ) return null;
 
   const intersection = document.createRange();
   const startsBeforeElement = range.compareBoundaryPoints(Range.START_TO_START, elementRange) < 0;
@@ -66,6 +64,31 @@ function selectionRangeWithinElement(range: Range, element: HTMLElement) {
   if (endsAfterElement) intersection.setEnd(elementRange.endContainer, elementRange.endOffset);
   else intersection.setEnd(range.endContainer, range.endOffset);
   return intersection;
+}
+
+function questionSelectionAnchors(range: Range, attemptId: string, sectionKey: string) {
+  return [...document.querySelectorAll<HTMLElement>("[data-question-annotation-surface]")]
+    .filter((element) => element.dataset.attemptId === attemptId
+      && element.dataset.sectionKey === sectionKey && range.intersectsNode(element))
+    .flatMap((element) => {
+      const localRange = selectionRangeWithinElement(range, element);
+      if (!localRange) return [];
+      const before = document.createRange();
+      before.selectNodeContents(element);
+      before.setEnd(localRange.startContainer, localRange.startOffset);
+      const selected = localRange.toString();
+      const start = before.toString().length;
+      const text = element.textContent ?? "";
+      if (!selected.trim() || !Number.isFinite(Number(element.dataset.offsetBase))) return [];
+      const base = Number(element.dataset.offsetBase);
+      return [{ element, anchor: {
+        startOffset: base + start,
+        endOffset: base + start + selected.length,
+        selectedText: selected,
+        prefix: text.slice(Math.max(0, start - CONTEXT_LENGTH), start),
+        suffix: text.slice(start + selected.length, start + selected.length + CONTEXT_LENGTH),
+      } satisfies ReadingTextAnchor }];
+    });
 }
 
 interface ReadingQuestionTextProps {
@@ -104,6 +127,7 @@ export function ReadingQuestionText({
   const contentRef = useRef<HTMLSpanElement | null>(null);
   const toolbarRef = useRef<HTMLDivElement | null>(null);
   const [anchor, setAnchor] = useState<ReadingTextAnchor | null>(null);
+  const [selectionAnchors, setSelectionAnchors] = useState<ReadingTextAnchor[]>([]);
   const [toolbarPosition, setToolbarPosition] = useState<ToolbarPosition | null>(null);
   const [selectedAnnotationId, setSelectedAnnotationId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -137,6 +161,7 @@ export function ReadingQuestionText({
 
   useEffect(() => {
     setAnchor(null);
+    setSelectionAnchors([]);
     setToolbarPosition(null);
     setSelectedAnnotationId(null);
     setError("");
@@ -156,6 +181,7 @@ export function ReadingQuestionText({
       if (target instanceof Node && toolbarRef.current?.contains(target)) return;
       window.getSelection()?.removeAllRanges();
       setAnchor(null);
+      setSelectionAnchors([]);
       setToolbarPosition(null);
       setSelectedAnnotationId(null);
     };
@@ -241,6 +267,46 @@ export function ReadingQuestionText({
     }
   }, [annotations, attemptId, onAnnotationsChange, questionAnnotations, saving, sectionKey, skill]);
 
+  const persistSelection = useCallback(async (color: ReadingAnnotationColor, type: ReadingAnnotationType = "HIGHLIGHT") => {
+    const target = anchor ?? questionAnnotations.find((item) => item.id === selectedAnnotationId);
+    if (saving || !target) return;
+    if (selectionAnchors.length <= 1) {
+      await persistHighlightWithAnchor(target, color, type);
+      return;
+    }
+    const candidates = selectionAnchors.filter((item) => item.selectedText.trim());
+    if (candidates.some((item) => annotations.some((mark) => mark.sectionKey === sectionKey
+      && mark.type === type && item.startOffset < mark.endOffset && item.endOffset > mark.startOffset
+      && (item.startOffset !== mark.startOffset || item.endOffset !== mark.endOffset)))) {
+      setError("Một phần đoạn chọn đã có định dạng. Hãy chọn đoạn khác.");
+      return;
+    }
+    setSaving(true);
+    setError("");
+    setAnchor(null);
+    setSelectionAnchors([]);
+    setToolbarPosition(null);
+    window.getSelection()?.removeAllRanges();
+    const next = [...annotations];
+    try {
+      for (const item of candidates) {
+        const existing = next.find((mark) => mark.sectionKey === sectionKey && mark.type === type
+          && mark.startOffset === item.startOffset && mark.endOffset === item.endOffset);
+        if (existing?.color === color) continue;
+        const id = existing?.id ?? crypto.randomUUID();
+        const saved = await saveReadingAnnotation(attemptId, id,
+          { sectionKey, type, color, ...item, note: null }, skill);
+        if (existing) next.splice(next.findIndex((mark) => mark.id === id), 1, saved);
+        else next.push(saved);
+      }
+    } catch (failure) {
+      setError(requestMessage(failure));
+    } finally {
+      onAnnotationsChange(next);
+      setSaving(false);
+    }
+  }, [anchor, annotations, attemptId, onAnnotationsChange, persistHighlightWithAnchor, questionAnnotations, saving, sectionKey, selectedAnnotationId, selectionAnchors, skill]);
+
   const detectSelection = useCallback(() => {
     window.setTimeout(() => {
       const root = contentRef.current;
@@ -251,36 +317,32 @@ export function ReadingQuestionText({
       // surface, with answer inputs between them. Use the part of a selection
       // that intersects this surface so text on either side of an input can
       // still be annotated when the learner drags across the whole sentence.
-      const localRange = selectionRangeWithinElement(range, root);
-      if (!localRange) return;
-
-      const startRange = document.createRange();
-      startRange.selectNodeContents(root);
-      startRange.setEnd(localRange.startContainer, localRange.startOffset);
-      const endRange = document.createRange();
-      endRange.selectNodeContents(root);
-      endRange.setEnd(localRange.endContainer, localRange.endOffset);
-      const localStart = startRange.toString().length;
-      const localEnd = endRange.toString().length;
-      const selectedText = text.slice(localStart, localEnd);
-      if (!selectedText.trim() || localEnd <= localStart || selectedText.length > 5000) return;
-
-      const nextAnchor: ReadingTextAnchor = {
-        startOffset: offsetBase + localStart,
-        endOffset: offsetBase + localEnd,
-        selectedText,
-        prefix: text.slice(Math.max(0, localStart - CONTEXT_LENGTH), localStart),
-        suffix: text.slice(localEnd, localEnd + CONTEXT_LENGTH),
-      };
+      const selections = questionSelectionAnchors(range, attemptId, sectionKey);
+      if (!selections.length) return;
+      if (selections[0].element !== root) {
+        setAnchor(null);
+        setSelectionAnchors([]);
+        setToolbarPosition(null);
+        return;
+      }
+      const nextAnchor = selections[0].anchor;
+      if (selections.some((item) => item.anchor.selectedText.length > 5000)) return;
+      const localStart = nextAnchor.startOffset - offsetBase;
+      const localEnd = nextAnchor.endOffset - offsetBase;
 
       if (!examMode && activeTool === "vocab" && onLookupVocab) {
         selection.removeAllRanges();
-        onLookupVocab(selectedText.trim(), vocabularyExample(text, localStart, localEnd));
+        onLookupVocab(nextAnchor.selectedText.trim(), vocabularyExample(text, localStart, localEnd));
         return;
       }
 
       if (activeTool === "highlight") {
-        void persistHighlightWithAnchor(nextAnchor, activeHighlightColor);
+        setAnchor(nextAnchor);
+        setSelectionAnchors(selections.map((item) => item.anchor));
+        if (selections.length === 1) void persistHighlightWithAnchor(nextAnchor, activeHighlightColor);
+        else {
+          setToolbarPosition(toolbarAt(range.getBoundingClientRect()));
+        }
         return;
       }
 
@@ -290,16 +352,16 @@ export function ReadingQuestionText({
         return;
       }
 
-      const rect = localRange.getBoundingClientRect();
+      const rect = range.getBoundingClientRect();
       setAnchor(nextAnchor);
+      setSelectionAnchors(selections.map((item) => item.anchor));
       setSelectedAnnotationId(null);
       setToolbarPosition(toolbarAt(rect));
       setError("");
     }, 0);
-  }, [examMode, activeHighlightColor, activeTool, offsetBase, onLookupVocab, onRequestNote, persistHighlightWithAnchor, text]);
+  }, [attemptId, examMode, activeHighlightColor, activeTool, offsetBase, onLookupVocab, onRequestNote, persistHighlightWithAnchor, sectionKey, text]);
 
   useEffect(() => {
-    let selectionChangeTimer: number | null = null;
     const questionHasSelection = () => {
       const root = contentRef.current;
       const selection = window.getSelection();
@@ -308,32 +370,39 @@ export function ReadingQuestionText({
       return selectionRangeWithinElement(range, root) !== null;
     };
     const detectQuestionSelection = (event: MouseEvent) => {
-      if (event.button === 2 || !questionHasSelection()) return;
-      detectSelection();
+      if (event.button === 2) return;
+      const target = event.target;
+      // Chromium may finalize the text selection after the capture-phase
+      // pointerup listener. Read it on the next task so the first drag opens
+      // the toolbar instead of requiring another click.
+      window.setTimeout(() => {
+        if (!questionHasSelection()) {
+          if (target instanceof Node && toolbarRef.current?.contains(target)) return;
+          setAnchor(null);
+          setSelectionAnchors([]);
+          setToolbarPosition(null);
+          setSelectedAnnotationId(null);
+          return;
+        }
+        detectSelection();
+      }, 0);
     };
-    const detectQuestionSelectionChange = () => {
-      if (!questionHasSelection()) return;
-      if (selectionChangeTimer !== null) window.clearTimeout(selectionChangeTimer);
-      selectionChangeTimer = window.setTimeout(() => {
-        selectionChangeTimer = null;
-        if (questionHasSelection()) detectSelection();
-      }, 60);
+    const detectKeyboardSelection = (event: KeyboardEvent) => {
+      if (event.shiftKey && questionHasSelection()) detectSelection();
     };
 
     document.addEventListener("pointerup", detectQuestionSelection, true);
-    document.addEventListener("mouseup", detectQuestionSelection, true);
-    document.addEventListener("selectionchange", detectQuestionSelectionChange);
+    document.addEventListener("keyup", detectKeyboardSelection, true);
     return () => {
-      if (selectionChangeTimer !== null) window.clearTimeout(selectionChangeTimer);
       document.removeEventListener("pointerup", detectQuestionSelection, true);
-      document.removeEventListener("mouseup", detectQuestionSelection, true);
-      document.removeEventListener("selectionchange", detectQuestionSelectionChange);
+      document.removeEventListener("keyup", detectKeyboardSelection, true);
     };
   }, [detectSelection]);
 
   function clearSelection() {
     window.getSelection()?.removeAllRanges();
     setAnchor(null);
+    setSelectionAnchors([]);
     setToolbarPosition(null);
     setSelectedAnnotationId(null);
   }
@@ -359,8 +428,10 @@ export function ReadingQuestionText({
   }
 
   function selectExisting(annotation: ReadingAnnotation, target: HTMLElement) {
+    if (window.getSelection()?.toString().trim()) return;
     const rect = target.getBoundingClientRect();
     setAnchor(null);
+    setSelectionAnchors([]);
     setSelectedAnnotationId(annotation.id);
     setToolbarPosition(toolbarAt(rect));
     window.getSelection()?.removeAllRanges();
@@ -411,18 +482,20 @@ export function ReadingQuestionText({
 
   return <>
     {vocabularySaveDialog}
-    <span ref={contentRef} onContextMenu={handleQuestionContextMenu}>{content}</span>
-    {toolbarPosition && (anchor || selectedAnnotationId) ? <div ref={toolbarRef}>
+    <span ref={contentRef} data-question-annotation-surface data-attempt-id={attemptId}
+      data-section-key={sectionKey} data-offset-base={offsetBase}
+      onContextMenu={handleQuestionContextMenu}>{content}</span>
+    {toolbarPosition && (anchor || selectedAnnotationId) && typeof document !== "undefined" ? createPortal(<div ref={toolbarRef}>
       <SelectionToolbar position={toolbarPosition} busy={saving || addingVocabulary} selected={!!selectedAnnotationId}
         onClear={clearSelection} onDelete={() => void removeHighlight()}
-        onHighlight={color => { const target = anchor ?? questionAnnotations.find(item => item.id === selectedAnnotationId); if (target) void persistHighlightWithAnchor(target, color); }}
-        onUnderline={() => { const target = anchor ?? questionAnnotations.find(item => item.id === selectedAnnotationId); if (target) void persistHighlightWithAnchor(target, "RED", "UNDERLINE"); }}
-        onStrike={() => { const target = anchor ?? questionAnnotations.find(item => item.id === selectedAnnotationId); if (target) void persistHighlightWithAnchor(target, "INK", "STRIKETHROUGH"); }}
-        onNote={onRequestNote ? () => { const target = anchor ?? questionAnnotations.find(item => item.id === selectedAnnotationId); if (target) { clearSelection(); onRequestNote(target); } } : undefined}
-        onFlashcard={() => void addQuestionVocabulary()}
-        onLookup={!examMode && onLookupVocab ? () => { const target = anchor ?? questionAnnotations.find(item => item.id === selectedAnnotationId); if (target) { clearSelection(); onLookupVocab(target.selectedText.trim(), vocabularyExample(text, target.startOffset - offsetBase, target.endOffset - offsetBase)); } } : undefined}
+        onHighlight={color => { const target = anchor ?? questionAnnotations.find(item => item.id === selectedAnnotationId); if (target) void persistSelection(color); }}
+        onUnderline={() => { const target = anchor ?? questionAnnotations.find(item => item.id === selectedAnnotationId); if (target) void persistSelection("RED", "UNDERLINE"); }}
+        onStrike={() => { const target = anchor ?? questionAnnotations.find(item => item.id === selectedAnnotationId); if (target) void persistSelection("INK", "STRIKETHROUGH"); }}
+        onNote={selectionAnchors.length > 1 ? undefined : onRequestNote ? () => { const target = anchor ?? questionAnnotations.find(item => item.id === selectedAnnotationId); if (target) { clearSelection(); onRequestNote(target); } } : undefined}
+        onFlashcard={selectionAnchors.length > 1 ? undefined : () => void addQuestionVocabulary()}
+        onLookup={selectionAnchors.length > 1 ? undefined : !examMode && onLookupVocab ? () => { const target = anchor ?? questionAnnotations.find(item => item.id === selectedAnnotationId); if (target) { clearSelection(); onLookupVocab(target.selectedText.trim(), vocabularyExample(text, target.startOffset - offsetBase, target.endOffset - offsetBase)); } } : undefined}
       />
-    </div> : null}
+    </div>, document.body) : null}
     {vocabularyMessage ? <div className={styles.annotationSuccess} role="status"><Check size={18} /><span>{vocabularyMessage}</span><button type="button" aria-label="Đóng thông báo" onClick={() => setVocabularyMessage("")}><X size={18} /></button></div> : null}
     {error ? <div className={styles.annotationToast} role="alert">
       <WarningCircle size={19} weight="fill" aria-hidden="true" />
