@@ -39,3 +39,14 @@ export function getPracticeCatalog(filters: PracticeCatalogQuery) {
 export function getPracticeCollectionCovers() {
   return apiFetch<TestCollectionCover[]>("/practice-collections");
 }
+
+export async function getAllIntensiveCatalog(filters: Omit<PracticeCatalogQuery, "collection" | "page" | "size">) {
+  const items: StudentPracticeCatalogItem[] = [];
+  let page = 0;
+  while (true) {
+    const response = await getPracticeCatalog({ ...filters, collection: "INTENSIVE", page, size: 48 });
+    items.push(...response.content);
+    if (response.last || response.content.length === 0) return items;
+    page += 1;
+  }
+}

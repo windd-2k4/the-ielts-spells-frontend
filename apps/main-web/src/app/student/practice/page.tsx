@@ -43,7 +43,8 @@ import { FormEvent, Suspense, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { PracticeCoverImage } from "@/features/practice/PracticeCoverImage";
 import { readCachedStudentPreferences } from "@/features/student-hub/studentPortalPreferences";
-import { getPracticeCatalog, getPracticeCollectionCovers } from "@/features/practice/practiceApi";
+import { getAllIntensiveCatalog, getPracticeCatalog, getPracticeCollectionCovers } from "@/features/practice/practiceApi";
+import { intensiveSessionNumber } from "@/features/practice/intensiveSessions";
 import { questionTypeOption, questionTypesBySkill } from "@/features/practice/questionTypeCatalog";
 import { getReadingAttempt, startOrResumeSelfPractice } from "@/features/reading/readingApi";
 import { getWritingAttempt, startOrResumeWritingSelfPractice } from "@/features/writing/writingApi";
@@ -347,6 +348,10 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
   const query = searchParams.get("q") ?? "";
   const collectionParam = searchParams.get("collection");
   const collection = collectionParam === "INTENSIVE" || collectionParam === "FREE" || collectionParam === "VOL" ? collectionParam : null;
+  const sessionParam = searchParams.get("session");
+  const selectedSession = collection === "INTENSIVE" && sessionParam !== null && /^\d{1,2}$/.test(sessionParam)
+    ? Number(sessionParam) : null;
+  const showSessionIndex = collection === "INTENSIVE" && selectedSession === null;
   const hasCatalogFilters = Boolean(query || progress !== "ALL" || selectedQuestionTypes.length
     || (!aiExaminerCatalog && (testType !== "ALL" || format !== "ALL")));
   const hasCollections = skill === "READING" || skill === "LISTENING";
@@ -354,6 +359,7 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
   const currentPage = Math.max(0, Number(searchParams.get("page") ?? "1") - 1 || 0);
   const [searchDraft, setSearchDraft] = useState(query);
   const [result, setResult] = useState(emptyPage);
+  const [sessionCounts, setSessionCounts] = useState<Array<{ number: number; count: number }>>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [collectionCovers, setCollectionCovers] = useState<TestCollectionCover[]>([]);
@@ -417,9 +423,33 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
     let active = true;
     setLoading(true);
     setError("");
-    void getPracticeCatalog({ skill, query, testType, format, questionTypes: catalogQuestionTypes, progress, collection: collection ?? undefined, page: currentPage, size: 24 })
+    setResult(emptyPage);
+    const request = collection === "INTENSIVE"
+      ? getAllIntensiveCatalog({ skill, query: showSessionIndex ? "" : query,
+          testType: showSessionIndex ? "ALL" : testType, format: showSessionIndex ? "ALL" : format,
+          questionTypes: showSessionIndex ? [] : catalogQuestionTypes,
+          progress: showSessionIndex ? "ALL" : progress })
+          .then((items) => {
+            const counts = new Map<number, number>();
+            for (const item of items) {
+              const number = intensiveSessionNumber(item) ?? 0;
+              counts.set(number, (counts.get(number) ?? 0) + 1);
+            }
+            const sessions = [...counts].map(([number, count]) => ({ number, count }))
+              .sort((a, b) => a.number === 0 ? 1 : b.number === 0 ? -1 : a.number - b.number);
+            const filtered = showSessionIndex ? [] : items.filter((item) => (intensiveSessionNumber(item) ?? 0) === selectedSession);
+            const start = currentPage * 24;
+            const totalPages = Math.ceil(filtered.length / 24);
+            return { sessions, page: { ...emptyPage, content: filtered.slice(start, start + 24),
+              page: currentPage, totalElements: filtered.length, totalPages,
+              first: currentPage === 0, last: currentPage + 1 >= totalPages } };
+          })
+      : getPracticeCatalog({ skill, query, testType, format, questionTypes: catalogQuestionTypes,
+          progress, collection: collection ?? undefined, page: currentPage, size: 24 })
+          .then((page) => ({ sessions: [], page }));
+    void request
       .then((response) => {
-        if (active) setResult(response);
+        if (active) { setResult(response.page); setSessionCounts(response.sessions); }
       })
       .catch((failure) => {
         if (active) {
@@ -431,7 +461,8 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
         if (active) setLoading(false);
       });
     return () => { active = false; };
-  }, [collection, currentPage, format, progress, query, questionTypesKey, skill, testType, showCollectionCards]);
+  }, [collection, currentPage, format, progress, query, questionTypesKey, skill, testType,
+    showCollectionCards, showSessionIndex, selectedSession]);
 
   function submitSearch(event: FormEvent) {
     event.preventDefault();
@@ -607,10 +638,10 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
             </div>
           </div>
         ) : (
-          <div className={styles.metric} aria-label={showCollectionCards ? "3 bộ đề" : `${result.totalElements} đề phù hợp`}>
+          <div className={styles.metric} aria-label={showCollectionCards ? "3 bộ đề" : showSessionIndex ? `${sessionCounts.length} Session` : `${result.totalElements} đề phù hợp`}>
             <span>Đang hiển thị</span>
-            <strong>{showCollectionCards ? practiceCollections.length : loading ? "-" : result.totalElements}</strong>
-            <small>{showCollectionCards ? "bộ đề" : `đề ${currentSkill.label}`}</small>
+            <strong>{showCollectionCards ? practiceCollections.length : loading ? "-" : showSessionIndex ? sessionCounts.length : result.totalElements}</strong>
+            <small>{showCollectionCards ? "bộ đề" : showSessionIndex ? "Session" : `đề ${currentSkill.label}`}</small>
           </div>
         )}
       </header>
@@ -698,7 +729,7 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
               );
             }
             return (
-              <Link key={item.id} href={`/student/practice?skill=${item.id}`} className={styles[item.id.toLowerCase()]}
+              <Link key={item.id} href={`/student/practice?skill=${item.id}${collection === "INTENSIVE" && (item.id === "READING" || item.id === "LISTENING") ? "&collection=INTENSIVE" : ""}`} className={styles[item.id.toLowerCase()]}
                 aria-current={active ? "page" : undefined}>
                 <Icon size={19} weight={active ? "fill" : "regular"} /><span>{item.label}</span>
               </Link>
@@ -706,7 +737,7 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
           })}
         </nav>
 
-        <section className={styles.statusBar} aria-label="Trạng thái làm đề">
+        <section className={styles.statusBar} aria-label="Trạng thái làm đề" hidden={showSessionIndex}>
           {statusOptions.map((option) => (
             <button key={option.value} type="button" aria-pressed={progress === option.value}
               onClick={() => updateParams({ status: option.value })}>{option.label}</button>
@@ -716,7 +747,8 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
 
       {aiExaminerCatalog && <PlanFeatureLink feature="examiner" />}
       <div className={styles.workspace}>
-        <aside className={styles.filters} aria-label={`Bộ lọc ${currentSkill.label}`}>
+        <aside className={`${styles.filters} ${showSessionIndex ? styles.filtersDisabled : ""}`}
+          aria-label={`Bộ lọc ${currentSkill.label}`} inert={showSessionIndex}>
                     <button type="button" className={styles.filterHeading} aria-expanded={filtersOpen}
             aria-controls="practice-filter-options" onClick={() => setFiltersOpen((open) => !open)}>
             <FunnelSimple size={19} /><span><strong>Bộ lọc</strong><small>{currentSkill.label}{hasFilters ? " · đang áp dụng" : ""}</small></span>
@@ -798,26 +830,47 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
         </aside>
 
         <div className={styles.results}>
-          <form className={styles.search} onSubmit={submitSearch} role="search">
+          {!showSessionIndex ? <form className={styles.search} onSubmit={submitSearch} role="search">
             <MagnifyingGlass size={21} />
             <label className="sr-only" htmlFor="practice-search">Tìm theo tên hoặc mã đề</label>
             <input id="practice-search" value={searchDraft} onChange={(event) => setSearchDraft(event.target.value)}
               placeholder={`Tìm đề ${currentSkill.label} theo tên, mã hoặc chủ đề`} />
             <button type="submit">Tìm kiếm</button>
-          </form>
+          </form> : null}
 
           {hasCollections ? (
             <div className={styles.collectionNavigation}>
               <div>
                 {showCollectionCards ? <strong>Chọn bộ đề</strong> : (
-                  <button type="button" className={styles.collectionBack} onClick={() => updateParams({ collection: null, q: null, type: null, format: null, status: null, questionTypes: null })}>
-                    <ArrowLeft size={15} /> Các bộ đề
+                  <button type="button" className={styles.collectionBack} onClick={() => updateParams(selectedSession !== null
+                    ? { session: null, q: null, type: null, format: null, status: null, questionTypes: null }
+                    : { collection: null, session: null, q: null, type: null, format: null, status: null, questionTypes: null })}>
+                    <ArrowLeft size={15} /> {selectedSession !== null ? "Các Session" : "Các bộ đề"}
                   </button>
                 )}
-                {!showCollectionCards ? <span>{practiceCollections.find((entry) => entry.id === collection)?.title ?? "Tất cả đề"}</span> : null}
+                {!showCollectionCards ? <span>{selectedSession !== null ? `Session ${selectedSession || "Khác"} · ${currentSkill.label}` : practiceCollections.find((entry) => entry.id === collection)?.title ?? "Tất cả đề"}</span> : null}
               </div>
               <button type="button" className={styles.collectionAll} aria-current={collectionParam === "ALL_TESTS" ? "page" : undefined}
-                onClick={() => { setSearchDraft(""); updateParams({ collection: "ALL_TESTS", q: null, type: null, format: null, status: null, questionTypes: null }); }}>Xem tất cả đề <ArrowRight size={15} /></button>
+                onClick={() => { setSearchDraft(""); updateParams({ collection: "ALL_TESTS", session: null, q: null, type: null, format: null, status: null, questionTypes: null }); }}>Xem tất cả đề <ArrowRight size={15} /></button>
+            </div>
+          ) : null}
+
+          {showSessionIndex && !loading && !error ? (
+            <div className={styles.sessionGrid} aria-label={`Các Session ${currentSkill.label}`}>
+              {sessionCounts.map(({ number, count }) => (
+                <Link key={number} className={styles.sessionCard}
+                  href={`${pathname}?skill=${skill}&collection=INTENSIVE&session=${number}`}>
+                  <span className={styles.sessionNumber}>{number ? String(number).padStart(2, "0") : "—"}</span>
+                  <span className={styles.sessionCopy}><strong>{number ? `Session ${number}` : "Chưa xếp Session"}</strong>
+                    <small>{count} đề {currentSkill.label}</small></span>
+                </Link>
+              ))}
+            </div>
+          ) : null}
+          {showSessionIndex && !loading && !error && sessionCounts.length === 0 ? (
+            <div className={styles.empty}>
+              <CurrentSkillIcon size={42} weight="duotone" /><h2>Chưa có Session</h2>
+              <p>Chưa có đề {currentSkill.label} nào trong bộ Intensive LR.</p>
             </div>
           ) : null}
 
@@ -848,7 +901,7 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
 
           {!showCollectionCards && error ? <div className={styles.error} role="alert"><WarningCircle size={20} weight="fill" />{error}</div> : null}
           {!showCollectionCards && loading ? <CatalogSkeleton /> : null}
-          {!showCollectionCards && !loading && !error && result.content.length === 0 ? (
+          {!showCollectionCards && !showSessionIndex && !loading && !error && result.content.length === 0 ? (
             <div className={styles.empty}>
               <CurrentSkillIcon size={42} weight="duotone" /><h2>Chưa có đề phù hợp</h2>
               <p>{forecastCatalog
@@ -857,7 +910,7 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
               {hasFilters ? <button type="button" onClick={() => { setSearchDraft(""); updateParams({ q: null, type: null, format: null, status: null, questionTypes: null, collection: hasCollections ? "ALL_TESTS" : null }); }}>Xem tất cả đề</button> : null}
             </div>
           ) : null}
-          {!showCollectionCards && !loading && result.content.length > 0 ? (
+          {!showCollectionCards && !showSessionIndex && !loading && result.content.length > 0 ? (
             <div className={styles.catalog} aria-label={`Danh sách đề ${currentSkill.label}`}>
               {result.content.map((item) => (
                 <PracticeCard
@@ -884,7 +937,7 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
             </div>
           ) : null}
 
-          {!showCollectionCards && !loading && result.totalPages > 1 ? (
+          {!showCollectionCards && !showSessionIndex && !loading && result.totalPages > 1 ? (
             <nav className={styles.pagination} aria-label="Phân trang danh mục đề">
               <button type="button" disabled={result.first} onClick={() => updateParams({ page: String(result.page) }, false)}>Trang trước</button>
               <span>Trang {result.page + 1}/{result.totalPages}</span>
