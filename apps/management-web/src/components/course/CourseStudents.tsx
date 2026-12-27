@@ -1,4 +1,3 @@
-import CourseAdaptiveOverrides from "./CourseAdaptiveOverrides";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowSquareOut, ArrowsLeftRight, CalendarBlank, CaretDown, Check, CheckCircle, Clock,
@@ -170,7 +169,6 @@ export default function CourseStudents({ courseId, skillPair, roster, onSelectSt
 
   return (
     <div className="space-y-4">
-      {skillPair === "LISTENING_READING" && roles.some(r=>["admin","manager","teacher"].includes(r)) && <CourseAdaptiveOverrides courseId={courseId} students={roster.filter(r=>r.enrollment.status==="ACTIVE").map(r=>({id:r.student.id,fullName:r.student.fullName}))}/>}
       {/* Filter, Search & Zoom Toolbar */}
       <div className="flex flex-col gap-2 rounded-xl border border-[#e8d2d7] bg-surface p-2 shadow-xs lg:flex-row lg:items-center">
         <label className="relative w-full lg:max-w-lg lg:flex-1">

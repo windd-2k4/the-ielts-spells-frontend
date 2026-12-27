@@ -7,8 +7,8 @@ import { isInvitationCallback } from "./lib/supabase";
 import { AdminShell } from "./layout/AdminShell";
 import { hasAnyRole, managementHome, managementPortalRoles } from "./auth/roles";
 import "./admin.css";
+import { managementModuleVisibility } from "./moduleVisibility";
 
-const AdaptiveStudioPage = lazy(() => import("./features/adaptive-studio/AdaptiveStudioPage"));
 const ZoomSettingsPage = lazy(() => import("./pages/ZoomSettingsPage"));
 const SettingsPage = lazy(() => import("./pages/SettingsPage").then(module => ({ default: module.SettingsPage })));
 const AiSettingsPage = lazy(() => import("./pages/AiSettingsPage").then(module => ({ default: module.AiSettingsPage })));
@@ -129,15 +129,15 @@ export default function App() {
               <Route index element={<HomeRedirect />} />
               <Route element={<RequireRoles any={["admin"]} />}>
                 <Route path="/dashboard" element={<DashboardPage />} />
-                <Route path="/classes" element={<Navigate to="/courses" replace />} />
+                <Route path="/classes" element={<Navigate to={managementModuleVisibility.courses ? "/courses" : "/library"} replace />} />
               </Route>
               <Route element={<RequireRoles any={["admin", "teacher"]} />}>
                 <Route element={<RequireRoles any={["teacher"]} />}>
                   <Route path="/teacher-dashboard" element={<TeacherDashboardPage />} />
                 </Route>
-                <Route path="/courses" element={<CourseManagementPage />} />
-                <Route path="/courses/:courseId" element={<CourseManagementPage />} />
-                <Route path="/test-assignments" element={<TestAssignmentsPage />} />
+                <Route path="/courses" element={managementModuleVisibility.courses ? <CourseManagementPage /> : <Navigate to="/library" replace />} />
+                <Route path="/courses/:courseId" element={managementModuleVisibility.courses ? <CourseManagementPage /> : <Navigate to="/library" replace />} />
+                <Route path="/test-assignments" element={managementModuleVisibility.testAssignments ? <TestAssignmentsPage /> : <Navigate to="/library" replace />} />
               </Route>
               <Route element={<RequireRoles any={["admin", "teacher"]} />}>
                 <Route path="/writing-evaluations" element={<WritingEvaluationsPage />} />
@@ -147,9 +147,6 @@ export default function App() {
                 <Route path="/test-bank/crawl-hub" element={<CrawlHubPage />} />
                 <Route path="/test-builder/:skill/:testId" element={<TestBuilderPage />} />
                 <Route path="/media" element={<MediaLibraryPage />} />
-              </Route>
-              <Route element={<RequireRoles any={["admin", "teacher", "admissions"]} />}>
-                <Route path="/adaptive-learning/:section?" element={<AdaptiveStudioPage />} />
               </Route>
               <Route element={<RequireRoles any={["admin", "admissions"]} />}>
                 <Route path="/students" element={<EnrollmentsPage />} />

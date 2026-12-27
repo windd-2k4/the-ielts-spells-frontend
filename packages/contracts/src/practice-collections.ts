@@ -1,7 +1,8 @@
-export type TestCollection = "INTENSIVE" | "FREE" | "VOL";
+export type TestCollection = string;
 
 export interface TestCollectionCover {
   collection: TestCollection;
-  imageUrl: string;
-  updatedAt: string;
+  label: string;
+  imageUrl: string | null;
+  updatedAt: string | null;
 }

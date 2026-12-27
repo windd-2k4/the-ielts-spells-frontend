@@ -5,6 +5,7 @@ import type {
   PageResponse,
   PracticeProgressFilter,
   StudentPracticeCatalogItem,
+  PracticeAccessStatus,
 } from "@ielts/contracts";
 import type { TestCollectionCover } from "@ielts/contracts";
 import { apiFetch } from "@/lib/api";
@@ -16,7 +17,7 @@ export interface PracticeCatalogQuery {
   format?: string;
   questionTypes?: string[];
   progress?: PracticeProgressFilter;
-  collection?: "INTENSIVE" | "FREE" | "VOL";
+  collection?: string;
   page?: number;
   size?: number;
 }
@@ -37,7 +38,27 @@ export function getPracticeCatalog(filters: PracticeCatalogQuery) {
 }
 
 export function getPracticeCollectionCovers() {
-  return apiFetch<TestCollectionCover[]>("/practice-collections");
+  const now = Date.now();
+  if (collectionCoversCache && collectionCoversCache.expiresAt > now) return collectionCoversCache.request;
+  const request = apiFetch<TestCollectionCover[]>("/practice-collections");
+  collectionCoversCache = { expiresAt: now + 5 * 60_000, request };
+  void request.catch(() => {
+    if (collectionCoversCache?.request === request) collectionCoversCache = null;
+  });
+  return request;
+}
+
+let collectionCoversCache: { expiresAt: number; request: Promise<TestCollectionCover[]> } | null = null;
+
+export function getPracticeAccessStatus() {
+  return apiFetch<PracticeAccessStatus>("/student/practice-access");
+}
+
+export function redeemPracticeAccessCode(code: string) {
+  return apiFetch<PracticeAccessStatus>("/student/practice-access/redeem", {
+    method: "POST",
+    body: JSON.stringify({ code }),
+  });
 }
 
 export async function getAllIntensiveCatalog(filters: Omit<PracticeCatalogQuery, "collection" | "page" | "size">) {

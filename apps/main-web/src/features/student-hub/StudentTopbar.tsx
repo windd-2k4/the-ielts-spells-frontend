@@ -15,9 +15,7 @@ import {
   Sun,
   GraduationCap,
   List,
-  Microphone,
   PencilSimpleLine,
-  Robot,
   SignOut,
   Sparkle,
   SquaresFour,
@@ -47,8 +45,6 @@ const NAV_ITEMS = [
   { id: "progress", href: "/student/history", label: "Tiến độ", icon: ChartLineUp },
 ] as const;
 
-// Keep the main navigation focused on the practice library even when the examiner is enabled.
-const SHOW_AI_EXAMINER_IN_TOPBAR = false;
 
 export function StudentTopbar({ onToggleMobileMenu }: StudentTopbarProps) {
   const pathname = usePathname();
@@ -59,15 +55,12 @@ export function StudentTopbar({ onToggleMobileMenu }: StudentTopbarProps) {
   const { theme, toggleTheme } = useTheme();
   const { previewNavPose, clearNavPreview } = useSpelliePreview();
   const [brandMenuOpen, setBrandMenuOpen] = useState(false);
-  const [practiceMenuOpen, setPracticeMenuOpen] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [notificationOpen, setNotificationOpen] = useState(false);
   const [isCompact, setIsCompact] = useState(false);
   const scrollSentinelRef = useRef<HTMLDivElement>(null);
   const brandMenuRef = useRef<HTMLDivElement>(null);
   const brandButtonRef = useRef<HTMLButtonElement>(null);
-  const practiceMenuRef = useRef<HTMLDivElement>(null);
-  const practiceLinkRef = useRef<HTMLAnchorElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const bellButtonRef = useRef<HTMLButtonElement>(null);
   const accountButtonRef = useRef<HTMLButtonElement>(null);
@@ -93,7 +86,6 @@ export function StudentTopbar({ onToggleMobileMenu }: StudentTopbarProps) {
   useEffect(() => {
     const closeOutside = (event: MouseEvent) => {
       if (brandMenuRef.current && !brandMenuRef.current.contains(event.target as Node)) setBrandMenuOpen(false);
-      if (practiceMenuRef.current && !practiceMenuRef.current.contains(event.target as Node)) setPracticeMenuOpen(false);
       if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) setDropdownOpen(false);
     };
     document.addEventListener("mousedown", closeOutside);
@@ -164,60 +156,6 @@ export function StudentTopbar({ onToggleMobileMenu }: StudentTopbarProps) {
               const count = item.href === "/student/assignments"
                 ? (data?.metrics.pendingTests ?? 0) + (data?.metrics.pendingCourseAssignments ?? 0)
                 : 0;
-              if (item.href === "/student/practice" && SHOW_AI_EXAMINER_IN_TOPBAR) {
-                return (
-                  <div
-                    key={item.href}
-                    ref={practiceMenuRef}
-                    className={`${styles.navMenu} ${practiceMenuOpen ? styles.navMenuOpen : ""}`}
-                    onPointerEnter={(event) => previewOnMouse(event, item.id)}
-                    onPointerLeave={clearPreviewOnMouse}
-                    onMouseEnter={() => setPracticeMenuOpen(true)}
-                    onMouseLeave={() => setPracticeMenuOpen(false)}
-                    onFocus={() => previewNavPose(item.id)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Escape") { setPracticeMenuOpen(false); practiceLinkRef.current?.focus(); }
-                      if (event.key === "ArrowDown" && !practiceMenuOpen) {
-                        event.preventDefault();
-                        setPracticeMenuOpen(true);
-                      }
-                    }}
-                    onBlur={(event) => {
-                      if (!event.currentTarget.contains(event.relatedTarget as Node)) {
-                        setPracticeMenuOpen(false);
-                        clearNavPreview();
-                      }
-                    }}
-                  >
-                    <Link
-                      ref={practiceLinkRef}
-                      href="/student/practice"
-                      className={styles.navLink}
-                      aria-current={active ? "page" : undefined}
-                      aria-haspopup="menu"
-                      aria-expanded={practiceMenuOpen}
-                      aria-controls="student-practice-menu"
-                      onClick={() => setPracticeMenuOpen(false)}
-                    >
-                      <Icon size={15} weight={active ? "fill" : "bold"} />
-                      <span>{item.label}</span>
-                      <CaretDown className={styles.navCaret} size={11} weight="bold" />
-                    </Link>
-                    {practiceMenuOpen ? (
-                      <div id="student-practice-menu" className={styles.practiceDropdown} role="menu">
-                        <Link href="/student/practice" className={styles.practiceDropdownItem} role="menuitem" onClick={() => setPracticeMenuOpen(false)}>
-                          <PencilSimpleLine size={18} weight="duotone" />
-                          <span><strong>Thư viện luyện đề</strong><small>Reading, Listening, Writing và Speaking</small></span>
-                        </Link>
-                        <Link href="/student/practice?skill=SPEAKING&type=FULL_TEST&experience=AI_EXAMINER" className={`${styles.practiceDropdownItem} ${styles.practiceDropdownItemAi}`} role="menuitem" onClick={() => setPracticeMenuOpen(false)}>
-                          <Robot size={18} weight="duotone" />
-                          <span><strong>AI Speaking Examiner</strong><small>Phỏng vấn 1-on-1 với giám khảo AI</small></span>
-                        </Link>
-                      </div>
-                    ) : null}
-                  </div>
-                );
-              }
               return (
                 <Link
                   key={item.href}

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, BookOpenText, Microphone, Sparkle, Target } from "@phosphor-icons/react";
+import { ArrowRight, BookOpenText, Sparkle, Target } from "@phosphor-icons/react";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState, type PointerEvent } from "react";
@@ -25,7 +25,6 @@ interface StudentSpellieHeroProps {
   studentName: string;
   assignmentHref: string;
   hasAssignment: boolean;
-  showSpeakingAction: boolean;
   celebrating: boolean;
 }
 
@@ -33,7 +32,6 @@ export function StudentSpellieHero({
   studentName,
   assignmentHref,
   hasAssignment,
-  showSpeakingAction,
   celebrating,
 }: StudentSpellieHeroProps) {
   const { navPose } = useSpelliePreview();
@@ -77,19 +75,6 @@ export function StudentSpellieHero({
             {hasAssignment ? "Mở bài được giao" : "Tiếp tục học tập"}
             <ArrowRight size={15} weight="bold" />
           </Link>
-          {showSpeakingAction && (
-            <Link
-              href="/student/practice?skill=SPEAKING&type=FULL_TEST&experience=AI_EXAMINER"
-              className={styles.heroSpeakingBtn}
-              onPointerEnter={(event) => setHoverPose(event, "examiner")}
-              onPointerLeave={(event) => setHoverPose(event, "welcome")}
-              onFocus={() => setPose("examiner")}
-              onBlur={() => setPose(idlePose)}
-            >
-              <Microphone size={16} weight="bold" />
-              Luyện Speaking cùng Spellie
-            </Link>
-          )}
         </div>
       </div>
 

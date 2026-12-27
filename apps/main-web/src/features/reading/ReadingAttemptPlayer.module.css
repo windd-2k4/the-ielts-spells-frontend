@@ -2091,9 +2091,31 @@
 }
 .diagramLabelPrompt {
   flex: 1;
+  min-width: 0;
   font-size: var(--exam-content-size);
   font-weight: 600;
   color: var(--exam-ink);
+}
+.diagramAnswerCell {
+  flex: none;
+}
+
+@media (max-width: 600px) {
+  .diagramLabelRow {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+  .diagramLabelPrompt {
+    flex-basis: calc(100% - 42px);
+  }
+  .diagramAnswerCell {
+    flex-basis: 100%;
+    padding-left: 32px;
+  }
+  .diagramAnswerCell .ypGapInput,
+  .diagramAnswerCell .examInputBox {
+    width: min(100%, 220px);
+  }
 }
 
 /* Diagram Radio Grid (CD-IELTS Standard) */

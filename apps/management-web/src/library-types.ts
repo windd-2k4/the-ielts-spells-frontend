@@ -339,6 +339,7 @@ export type TestBankItem = {
   writingTasks?: WritingTaskSection[];
   speakingParts?: SpeakingPartSection[];
   tags: string[];
+  collection?: string;
   referencedCoursesCount: number;
   createdBy: string;
   updatedBy?: string;

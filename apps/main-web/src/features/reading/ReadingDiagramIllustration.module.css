@@ -1,0 +1,39 @@
+.container {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.numberGuide {
+  margin: 0 0 10px;
+  color: var(--exam-ink, #292528);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.fitArea {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.cropWindow {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+}
+
+.cropImage {
+  position: absolute;
+  max-width: none;
+  max-height: none;
+  object-fit: fill;
+}

@@ -4,7 +4,6 @@ import type { TutorContextOption, TutorContextRef, TutorLearningContext, TutorCo
 import { tutorContexts, tutorContextItems } from "./tutorApi";
 import { TutorMarkdown } from "./TutorMarkdown";
 import { TutorAnalysisCards } from "./TutorAnalysisCards";
-import { TutorAdaptivePanel } from "./TutorAdaptivePanel";
 import styles from "./TutorContextPanel.module.css";
 
 const typeLabels = { GENERAL: "Hội thoại chung", READING_QUESTION: "Reading", LISTENING_QUESTION: "Listening", WRITING_SUBMISSION: "Writing", SPEAKING_SESSION: "Speaking", MISTAKE_ITEM: "Câu sai", VOCABULARY_ITEM: "Sổ từ", LEARNING_ANALYSIS: "Phân tích cá nhân", ADAPTIVE_PROFILE: "Học tập thích ứng", KNOWLEDGE_COMPONENT: "Kiến thức Reading", ADAPTIVE_RECOMMENDATION: "Đề xuất luyện tập" };
@@ -21,7 +20,7 @@ export function TutorContextPanel({ context, disabled, change, consent, setConse
     catch (e) { setError(e instanceof Error ? e.message : "Chưa tải được phân tích."); }
     finally { setLoading(false); }
   }
-  useEffect(() => { let alive = true; void tutorContexts().then(v => { if (alive) setOptions(v); }).catch(e => { if (alive) setError(e instanceof Error ? e.message : "Chưa tải được ngữ cảnh."); }); return () => { alive = false; }; }, []);
+  useEffect(() => { let alive = true; void tutorContexts().then(v => { if (alive) setOptions(v.filter(option => !["ADAPTIVE_PROFILE", "KNOWLEDGE_COMPONENT", "ADAPTIVE_RECOMMENDATION"].includes(option.reference.type))); }).catch(e => { if (alive) setError(e instanceof Error ? e.message : "Chưa tải được ngữ cảnh."); }); return () => { alive = false; }; }, []);
   async function select(index: string) {
     setItems([]); setError(""); if (!index) return;
     const option = options[Number(index)]; if (!option) return;
@@ -32,13 +31,12 @@ export function TutorContextPanel({ context, disabled, change, consent, setConse
   }
   const analysisControls = <>
     {!adaptiveContext && <div className={styles.analysisControls}><label htmlFor="spellie-analysis-range">Khoảng phân tích</label><select id="spellie-analysis-range" value={range} disabled={disabled || loading} onChange={e => setRange(e.target.value)}><option value="DAYS_7">7 ngày</option><option value="DAYS_30">30 ngày</option><option value="DAYS_90">90 ngày</option></select><button disabled={disabled || loading} onClick={() => void analyze()}>{loading ? "Đang tải…" : "Phân tích học tập"}</button></div>}
-    <div className={styles.analysisControls}><button disabled={disabled || loading} onClick={() => void change({ type: "ADAPTIVE_PROFILE" })}>Reading thích ứng</button>{context && <button disabled={disabled || loading} onClick={() => void change({ type: "GENERAL" })}>Gỡ ngữ cảnh đang chọn</button>}</div>
+    {context && <div className={styles.analysisControls}><button disabled={disabled || loading} onClick={() => void change({ type: "GENERAL" })}>Gỡ ngữ cảnh đang chọn</button></div>}
   </>;
   return <div className={styles.panel}>
     {toolsEnabled ? <details><summary>Phân tích và hồ sơ Reading</summary>{analysisControls}</details> : analysisControls}
     {error && <p role="alert">{error}</p>}
     {context?.reference.type === "LEARNING_ANALYSIS" && <TutorAnalysisCards value={context.data.analysis} />}
-    {context && ["ADAPTIVE_PROFILE", "KNOWLEDGE_COMPONENT", "ADAPTIVE_RECOMMENDATION"].includes(context.reference.type) && <details open><summary>Hồ sơ Reading · thu gọn để xem hội thoại</summary><TutorAdaptivePanel value={context.data.adaptive} goal={context.data.studyGoal} disabled={disabled || loading} change={change} /></details>}
     <details><summary>{context ? `Đang tham chiếu: ${context.label}` : "Chọn ngữ cảnh học tập"}</summary>
       <div className={styles.controls}><label>Bài làm hoặc từ vựng<select aria-label="Chọn tài nguyên học tập" defaultValue="" disabled={disabled || loading} onChange={e => void select(e.target.value)}><option value="">Chọn tài nguyên thuộc quyền của bạn</option>{options.map((o, i) => <option key={`${o.reference.type}/${o.reference.resourceId}`} value={i}>{o.label} · {typeLabels[o.reference.type]}</option>)}</select></label>
         {!!items.length && <label>Câu hỏi / phần bài làm<select aria-label="Chọn câu hỏi ngữ cảnh" defaultValue="" disabled={disabled} onChange={e => { const item = items[Number(e.target.value)]; if (item) void change(item.reference); }}><option value="" disabled>Chọn phần cần hỏi</option>{items.map((o, i) => <option key={o.reference.questionKey} value={i}>{o.label}</option>)}</select></label>}

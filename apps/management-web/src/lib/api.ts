@@ -2,6 +2,7 @@ import {normalizeApiAssetReference, resolveApiAssetUrl} from "@ielts/api-client"
 import {supabase} from "./supabase";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8081/api/v1";
+const MEDIA_FALLBACK_API_URL = import.meta.env.VITE_MEDIA_FALLBACK_API_URL?.replace(/\/$/, "");
 
 async function send(path: string, options: RequestInit, accessToken?: string) {
   return fetch(`${API_URL}${path}`, {
@@ -121,6 +122,34 @@ export async function apiMediaUrl(path: string): Promise<string> {
     }
   }
   return URL.createObjectURL(await apiBlob(reference));
+}
+
+/** Fetch images as authenticated bytes when an R2 signed URL cannot be displayed. */
+export async function apiImageUrl(path: string): Promise<string> {
+  const reference = normalizeApiAssetReference(path, API_URL);
+  if (/^https?:\/\//i.test(reference)) return reference;
+  try {
+    return URL.createObjectURL(await apiBlob(reference));
+  } catch (primaryError) {
+    if (!MEDIA_FALLBACK_API_URL
+      || !/^\/admin\/library\/files\/[0-9a-f-]{36}\/content$/i.test(reference)) {
+      throw primaryError;
+    }
+    const { data } = await supabase.auth.getSession();
+    let response = await fetch(`${MEDIA_FALLBACK_API_URL}${reference}`, {
+      headers: data.session ? { Authorization: `Bearer ${data.session.access_token}` } : {},
+    });
+    if (response.status === 401 && data.session) {
+      const { data: refreshed, error } = await supabase.auth.refreshSession();
+      if (!error && refreshed.session) {
+        response = await fetch(`${MEDIA_FALLBACK_API_URL}${reference}`, {
+          headers: { Authorization: `Bearer ${refreshed.session.access_token}` },
+        });
+      }
+    }
+    if (!response.ok) throw primaryError;
+    return URL.createObjectURL(await response.blob());
+  }
 }
 
 export function apiAssetUrl(path: string) {

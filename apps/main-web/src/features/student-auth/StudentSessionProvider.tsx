@@ -27,8 +27,11 @@ type StudentSessionContextValue = {
 
 const StudentSessionContext = createContext<StudentSessionContextValue | undefined>(undefined);
 
-function authErrorMessage(message: string) {
+export function authErrorMessage(message: string, code?: string) {
   const normalized = message.toLowerCase();
+  if (code === "over_email_send_rate_limit" || normalized.includes("email rate limit")) {
+    return "Hệ thống đã tạm đạt giới hạn gửi email xác nhận. Vui lòng thử lại sau hoặc liên hệ trung tâm.";
+  }
   if (normalized.includes("invalid login credentials")) {
     return "Email hoặc mật khẩu chưa đúng. Vui lòng kiểm tra lại.";
   }
@@ -116,54 +119,66 @@ export function StudentSessionProvider({ children }: { children: ReactNode }) {
         if (!isSupabaseConfigured) {
           return "Chưa cấu hình kết nối đăng nhập cho ứng dụng.";
         }
-        const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-        if (error) return authErrorMessage(error.message);
+        try {
+          const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+          if (error) return authErrorMessage(error.message, error.code);
 
-        const onboardingError = await completeStudentOnboarding(
-          typeof data.user.user_metadata.full_name === "string"
-            ? data.user.user_metadata.full_name
-            : undefined,
-        );
-        if (onboardingError) {
-          await supabase.auth.signOut();
-          return onboardingError;
+          const onboardingError = await completeStudentOnboarding(
+            typeof data.user.user_metadata.full_name === "string"
+              ? data.user.user_metadata.full_name
+              : undefined,
+          );
+          if (onboardingError) {
+            await supabase.auth.signOut();
+            return onboardingError;
+          }
+          return undefined;
+        } catch {
+          return "Không thể kết nối dịch vụ đăng nhập. Vui lòng thử lại.";
         }
-        return undefined;
       },
       signUp: async (fullName, email, password) => {
         if (!isSupabaseConfigured) {
           return { error: "Chưa cấu hình kết nối đăng ký cho ứng dụng." };
         }
         const callbackUrl = `${window.location.origin}/student/auth/callback`;
-        const { data, error } = await supabase.auth.signUp({
-          email,
-          password,
-          options: {
-            emailRedirectTo: callbackUrl,
-            data: { full_name: fullName.trim() },
-          },
-        });
-        if (error) return { error: authErrorMessage(error.message) };
-        if (!data.session) return { status: "confirmation" };
+        try {
+          const { data, error } = await supabase.auth.signUp({
+            email,
+            password,
+            options: {
+              emailRedirectTo: callbackUrl,
+              data: { full_name: fullName.trim() },
+            },
+          });
+          if (error) return { error: authErrorMessage(error.message, error.code) };
+          if (!data.session) return { status: "confirmation" };
 
-        const onboardingError = await completeStudentOnboarding(fullName);
-        if (onboardingError) {
-          await supabase.auth.signOut();
-          return { error: onboardingError };
+          const onboardingError = await completeStudentOnboarding(fullName);
+          if (onboardingError) {
+            await supabase.auth.signOut();
+            return { error: onboardingError };
+          }
+          return { status: "signed-in" };
+        } catch {
+          return { error: "Không thể kết nối dịch vụ đăng ký. Vui lòng thử lại." };
         }
-        return { status: "signed-in" };
       },
       resendSignupConfirmation: async (email) => {
         if (!isSupabaseConfigured) {
           return "Chưa cấu hình kết nối đăng ký cho ứng dụng.";
         }
         const callbackUrl = `${window.location.origin}/student/auth/callback`;
-        const { error } = await supabase.auth.resend({
-          type: "signup",
-          email,
-          options: { emailRedirectTo: callbackUrl },
-        });
-        return error ? authErrorMessage(error.message) : undefined;
+        try {
+          const { error } = await supabase.auth.resend({
+            type: "signup",
+            email,
+            options: { emailRedirectTo: callbackUrl },
+          });
+          return error ? authErrorMessage(error.message, error.code) : undefined;
+        } catch {
+          return "Không thể kết nối dịch vụ gửi email. Vui lòng thử lại.";
+        }
       },
       signInWithOAuth: async (provider, next) => {
         if (!isSupabaseConfigured) {
@@ -171,11 +186,15 @@ export function StudentSessionProvider({ children }: { children: ReactNode }) {
         }
         const callbackUrl = new URL("/student/auth/callback", window.location.origin);
         callbackUrl.searchParams.set("next", safeStudentDestination(next));
-        const { error } = await supabase.auth.signInWithOAuth({
-          provider,
-          options: { redirectTo: callbackUrl.toString() },
-        });
-        return error ? authErrorMessage(error.message) : undefined;
+        try {
+          const { error } = await supabase.auth.signInWithOAuth({
+            provider,
+            options: { redirectTo: callbackUrl.toString() },
+          });
+          return error ? authErrorMessage(error.message, error.code) : undefined;
+        } catch {
+          return "Không thể kết nối dịch vụ đăng nhập. Vui lòng thử lại.";
+        }
       },
       signOut: async () => {
         if (isSupabaseConfigured) {

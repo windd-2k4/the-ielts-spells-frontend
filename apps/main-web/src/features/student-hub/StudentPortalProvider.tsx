@@ -63,11 +63,16 @@ export function StudentPortalProvider({ children }: { children: ReactNode }) {
     if (sessionLoading) return;
     if (!session) {
       setLoading(false);
-      router.replace(`/student/login?next=${encodeURIComponent(pathname)}`);
       return;
     }
     void refresh();
-  }, [pathname, refresh, router, session, sessionLoading]);
+  }, [refresh, session, sessionLoading]);
+
+  useEffect(() => {
+    if (!sessionLoading && !session) {
+      router.replace(`/student/login?next=${encodeURIComponent(pathname)}`);
+    }
+  }, [pathname, router, session, sessionLoading]);
 
   const value = useMemo<StudentPortalContextValue>(() => ({
     data,

@@ -768,12 +768,12 @@ function ListeningAttemptContent({ attemptId }: { attemptId: string }) {
   }, [attemptId, flushSave, router]);
 
   useEffect(() => {
-    if (!isExamMode || !hasStartedAudio || secondsRemaining !== 0 || autoSubmitStarted.current) return;
+    if (!attempt || (isExamMode && !hasStartedAudio) || secondsRemaining !== 0 || autoSubmitStarted.current) return;
     autoSubmitStarted.current = true;
     setTimerRunning(false);
     setShowSubmitModal(true);
     void handleSubmit();
-  }, [handleSubmit, hasStartedAudio, isExamMode, secondsRemaining]);
+  }, [attempt, handleSubmit, hasStartedAudio, isExamMode, secondsRemaining]);
 
   const confirmExitPlayer = useCallback(async () => {
     setTimerRunning(false);

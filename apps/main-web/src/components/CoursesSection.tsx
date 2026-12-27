@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import ScrollReveal from "./ScrollReveal";
 import { Clock, Check, X, ArrowRight, Star } from "@phosphor-icons/react";
 import { useLandingSection } from "./LandingContentProvider";
@@ -8,7 +8,7 @@ import { resolveLandingMedia } from "@/lib/landingContent";
 
 interface Course {
   id: string;
-  category: "stepping-stone" | "foundation-lr" | "intensive";
+  category: "kickstart" | "stepping-stone" | "intensive";
   badge: string;
   title: string;
   level: string;
@@ -19,77 +19,114 @@ interface Course {
   popular?: boolean;
   image: string;
   detailImage: string;
+  entry?: string;
+  outcome?: string;
+  schedule?: string;
+  curriculum?: { skill: string; detail: string }[];
 }
 
 const COURSES: Course[] = [
   {
-    id: "stepping-stone",
-    category: "stepping-stone",
-    badge: "Xây Nền",
-    title: "Stepping Stone",
-    level: "Xây Nền",
-    duration: "24 buổi (2 buổi/tuần)",
-    target: "Bứt phá 4 kỹ năng cơ bản",
+    id: "kickstart",
+    category: "kickstart",
+    badge: "Kickstart",
+    title: "IELTS Kickstart",
+    level: "Người mới bắt đầu",
+    duration: "32 buổi",
+    target: "Xây nền tảng tiếng Anh và làm quen IELTS",
     highlights: [
-      "Củng cố kiến thức cho học viên xây nền",
-      "Chiến thuật làm bài Reading & Listening",
-      "Viết đoạn văn & phản xạ Speaking cơ bản",
+      "Nền tảng ngữ pháp, từ vựng và phát âm",
+      "Làm quen cả 4 kỹ năng IELTS",
+      "8 buổi bổ trợ cùng trợ giảng",
     ],
-    description: "Khoá học xây nền kiến thức vững chắc cho học viên. Mở rộng tư duy phát triển câu phức và rèn luyện 4 kỹ năng cơ bản.",
+    description: "Dành cho người mới bắt đầu hoặc muốn xây lại nền tảng tiếng Anh trước khi chinh phục IELTS.",
     popular: true,
-    image: "https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=800&q=80",
-    detailImage: "/SteppingStone.jpg",
+    image: "https://images.unsplash.com/photo-1456513080510-7bf3a84b82f8?auto=format&fit=crop&w=800&q=80",
+    detailImage: "/course-details/kickstart.png",
+    entry: "Người mới bắt đầu, mất gốc hoặc đã có nền tảng tiếng Anh cơ bản.",
+    outcome: "Sẵn sàng học IELTS ở các band điểm tiếp theo.",
+    schedule: "23 buổi học chính, 1 buổi kiểm tra và 8 buổi bổ trợ cùng trợ giảng.",
+    curriculum: [
+      { skill: "Listening", detail: "Nghe ý chính và chi tiết trong hội thoại, bài nghe ngắn; làm quen dạng bài IELTS." },
+      { skill: "Reading", detail: "Đọc đoạn văn ngắn, tìm thông tin bằng scanning và nhận diện từ đồng nghĩa." },
+      { skill: "Writing", detail: "Viết câu đúng ngữ pháp, đoạn văn mạch lạc và làm quen biểu đồ Task 1." },
+      { skill: "Speaking", detail: "Chuẩn hóa phát âm IPA, trọng âm, nối âm và luyện Part 1 & 2." },
+      { skill: "Grammar", detail: "Hệ thống hóa các thì và cấu trúc ngữ pháp cốt lõi." },
+    ],
   },
   {
-    id: "foundation-lr",
-    category: "foundation-lr",
-    badge: "Xây Nền LR",
-    title: "Xây nền LR (đầu vào 4.0+)",
-    level: "Đầu vào 4.0+",
-    duration: "12 buổi (2 buổi/tuần)",
-    target: "Xây nền Listening & Reading 4.0+",
+    id: "stepping-stone",
+    category: "stepping-stone",
+    badge: "Stepping Stone",
+    title: "IELTS Stepping Stone 4.0 → 5.0+",
+    level: "Đầu vào 4.0–4.5",
+    duration: "32 buổi",
+    target: "IELTS 5.0+ ở cả 4 kỹ năng",
     highlights: [
-      "Tăng cường vốn từ vựng học thuật & ngữ pháp đọc hiểu",
-      "Phương pháp xử lý bài nghe và đọc cốt lõi",
-      "Bổ trợ nền đệm vững chắc cho giai đoạn Intensive",
+      "Chiến lược làm bài Listening & Reading",
+      "Viết Task 1, Task 2 và luyện Speaking 3 Parts",
+      "8 buổi bổ trợ cùng trợ giảng",
     ],
-    description: "Khoá học xây nền cặp kỹ năng Listening & Reading cho học viên có đầu vào từ 4.0+. Định hình tư duy phân tích đề và từ vựng nền tảng.",
-    image: "https://images.unsplash.com/photo-1456513080510-7bf3a84b82f8?auto=format&fit=crop&w=800&q=80",
-    detailImage: "/SteppingStone.jpg",
+    description: "Hoàn thiện nền tảng ngôn ngữ và kỹ năng làm bài để hướng đến IELTS 5.0+.",
+    image: "https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=800&q=80",
+    detailImage: "/course-details/stepping-stone.png",
+    entry: "IELTS 4.0–4.5 hoặc tương đương.",
+    outcome: "IELTS 5.0+ toàn diện 4 kỹ năng.",
+    schedule: "22 buổi học chính, 2 buổi kiểm tra và 8 buổi bổ trợ cùng trợ giảng.",
+    curriculum: [
+      { skill: "Listening", detail: "Nghe ý chính, chi tiết và xử lý các dạng bài IELTS." },
+      { skill: "Reading", detail: "Định vị thông tin và xử lý các dạng bài IELTS Reading." },
+      { skill: "Writing", detail: "Phát triển ý, viết Task 1 và Task 2 mạch lạc." },
+      { skill: "Speaking", detail: "Luyện phản xạ, phát âm và trình bày ý cho cả 3 Parts." },
+    ],
   },
   {
     id: "sw-intensive",
     category: "intensive",
-    badge: "Chuyên Sâu (Intensive)",
-    title: "Chuyên sâu SW",
-    level: "Chuyên sâu S&W",
-    duration: "22 buổi (2 buổi/tuần)",
-    target: "Chuyên sâu S&W Band 6.5+",
+    badge: "Intensive",
+    title: "Intensive Writing & Speaking",
+    level: "Đầu vào W&S 5.0–6.0+",
+    duration: "30 buổi",
+    target: "Tăng 0.5–1.5 band Writing & Speaking",
     highlights: [
       "Chuyên sâu cặp kỹ năng Speaking + Writing",
-      "Chấm chữa bài 1:1 chi tiết từng câu văn",
-      "Rèn tư duy phát triển ý luận & phát âm tự nhiên",
+      "Viết bài mạch lạc và phát triển lập luận",
+      "Luyện phản xạ cho cả 3 Parts Speaking",
     ],
-    description: "Khoá học chuyên sâu dành riêng cho cặp kỹ năng Speaking & Writing. Chấm chữa bài 1:1 chi tiết từng câu văn, chuẩn hóa phát âm và tư duy phát triển ý luận.",
+    description: "Phát triển tư duy lập luận, khả năng diễn đạt và phản xạ ngôn ngữ cho Writing & Speaking.",
     image: "https://images.unsplash.com/photo-1434030216411-0b793f4b4173?auto=format&fit=crop&w=800&q=80",
-    detailImage: "/IntensiveSW.jpg",
+    detailImage: "/course-details/intensive-ws.png",
+    entry: "IELTS Writing & Speaking 5.0–6.0+.",
+    outcome: "Mục tiêu tăng 0.5–1.5 band.",
+    schedule: "20 buổi học chính, 2 buổi kiểm tra và 8 buổi bổ trợ cùng trợ giảng. Buổi Speaking giới hạn tối đa 8 học viên.",
+    curriculum: [
+      { skill: "Writing", detail: "Phân tích đề, phát triển ý, xây dựng lập luận và viết bài mạch lạc." },
+      { skill: "Speaking", detail: "Phát triển ý tự nhiên cho cả 3 Parts và luyện trả lời linh hoạt." },
+    ],
   },
   {
     id: "lr-intensive",
     category: "intensive",
-    badge: "Chuyên Sâu (Intensive)",
-    title: "Chuyên sâu LR",
-    level: "Chuyên sâu L&R",
-    duration: "18 buổi (2 buổi/tuần)",
-    target: "Chuyên sâu L&R Band 6.5+",
+    badge: "Intensive",
+    title: "Intensive Listening & Reading",
+    level: "Đầu vào L&R 5.0–6.0+",
+    duration: "20 buổi",
+    target: "Tăng 0.5–1.5 band Listening & Reading",
     highlights: [
       "Chuyên sâu cặp kỹ năng Listening + Reading",
-      "Phương pháp Skimming/Scanning khoanh đáp án",
-      "Luyện bộ đề dự đoán bẫy thi thật",
+      "Phương pháp Core Listening",
+      "Phương pháp Two-Track Reading",
     ],
-    description: "Khoá học chuyên sâu dành riêng cho cặp kỹ năng Listening & Reading. Tập trung bẫy đề thi thật, chiến thuật Skimming/Scanning và bí kíp khoanh vùng đáp án.",
+    description: "Củng cố nghe hiểu, đọc hiểu, tốc độ và độ chính xác khi làm bài IELTS.",
     image: "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=800&q=80",
-    detailImage: "/IntensiveLR.jpg",
+    detailImage: "/course-details/intensive-lr.png",
+    entry: "IELTS Listening & Reading 5.0–6.0+.",
+    outcome: "Mục tiêu tăng 0.5–1.5 band.",
+    schedule: "20 buổi, khoảng 2 giờ mỗi buổi.",
+    curriculum: [
+      { skill: "Listening", detail: "Nghe ý chính và chi tiết, xử lý dạng bài theo phương pháp Core Listening." },
+      { skill: "Reading", detail: "Định vị thông tin, xử lý bài phức tạp theo phương pháp Two-Track Reading." },
+    ],
   },
 ];
 
@@ -98,10 +135,19 @@ export default function CoursesSection() {
   const [activeTab, setActiveTab] = useState<string>("all");
   const [selectedCourse, setSelectedCourse] = useState<Course | null>(null);
 
+  useEffect(() => {
+    if (!selectedCourse) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSelectedCourse(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selectedCourse]);
+
   const enabledCourseItems = content?.items?.filter(item => item.enabled) ?? [];
   const courses: Course[] = enabledCourseItems.length ? enabledCourseItems.map(item => ({
     id: item.id,
-    category: item.badge === "foundation-lr" || item.badge === "intensive" ? item.badge : "stepping-stone",
+    category: item.id === "kickstart" ? "kickstart" : item.id === "stepping-stone" ? "stepping-stone" : "intensive",
     badge: item.badge || "Khóa học",
     title: item.title || "Khóa học IELTS",
     level: item.subScore || item.badge,
@@ -137,8 +183,8 @@ export default function CoursesSection() {
             <div className="flex flex-wrap gap-2 bg-[#FEFDF5] p-1.5 rounded-2xl border border-[#F3E8C4]">
               {[
                 { id: "all", label: "Tất cả" },
+                { id: "kickstart", label: "Khoá Kickstart" },
                 { id: "stepping-stone", label: "Khoá Stepping Stone" },
-                { id: "foundation-lr", label: "Khoá Xây Nền LR" },
                 { id: "intensive", label: "Khoá Chuyên Sâu (Intensive)" },
               ].map((tab) => (
                 <button
@@ -235,9 +281,11 @@ export default function CoursesSection() {
         </div>
       </div>
 
-      {/* Pure Image Detail Lightbox Modal */}
       {selectedCourse && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Chi tiết khóa học ${selectedCourse.title}`}
           className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/80 backdrop-blur-md animate-in fade-in"
           onClick={() => setSelectedCourse(null)}
         >
@@ -245,7 +293,6 @@ export default function CoursesSection() {
             className="bg-white rounded-3xl max-w-4xl w-full max-h-[95vh] overflow-y-auto border border-[#F3E8C4] shadow-2xl relative p-3 sm:p-4 animate-in zoom-in-95"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Floating Close Button */}
             <button
               onClick={() => setSelectedCourse(null)}
               className="absolute top-5 right-5 p-2.5 rounded-full bg-black/60 hover:bg-black text-white transition-all z-20 shadow-lg backdrop-blur-sm"
@@ -254,14 +301,14 @@ export default function CoursesSection() {
               <X size={22} weight="bold" />
             </button>
 
-            {/* High-res Poster Image Only */}
-            <div className="w-full h-auto rounded-2xl overflow-hidden bg-[#FEFDF5] border border-[#F3E8C4]">
-              <img
-                src={selectedCourse.detailImage}
-                alt={`Chi tiết khóa học ${selectedCourse.title}`}
-                className="w-full h-auto object-contain rounded-2xl block"
-              />
-            </div>
+            <figure className="w-full rounded-2xl overflow-hidden bg-[#FEFDF5] border border-[#F3E8C4]">
+              <img src={selectedCourse.detailImage} alt={`Chi tiết khóa học ${selectedCourse.title}`} className="w-full h-auto object-contain block" />
+              {selectedCourse.id === "lr-intensive" && (
+                <figcaption className="px-3 py-2 text-center text-xs font-semibold text-[#894C5B]">
+                  Thời lượng hiện hành: 20 buổi. Ảnh giới thiệu gốc ghi 18 buổi.
+                </figcaption>
+              )}
+            </figure>
           </div>
         </div>
       )}

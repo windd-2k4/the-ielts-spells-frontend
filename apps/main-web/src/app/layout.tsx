@@ -19,7 +19,7 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "The IELTS Spells | Chinh phục IELTS bằng Phép thuật Học thuật",
+  title: "The IELTS Spells",
   description:
     "Lộ trình luyện thi IELTS tinh gọn, hiệu quả cao kết hợp phương pháp học thuật hiện đại và đội ngũ giảng viên IELTS 8.0-8.5. Cam kết đầu ra bằng hợp đồng.",
   keywords: ["IELTS", "Luyện thi IELTS", "The IELTS Spells", "IELTS 7.0+", "Học IELTS hiệu quả"],

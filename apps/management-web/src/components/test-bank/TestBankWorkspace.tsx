@@ -1,5 +1,6 @@
 import {
   Article,
+  ArrowRight,
   BookOpenText,
   BookmarkSimple,
   Cards,
@@ -20,6 +21,7 @@ import {
   GridFour,
   Headphones,
   Image as ImageIcon,
+  Key,
   List,
   ListChecks,
   ListNumbers,
@@ -28,6 +30,7 @@ import {
   Microphone,
   Notebook,
   NotePencil,
+  PaperPlaneTilt,
   PencilSimpleLine,
   Plus,
   PuzzlePiece,
@@ -46,15 +49,18 @@ import {
   UploadSimple,
   User,
   WarningCircle,
+  X,
 } from "@phosphor-icons/react";
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../auth/AuthContext";
 import type { Page } from "../../academic-types";
-import { apiFetch } from "../../lib/api";
+import { apiFetch, apiUpload } from "../../lib/api";
+import type { TestCollectionCover } from "@ielts/contracts";
 import type {
   ContentLifecycleStatus,
+  MediaAsset,
   PassageSection,
   QuestionGroupIllustration,
   QuestionGroupItem,
@@ -68,6 +74,9 @@ import PublishValidationModal from "../test-builder/PublishValidationModal";
 import TestPreviewModal from "../test-builder/TestPreviewModal";
 import AuthenticatedMediaImage from "../test-builder/AuthenticatedMediaImage";
 import AiImportCoverImageField from "./AiImportCoverImageField";
+import { clipboardImageFile } from "./clipboardImage";
+import PracticeAccessCodesDialog from "./PracticeAccessCodesDialog";
+import { SystemTestAssignDialog, SystemTestReportsDialog } from "./SystemTestDialogs";
 
 type Props = {
   onOpenBulkImport: () => void;
@@ -124,7 +133,27 @@ type CreateTestForm = {
   durationMinutes: number;
   description: string;
   tagsText: string;
+  collection: TestCollection;
 };
+
+type TestCollection = string;
+
+const collectionArtwork: Record<string, { badge: string; image: string; art: string }> = {
+  INTENSIVE: { badge: "INTENSIVE", image: "/images/practice/reading-orbit-book.png", art: "bg-[#f9e4eb]" },
+  FREE: { badge: "FINAL TEST", image: "/images/practice/listening-orbit-headphones.png", art: "bg-[#e4ecfb]" },
+  VOL: { badge: "VOL", image: "/images/practice/reading-orbit-book.png", art: "bg-[#fae9d2]" },
+};
+const customCollectionArtwork = { badge: "BỘ ĐỀ", image: "/images/practice/reading-orbit-book.png", art: "bg-[#f7e7ec]" };
+
+function collectionOf(test: TestBankItem | TestBankSummary): TestCollection {
+  if (test.collection) return test.collection;
+  const tags = test.tags.map((tag) => tag.toUpperCase());
+  if (tags.some((tag) => ["INTENSIVE", "INTENSIVE_LISTENING_READING", "SESSION_1", "SESSION_2"].includes(tag))
+      || /^\(session[ _-]*\d+\)/i.test(test.title)) return "INTENSIVE";
+  if (tags.some((tag) => /^VOL[ ._-]*\d+|^VOL$|^VOLUME$/.test(tag))
+      || /(^|[^a-z])vol[ ._-]*\d+/i.test(`${test.title} ${test.code}`)) return "VOL";
+  return "FREE";
+}
 
 const statusLabels: Record<ContentLifecycleStatus, string> = {
   DRAFT: "Draft",
@@ -263,6 +292,7 @@ const defaultCreateForm: CreateTestForm = {
   durationMinutes: 20,
   description: "",
   tagsText: "",
+  collection: "FREE",
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -889,12 +919,41 @@ export function TestBankWorkspace({ onOpenBulkImport }: Props) {
   const [query, setQuery] = useState("");
   const [skillFilter, setSkillFilter] = useState<TestSkill | "ALL">("ALL");
   const [statusFilter, setStatusFilter] = useState<ContentLifecycleStatus | "ALL">("ALL");
+  const [collectionFilter, setCollectionFilter] = useState<TestCollection | "ALL">("ALL");
+  const [collectionLanding, setCollectionLanding] = useState(true);
+  const [collectionCovers, setCollectionCovers] = useState<TestCollectionCover[]>([]);
+  const [showCreateCollection, setShowCreateCollection] = useState(false);
+  const [collectionName, setCollectionName] = useState("");
+  const [creatingCollection, setCreatingCollection] = useState(false);
+  const [collectionFormError, setCollectionFormError] = useState("");
+  const [assigningCollection, setAssigningCollection] = useState<TestCollection | null>(null);
+  const [assignQuery, setAssignQuery] = useState("");
+  const [assignSkill, setAssignSkill] = useState<TestSkill | "ALL">("ALL");
+  const [assignPage, setAssignPage] = useState(0);
+  const [assignResults, setAssignResults] = useState<Page<TestBankSummary> | null>(null);
+  const [assignSelectedIds, setAssignSelectedIds] = useState<string[]>([]);
+  const [assignLoading, setAssignLoading] = useState(false);
+  const [assignSaving, setAssignSaving] = useState(false);
+  const [assignError, setAssignError] = useState("");
+  const [collectionCoverError, setCollectionCoverError] = useState("");
+  const [uploadingCollection, setUploadingCollection] = useState<TestCollection>();
   const [formatFilter, setFormatFilter] = useState<FormatOption>("ALL");
   const [viewMode, setViewMode] = useState<"GRID" | "LIST">("GRID");
   const [selectedQuestionTypes, setSelectedQuestionTypes] = useState<string[]>([]);
   const [publishingTest, setPublishingTest] = useState<TestBankItem | null>(null);
   const [previewTest, setPreviewTest] = useState<TestBankItem | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const showAccessCodes = roles.includes("admin") && searchParams.get("dialog") === "access-codes";
+  function setShowAccessCodes(open: boolean) {
+    const params = new URLSearchParams(searchParams);
+    if (open) params.set("dialog", "access-codes");
+    else params.delete("dialog");
+    setSearchParams(params, { replace: true });
+  }
+  const [showSystemReports, setShowSystemReports] = useState(false);
+  const [systemAssignTest, setSystemAssignTest] = useState<TestBankItem | null>(null);
+  const [systemAssignNotice, setSystemAssignNotice] = useState("");
   const [showImportDropdown, setShowImportDropdown] = useState(false);
   const [createForm, setCreateForm] = useState<CreateTestForm>(defaultCreateForm);
   const [createCoverImage, setCreateCoverImage] = useState<QuestionGroupIllustration>();
@@ -904,12 +963,46 @@ export function TestBankWorkspace({ onOpenBulkImport }: Props) {
   const [coverDraft, setCoverDraft] = useState<QuestionGroupIllustration>();
   const [coverError, setCoverError] = useState("");
   const [savingCover, setSavingCover] = useState(false);
+  const [pastingTestId, setPastingTestId] = useState<string>();
+  const [pasteNotice, setPasteNotice] = useState("");
   const [revisingTestId, setRevisingTestId] = useState<string>();
+  const [savingCollectionId, setSavingCollectionId] = useState<string>();
+  const [reloadToken, setReloadToken] = useState(0);
   const canPublish = roles.includes("admin");
+  const canCategorize = canPublish;
+  const collectionOptions = collectionCovers.map(({ collection, label }) => ({ value: collection, label }));
+  const collectionCards = collectionCovers.map(({ collection, label }) => ({
+    value: collection, label, ...(collectionArtwork[collection] ?? customCollectionArtwork),
+  }));
+
+  useEffect(() => {
+    let active = true;
+    void apiFetch<TestCollectionCover[]>("/practice-collections")
+      .then((covers) => { if (active) { setCollectionCovers(covers); setCollectionCoverError(""); } })
+      .catch(() => { if (active) setCollectionCoverError("Không tải được danh sách bộ đề. Vui lòng tải lại trang."); });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!assigningCollection) return;
+    let active = true;
+    const timeout = window.setTimeout(() => {
+      const params = new URLSearchParams({ page: String(assignPage), size: "24" });
+      if (assignQuery.trim()) params.set("query", assignQuery.trim());
+      if (assignSkill !== "ALL") params.set("skill", assignSkill);
+      setAssignLoading(true);
+      setAssignError("");
+      void apiFetch<Page<TestBankSummary>>(`/admin/test-bank?${params.toString()}`)
+        .then((page) => { if (active) setAssignResults(page); })
+        .catch((reason: Error) => { if (active) setAssignError(reason.message); })
+        .finally(() => { if (active) setAssignLoading(false); });
+    }, 250);
+    return () => { active = false; window.clearTimeout(timeout); };
+  }, [assigningCollection, assignPage, assignQuery, assignSkill]);
 
   useEffect(() => {
     setPageIndex(0);
-  }, [formatFilter, query, skillFilter, statusFilter]);
+  }, [collectionFilter, formatFilter, query, skillFilter, statusFilter]);
 
   useEffect(() => {
     let active = true;
@@ -920,6 +1013,7 @@ export function TestBankWorkspace({ onOpenBulkImport }: Props) {
       if (query.trim()) params.set("query", query.trim());
       if (isAuthoringSkill(skillFilter)) params.set("skill", skillFilter);
       if (statusFilter !== "ALL") params.set("status", statusFilter);
+      if (collectionFilter !== "ALL") params.set("collection", collectionFilter);
       if (formatFilter === "FULL") {
         params.set("testType", "FULL_TEST");
       } else if (formatFilter !== "ALL") {
@@ -948,7 +1042,7 @@ export function TestBankWorkspace({ onOpenBulkImport }: Props) {
       active = false;
       window.clearTimeout(timeout);
     };
-  }, [formatFilter, pageIndex, query, skillFilter, statusFilter]);
+  }, [collectionFilter, formatFilter, pageIndex, query, reloadToken, skillFilter, statusFilter]);
 
   const selectedTypes = questionTypeList(skillFilter);
 
@@ -976,6 +1070,8 @@ export function TestBankWorkspace({ onOpenBulkImport }: Props) {
   ), [tests]);
 
   const createUsesWritingTaskImage = usesWritingTaskImage(createForm.skill, createForm.format);
+  const showCollectionCards = collectionLanding && collectionFilter === "ALL" && !query.trim()
+    && skillFilter === "ALL" && statusFilter === "ALL" && formatFilter === "ALL" && selectedQuestionTypes.length === 0;
 
   function handleSelectSkillFormat(skill: AuthoringSkill, format: FormatOption) {
     setSkillFilter(skill);
@@ -987,8 +1083,92 @@ export function TestBankWorkspace({ onOpenBulkImport }: Props) {
     setQuery("");
     setSkillFilter("ALL");
     setStatusFilter("ALL");
+    setCollectionFilter("ALL");
     setFormatFilter("ALL");
     setSelectedQuestionTypes([]);
+    setCollectionLanding(true);
+  }
+
+  function openCollection(collection: TestCollection) {
+    setCollectionFilter(collection);
+    setCollectionLanding(false);
+  }
+
+  async function createCollection() {
+    const name = collectionName.trim();
+    if (!name) { setCollectionFormError("Nhập tên bộ đề."); return; }
+    setCreatingCollection(true);
+    setCollectionFormError("");
+    try {
+      const created = await apiFetch<TestCollectionCover>("/admin/test-bank/collections", {
+        method: "POST", body: JSON.stringify({ name }),
+      });
+      setCollectionCovers((current) => [...current, created]);
+      setShowCreateCollection(false);
+      setCollectionName("");
+      setPasteNotice(`Đã tạo bộ đề “${created.label}”. Bạn có thể thêm đề mới hoặc xếp đề có sẵn vào bộ.`);
+    } catch (reason) {
+      setCollectionFormError(reason instanceof Error ? reason.message : "Không thể tạo bộ đề.");
+    } finally {
+      setCreatingCollection(false);
+    }
+  }
+
+  function openAssignCollection(collection: TestCollection) {
+    setAssigningCollection(collection);
+    setAssignQuery("");
+    setAssignSkill("ALL");
+    setAssignPage(0);
+    setAssignResults(null);
+    setAssignSelectedIds([]);
+    setAssignError("");
+  }
+
+  async function assignSelectedTests() {
+    if (!assigningCollection || !assignSelectedIds.length) return;
+    setAssignSaving(true);
+    setAssignError("");
+    try {
+      await apiFetch<{ updated: number }>(`/admin/test-bank/collections/${assigningCollection}/tests`, {
+        method: "PATCH", body: JSON.stringify({ testIds: assignSelectedIds }),
+      });
+      setPasteNotice(`Đã xếp ${assignSelectedIds.length} đề vào bộ “${collectionCovers.find((item) => item.collection === assigningCollection)?.label ?? assigningCollection}”.`);
+      setAssigningCollection(null);
+      setReloadToken((current) => current + 1);
+    } catch (reason) {
+      setAssignError(reason instanceof Error ? reason.message : "Không thể xếp đề vào bộ.");
+    } finally {
+      setAssignSaving(false);
+    }
+  }
+
+  function showAllTests() {
+    setQuery("");
+    setSkillFilter("ALL");
+    setStatusFilter("ALL");
+    setCollectionFilter("ALL");
+    setFormatFilter("ALL");
+    setSelectedQuestionTypes([]);
+    setCollectionLanding(false);
+  }
+
+  async function uploadCollectionCover(collection: TestCollection, file: File) {
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024) {
+      setError("Ảnh bộ đề phải là PNG, JPG hoặc WebP và không vượt quá 5 MB.");
+      return;
+    }
+    setUploadingCollection(collection);
+    setError("");
+    try {
+      const body = new FormData();
+      body.append("file", file);
+      const cover = await apiUpload<TestCollectionCover>(`/admin/test-bank/collections/${collection}/cover`, body, "PUT");
+      setCollectionCovers((current) => current.map((item) => item.collection === collection ? cover : item));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Không thể lưu ảnh bộ đề.");
+    } finally {
+      setUploadingCollection(undefined);
+    }
   }
 
   function updateCreateForm(patch: Partial<CreateTestForm>) {
@@ -1042,6 +1222,7 @@ export function TestBankWorkspace({ onOpenBulkImport }: Props) {
           durationMinutes: createForm.durationMinutes,
           version: "v1.0",
           tags,
+          collection: createForm.collection,
           builderContent: buildBuilderContent(createForm, selectedSourceTests, createCoverImage),
         }),
       });
@@ -1051,6 +1232,37 @@ export function TestBankWorkspace({ onOpenBulkImport }: Props) {
       setError(reason instanceof Error ? reason.message : "Không thể tạo đề thi");
       setCreating(false);
     }
+  }
+
+  async function changeCollection(test: TestBankSummary, collection: TestCollection) {
+    if (collection === collectionOf(test)) return;
+    setSavingCollectionId(test.id);
+    setError("");
+    try {
+      const updated = await apiFetch<TestBankItem>(`/admin/test-bank/${test.id}/collection`, {
+        method: "PATCH",
+        body: JSON.stringify({ collection }),
+      });
+      setTests((current) => current.map((item) => item.id === test.id ? { ...item, collection: updated.collection } : item));
+      setReloadToken((value) => value + 1);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Không thể đổi mục đề thi.");
+    } finally {
+      setSavingCollectionId(undefined);
+    }
+  }
+
+  function renderCollectionControl(test: TestBankSummary) {
+    return (
+      <label className="block min-w-0 text-[11px] font-semibold text-[#746A6E]">
+        <span className="sr-only">Mục của đề {test.title}</span>
+        <select value={collectionOf(test)} disabled={!canCategorize || savingCollectionId === test.id}
+          onChange={(event) => void changeCollection(test, event.target.value as TestCollection)}
+          className="min-h-9 w-full max-w-full rounded-lg border border-[#e3dce2] bg-white px-2 text-[11px] font-bold text-[#8f4458] focus:border-[#8f4458] focus:outline-none focus:ring-2 focus:ring-[#8f4458]/15 disabled:opacity-65">
+          {collectionOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+        </select>
+      </label>
+    );
   }
 
   async function handleArchive(test: TestBankItem) {
@@ -1138,6 +1350,97 @@ export function TestBankWorkspace({ onOpenBulkImport }: Props) {
     }
   }
 
+  async function pasteTestCover(test: TestBankSummary, file: File) {
+    if (pastingTestId) return;
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 10 * 1024 * 1024) {
+      setError("Ảnh minh họa phải là PNG, JPG hoặc WebP và không vượt quá 10 MB.");
+      return;
+    }
+    setPastingTestId(test.id);
+    setError("");
+    setPasteNotice("");
+    try {
+      const detail = await apiFetch<TestBankItem>(`/admin/test-bank/${test.id}`);
+      if (usesWritingTaskImage(detail.skill, formatOf(detail))) {
+        throw new Error("Ảnh Writing Task 1 cần sửa trong Builder.");
+      }
+      if (detail.status !== "DRAFT" && detail.status !== "PUBLISHED") {
+        throw new Error("Chỉ có thể dán ảnh cho đề nháp hoặc đề đã xuất bản.");
+      }
+      const body = new FormData();
+      body.append("file", file);
+      const asset = await apiUpload<MediaAsset>("/admin/library/media", body);
+      if (asset.mimeType !== "IMAGE") throw new Error("Tệp dán không được nhận diện là hình ảnh.");
+      const editable = detail.status === "PUBLISHED"
+        ? await apiFetch<TestBankItem>(`/admin/test-bank/${test.id}/revisions`, {
+          method: "POST",
+          body: JSON.stringify({ draftRevision: detail.draftRevision }),
+        })
+        : detail;
+      if (detail.status === "PUBLISHED") {
+        setTests((current) => current.map((item) => item.id === editable.id ? summaryFromItem(editable) : item));
+      }
+      const builderContent = {
+        ...(editable.builderContent ?? {}),
+        coverImage: {
+          assetId: asset.id,
+          fileUrl: asset.fileUrl,
+          filename: asset.filename,
+          altText: coverImageOf(editable)?.altText ?? "",
+          width: asset.dimensions?.width,
+          height: asset.dimensions?.height,
+        },
+      };
+      const updated = await apiFetch<TestBankItem>(`/admin/test-bank/${test.id}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          title: editable.title,
+          description: editable.description ?? null,
+          skill: editable.skill,
+          testType: editable.testType,
+          durationMinutes: editable.durationMinutes,
+          version: editable.version,
+          tags: editable.tags,
+          draftRevision: editable.draftRevision,
+          builderContent,
+        }),
+      });
+      setTests((current) => current.map((item) => item.id === updated.id ? summaryFromItem(updated) : item));
+      setPasteNotice(detail.status === "PUBLISHED"
+        ? `Đã tạo bản chỉnh sửa và lưu ảnh cho “${test.title}”. Xuất bản lại để học viên thấy ảnh mới.`
+        : `Đã lưu ảnh minh họa cho “${test.title}”.`);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Không thể dán ảnh minh họa.");
+    } finally {
+      setPastingTestId(undefined);
+    }
+  }
+
+  function renderPasteableCover(test: TestBankSummary, content: ReactNode, className: string) {
+    const busy = pastingTestId === test.id;
+    return (
+      <div className={`${className} relative`}>
+        {content}
+        <div contentEditable suppressContentEditableWarning role="textbox" aria-multiline={false}
+          aria-label={`Dán ảnh minh họa cho ${test.title}. Nhấp chuột phải rồi chọn Dán, hoặc nhấn Ctrl+V.`}
+          title={test.status === "PUBLISHED" ? "Bấm vào ảnh rồi dán Ctrl+V để tạo bản chỉnh sửa" : "Nhấp để sửa ảnh; nhấp chuột phải để dán ảnh"}
+          onBeforeInput={(event) => event.preventDefault()}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && test.status === "DRAFT") { event.preventDefault(); void openCoverEditor(test); }
+          }}
+          onClick={() => { if (!busy && test.status === "DRAFT") void openCoverEditor(test); }}
+          onPaste={(event) => {
+            event.preventDefault();
+            const file = clipboardImageFile(event.clipboardData);
+            if (file && !busy) void pasteTestCover(test, file);
+          }}
+          className="absolute inset-0 z-10 cursor-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#8f4458]"
+        />
+        {busy && <span className="pointer-events-none absolute inset-0 z-20 grid place-items-center bg-white/75 text-xs font-bold text-[#8f4458]"><SpinnerGap size={20} className="animate-spin" />Đang lưu ảnh...</span>}
+      </div>
+    );
+  }
+
   function renderTestActions(test: TestBankItem) {
     const actionClass = "grid h-11 w-11 shrink-0 place-items-center rounded-xl transition focus:outline-none focus:ring-2 focus:ring-[#8f4458]/30";
     return (
@@ -1164,6 +1467,17 @@ export function TestBankWorkspace({ onOpenBulkImport }: Props) {
           >
             <NotePencil size={17} />
           </Link>
+        )}
+        {test.status === "PUBLISHED" && (
+          canPublish && test.publishedVersion && <button
+            type="button"
+            onClick={() => { setSystemAssignNotice(""); setSystemAssignTest(test); }}
+            className={`${actionClass} text-[#8f4458] hover:bg-[#f7e7ec]`}
+            title="Giao đề toàn hệ thống"
+            aria-label={`Giao đề ${test.title} toàn hệ thống`}
+          >
+            <PaperPlaneTilt size={18} weight="duotone" />
+          </button>
         )}
         {test.status === "PUBLISHED" && (
           <button
@@ -1235,7 +1549,8 @@ export function TestBankWorkspace({ onOpenBulkImport }: Props) {
         </div>
 
         <div className="flex w-full flex-wrap items-center gap-2 lg:min-w-0 lg:flex-1 lg:flex-nowrap lg:justify-end">
-          <label className="relative w-full sm:w-72 lg:w-48 lg:shrink-0 xl:w-64">
+          <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto sm:flex-1">
+          <label className="relative min-w-0 flex-1 sm:max-w-[300px]">
             <span className="sr-only">Tìm theo tên hoặc mã đề</span>
             <MagnifyingGlass size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#746A6E]" />
             <input
@@ -1245,6 +1560,31 @@ export function TestBankWorkspace({ onOpenBulkImport }: Props) {
               className="min-h-10 w-full rounded-xl border border-[#e3dce2] bg-white pl-10 pr-3 text-xs focus:border-[#8f4458] focus:outline-none focus:ring-2 focus:ring-[#8f4458]/15"
             />
           </label>
+
+          <div className="flex shrink-0 items-center gap-1" role="group" aria-label="Điều hướng bộ đề">
+            <button type="button" onClick={handleResetFilters}
+              aria-label="Chọn bộ đề" title="Chọn bộ đề" aria-pressed={showCollectionCards}
+              className={`grid h-10 w-10 place-items-center rounded-xl border transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#8f4458] ${showCollectionCards ? "border-[#8f4458] bg-[#f7e7ec] text-[#8f4458]" : "border-[#e3dce2] bg-white text-[#746A6E] hover:bg-[#f7e7ec]"}`}>
+              <Cards size={19} weight="duotone" />
+            </button>
+            <button type="button" onClick={showAllTests}
+              aria-label="Xem tất cả đề" title="Xem tất cả đề" aria-pressed={!showCollectionCards && collectionFilter === "ALL"}
+              className={`grid h-10 w-10 place-items-center rounded-xl border transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#8f4458] ${!showCollectionCards && collectionFilter === "ALL" ? "border-[#8f4458] bg-[#f7e7ec] text-[#8f4458]" : "border-[#e3dce2] bg-white text-[#746A6E] hover:bg-[#f7e7ec]"}`}>
+              <List size={19} weight="duotone" />
+            </button>
+          </div>
+          </div>
+
+          {canPublish && <div className="flex shrink-0 items-center gap-1" role="group" aria-label="Mã truy cập và báo cáo toàn hệ thống">
+            <button type="button" onClick={() => setShowAccessCodes(true)} title="Cấu hình mã" aria-label="Cấu hình mã"
+              className="grid size-10 place-items-center rounded-xl border border-[#e3dce2] bg-white text-[#8f4458] shadow-sm hover:bg-[#f7e7ec] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#8f4458]">
+              <Key size={19} weight="duotone" />
+            </button>
+            <button type="button" onClick={() => setShowSystemReports(true)} title="Báo cáo đề toàn hệ thống" aria-label="Báo cáo đề toàn hệ thống"
+              className="grid size-10 place-items-center rounded-xl border border-[#e3dce2] bg-white text-[#8f4458] shadow-sm hover:bg-[#f7e7ec] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#8f4458]">
+              <ChartBar size={19} weight="duotone" />
+            </button>
+          </div>}
 
           <label htmlFor="test-bank-status" className="sr-only">Lọc theo trạng thái</label>
           <select
@@ -1333,15 +1673,16 @@ export function TestBankWorkspace({ onOpenBulkImport }: Props) {
           </button>
         </div>
       </header>
+      {systemAssignNotice && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">{systemAssignNotice}</p>}
 
       <div className="flex flex-col items-start gap-4 lg:flex-row">
         <aside
-          aria-label="Phân loại kỹ năng và cấu trúc đề"
+          aria-label="Lọc kỹ năng và cấu trúc đề"
           className="w-full shrink-0 rounded-[18px] border border-[#e3dce2] bg-white p-3 shadow-sm lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:w-72 lg:overflow-y-auto"
         >
           <div className="flex items-start justify-between gap-3 px-1 pb-3">
             <div>
-              <h2 className="font-display text-sm font-extrabold leading-5 text-[#211A1D]">Phân loại kỹ năng &amp; cấu trúc đề</h2>
+              <h2 className="font-display text-sm font-extrabold leading-5 text-[#211A1D]">Phân loại đề thi</h2>
               <p className="mt-0.5 text-[11px] leading-4 text-[#746A6E]">Chọn kỹ năng và cấu trúc.</p>
             </div>
             <button
@@ -1425,7 +1766,87 @@ export function TestBankWorkspace({ onOpenBulkImport }: Props) {
               {error}
             </div>
           )}
+          {pasteNotice && <p role="status" className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-semibold text-emerald-800">{pasteNotice}</p>}
 
+          {showCollectionCards ? (
+            <>
+            {collectionCoverError && <p role="alert" className="mb-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-semibold text-[#b4232d]">{collectionCoverError}</p>}
+            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3" aria-label="Các bộ đề">
+              {collectionCards.map((collection) => (
+                <article key={collection.value} className="relative overflow-hidden rounded-[20px] border border-[#e3dce2] bg-white transition hover:border-[#8f4458]/60 hover:shadow-sm">
+                  <button type="button" onClick={() => openCollection(collection.value)}
+                    className="group block w-full text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8f4458]"
+                    aria-label={`Mở ${collection.label}`}>
+                    <span className={`relative grid h-44 place-items-center overflow-hidden ${collection.art}`}>
+                      <span className="absolute inset-3 rounded-xl border border-white/80" aria-hidden="true" />
+                      <img src={collection.image} alt="" className="relative h-36 w-4/5 object-contain drop-shadow-lg transition-transform duration-200 group-hover:scale-105" />
+                      {collectionCovers.find((item) => item.collection === collection.value)?.imageUrl && (
+                        <AuthenticatedMediaImage framed fileUrl={collectionCovers.find((item) => item.collection === collection.value)?.imageUrl ?? ""}
+                          alt="" className="absolute inset-0 block h-full w-full overflow-hidden bg-[#f5eff1]" />
+                      )}
+                      <span className="absolute left-4 top-4 rounded-lg bg-white/85 px-2.5 py-1 text-[10px] font-extrabold tracking-wide text-[#743447]">{collection.badge}</span>
+                    </span>
+                    <span className="flex min-h-16 items-center justify-between gap-3 px-4 py-3">
+                      <span className="min-w-0"><strong className="block font-display text-sm font-extrabold leading-5 text-[#211A1D]">{collection.label}</strong></span>
+                      <ArrowRight size={19} className="shrink-0 text-[#8f4458]" aria-hidden="true" />
+                    </span>
+                  </button>
+                  {canCategorize && (
+                    <div contentEditable suppressContentEditableWarning role="textbox" aria-multiline={false}
+                      aria-label={`Dán ảnh đại diện cho ${collection.label}. Nhấp chuột phải rồi chọn Dán, hoặc nhấn Ctrl+V.`}
+                      title="Bấm vào ảnh rồi dán Ctrl+V, hoặc nhấp chuột phải chọn Dán"
+                      onBeforeInput={(event) => event.preventDefault()}
+                      onPaste={(event) => {
+                        event.preventDefault();
+                        const file = clipboardImageFile(event.clipboardData);
+                        if (file && !uploadingCollection) void uploadCollectionCover(collection.value, file);
+                      }}
+                      className="absolute inset-x-0 top-0 z-10 h-44 cursor-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#8f4458]" />
+                  )}
+                  <div className="border-t border-[#e3dce2] px-4 py-2">
+                    <button type="button" onClick={() => { setCreateForm((current) => ({ ...current, collection: collection.value })); setShowCreateModal(true); }}
+                      className="inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2 text-xs font-bold text-[#8f4458] hover:bg-[#f7e7ec] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#8f4458]">
+                      <Plus size={16} weight="bold" /> Thêm đề
+                    </button>
+                    {canCategorize && (
+                      <>
+                      <button type="button" onClick={() => openAssignCollection(collection.value)}
+                        className="inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2 text-xs font-bold text-[#8f4458] hover:bg-[#f7e7ec] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#8f4458]">
+                        <Cards size={16} /> Xếp đề có sẵn
+                      </button>
+                      <label htmlFor={`collection-cover-${collection.value}`} className="ml-1 inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-xs font-bold text-[#8f4458] hover:bg-[#f7e7ec] focus-within:outline focus-within:outline-2 focus-within:outline-[#8f4458]">
+                        {uploadingCollection === collection.value ? <SpinnerGap size={16} className="animate-spin" /> : <ImageIcon size={16} />}
+                        {uploadingCollection === collection.value ? "Đang lưu..." : "Thay ảnh đại diện"}
+                        <input id={`collection-cover-${collection.value}`} type="file" accept="image/png,image/jpeg,image/webp"
+                          className="sr-only" disabled={Boolean(uploadingCollection)}
+                          onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadCollectionCover(collection.value, file); event.target.value = ""; }} />
+                      </label>
+                      <button type="button" disabled={Boolean(uploadingCollection)}
+                        title={`Bấm rồi dán ảnh đại diện cho ${collection.label} bằng Ctrl+V`}
+                        onPaste={(event) => {
+                          const file = clipboardImageFile(event.clipboardData);
+                          if (!file) return;
+                          event.preventDefault();
+                          if (!uploadingCollection) void uploadCollectionCover(collection.value, file);
+                        }}
+                        className="inline-flex min-h-10 items-center rounded-lg px-2 text-xs font-bold text-[#8f4458] hover:bg-[#f7e7ec] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#8f4458] disabled:opacity-50">
+                        Dán ảnh Ctrl+V
+                      </button>
+                      </>
+                    )}
+                  </div>
+                </article>
+              ))}
+              {canCategorize && <button type="button" onClick={() => { setCollectionFormError(""); setShowCreateCollection(true); }}
+                className="flex min-h-[330px] flex-col items-center justify-center gap-3 rounded-[20px] border-2 border-dashed border-[#d9b7c2] bg-[#fff9fb] p-6 text-center text-[#8f4458] transition hover:border-[#8f4458] hover:bg-[#f7e7ec] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8f4458]"
+                aria-label="Tạo bộ đề mới">
+                <span className="grid size-16 place-items-center rounded-2xl border border-[#e9cbd4] bg-white shadow-sm"><Plus size={30} weight="bold" /></span>
+                <strong className="font-display text-base">Tạo bộ đề mới</strong>
+                <span className="max-w-52 text-xs font-medium text-[#746A6E]">Đặt tên, rồi thêm đề mới hoặc xếp đề đã có vào bộ.</span>
+              </button>}
+            </div>
+            </>
+          ) : (
           <div className="overflow-hidden rounded-[18px] border border-[#e3dce2] bg-white shadow-sm">
             <div className="flex items-center justify-between gap-3 border-b border-[#e3dce2] bg-[#fbf9fb] px-4 py-3">
               <div>
@@ -1435,6 +1856,12 @@ export function TestBankWorkspace({ onOpenBulkImport }: Props) {
                 </p>
               </div>
               <div className="flex items-center gap-2">
+                {canCategorize && collectionFilter !== "ALL" && (
+                  <button type="button" onClick={() => openAssignCollection(collectionFilter)}
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[#d9b7c2] bg-white px-3 text-xs font-bold text-[#8f4458] hover:bg-[#f7e7ec] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#8f4458]">
+                    <Plus size={15} weight="bold" /> Xếp đề có sẵn
+                  </button>
+                )}
                 <span className="hidden text-xs font-bold text-[#746A6E] sm:inline">Hiển thị:</span>
                 <div className="inline-flex rounded-xl border border-[#e3dce2] bg-white p-0.5" role="group" aria-label="Chế độ hiển thị ngân hàng đề">
                   <button
@@ -1533,15 +1960,10 @@ export function TestBankWorkspace({ onOpenBulkImport }: Props) {
                                     {thumbnail}
                                   </Link>
                                 ) : (
-                                  <button
-                                    type="button"
-                                    onClick={() => void openCoverEditor(test)}
-                                    className={thumbnailClass}
-                                    aria-label={`${thumbnailImage ? "Thay" : "Thêm"} ảnh minh họa cho ${test.title}`}
-                                  >
-                                    {thumbnail}
-                                  </button>
+                                  renderPasteableCover(test, thumbnail, thumbnailClass)
                                 )
+                              ) : test.status === "PUBLISHED" && !usesTaskImage ? (
+                                renderPasteableCover(test, thumbnail, thumbnailClass)
                               ) : test.status === "PUBLISHED" ? (
                                 <button
                                   type="button"
@@ -1572,6 +1994,7 @@ export function TestBankWorkspace({ onOpenBulkImport }: Props) {
                             <div className="flex flex-col items-start gap-2">
                               {renderSkillBadge(test.skill)}
                               {renderFormatBadge(test)}
+                              {renderCollectionControl(test)}
                             </div>
                           </td>
                           <td className="px-4 py-3.5">
@@ -1620,7 +2043,7 @@ export function TestBankWorkspace({ onOpenBulkImport }: Props) {
                           <span className="text-[11px] font-bold">
                             {usesTaskImage && test.status === "DRAFT"
                               ? "Thêm ảnh trong Writing Builder"
-                              : test.status === "DRAFT" ? "Thêm ảnh minh họa" : "Chưa có ảnh minh họa"}
+                              : test.status === "DRAFT" ? "Thêm ảnh hoặc dán Ctrl+V" : "Chưa có ảnh minh họa"}
                           </span>
                         </span>
                       );
@@ -1643,20 +2066,18 @@ export function TestBankWorkspace({ onOpenBulkImport }: Props) {
                                   )}
                                 </Link>
                               ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => void openCoverEditor(test)}
-                                  className="group block h-full w-full overflow-hidden text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#8f4458]"
-                                  aria-label={thumbnailImage ? `Thay ảnh minh họa cho ${test.title}` : `Thêm ảnh minh họa cho ${test.title}`}
-                                >
-                                  {coverContent}
-                                  {thumbnailImage && (
-                                    <span className="absolute bottom-2 right-2 rounded-lg bg-black/65 px-2.5 py-1 text-[10px] font-bold text-white opacity-0 backdrop-blur-sm transition group-hover:opacity-100 group-focus-visible:opacity-100">
-                                      Thay ảnh
-                                    </span>
-                                  )}
-                                </button>
+                                renderPasteableCover(test, coverContent,
+                                  "group block h-full w-full overflow-hidden text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#8f4458]")
                               )
+                            ) : test.status === "PUBLISHED" && !usesTaskImage ? (
+                              renderPasteableCover(test, (
+                                <>
+                                  {coverContent}
+                                  <span className="pointer-events-none absolute bottom-2 right-2 rounded-lg bg-black/65 px-2 py-1 text-[10px] font-bold text-white backdrop-blur-sm">
+                                    Dán ảnh để tạo bản chỉnh sửa
+                                  </span>
+                                </>
+                              ), "group block h-full w-full overflow-hidden text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#8f4458]")
                             ) : test.status === "PUBLISHED" ? (
                               <button
                                 type="button"
@@ -1691,6 +2112,7 @@ export function TestBankWorkspace({ onOpenBulkImport }: Props) {
                               {renderSkillBadge(test.skill)}
                               {renderFormatBadge(test)}
                             </div>
+                            <div className="mt-2">{renderCollectionControl(test)}</div>
 
                             <p className="mt-3 text-[11px] font-medium text-[#746A6E]">
                               {test.totalQuestions} câu <span aria-hidden="true">·</span> {test.durationMinutes} phút <span aria-hidden="true">·</span> Cập nhật {dateLabel(test.updatedAt)}
@@ -1733,8 +2155,80 @@ export function TestBankWorkspace({ onOpenBulkImport }: Props) {
               </nav>
             )}
           </div>
+          )}
         </section>
       </div>
+
+      {showCreateCollection && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="create-collection-title">
+        <form onSubmit={(event) => { event.preventDefault(); void createCollection(); }} className="w-full max-w-md rounded-[22px] border border-[#eadce1] bg-white p-6 shadow-2xl">
+          <div className="flex items-start justify-between gap-4">
+            <div><span className="text-xs font-extrabold uppercase tracking-wide text-[#8f4458]">Ngân hàng đề</span>
+              <h2 id="create-collection-title" className="mt-1 font-display text-xl font-extrabold text-[#211A1D]">Tạo bộ đề mới</h2></div>
+            <button type="button" onClick={() => setShowCreateCollection(false)} aria-label="Đóng" className="grid size-9 place-items-center rounded-lg border border-[#e3dce2] hover:bg-[#f7e7ec]"><X size={18} /></button>
+          </div>
+          <label htmlFor="new-collection-name" className="mt-6 block text-sm font-bold text-[#211A1D]">Tên bộ đề</label>
+          <input id="new-collection-name" autoFocus required maxLength={120} value={collectionName}
+            onChange={(event) => setCollectionName(event.target.value)} placeholder="Ví dụ: Cambridge IELTS 19"
+            className="mt-2 min-h-11 w-full rounded-xl border border-[#d9cbd1] px-3 text-sm focus:border-[#8f4458] focus:outline-none focus:ring-2 focus:ring-[#8f4458]/15" />
+          <p className="mt-2 text-xs text-[#746A6E]">Sau khi tạo, bạn có thể xếp đề hiện có vào bộ và thay ảnh đại diện.</p>
+          {collectionFormError && <p role="alert" className="mt-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{collectionFormError}</p>}
+          <div className="mt-6 flex justify-end gap-2">
+            <button type="button" onClick={() => setShowCreateCollection(false)} className="min-h-10 rounded-xl border border-[#e3dce2] px-4 text-sm font-bold">Hủy</button>
+            <button type="submit" disabled={creatingCollection || !collectionName.trim()} className="min-h-10 rounded-xl bg-[#8f4458] px-4 text-sm font-bold text-white disabled:opacity-50">
+              {creatingCollection ? "Đang tạo..." : "Tạo bộ đề"}</button>
+          </div>
+        </form>
+      </div>}
+
+      {assigningCollection && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="assign-collection-title">
+        <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-[22px] border border-[#eadce1] bg-white shadow-2xl">
+          <header className="flex items-start justify-between gap-4 border-b border-[#e3dce2] p-5">
+            <div><h2 id="assign-collection-title" className="font-display text-lg font-extrabold text-[#211A1D]">Xếp đề vào {collectionCovers.find((item) => item.collection === assigningCollection)?.label}</h2>
+              <p className="mt-1 text-xs text-[#746A6E]">Tìm và chọn đề đã có. Đề được chuyển sang bộ này ngay sau khi lưu.</p></div>
+            <button type="button" onClick={() => setAssigningCollection(null)} aria-label="Đóng" className="grid size-9 shrink-0 place-items-center rounded-lg border border-[#e3dce2] hover:bg-[#f7e7ec]"><X size={18} /></button>
+          </header>
+          <div className="grid gap-2 p-4 sm:grid-cols-[1fr_150px]">
+            <label className="sr-only" htmlFor="assign-collection-search">Tìm tên hoặc mã đề</label>
+            <input id="assign-collection-search" value={assignQuery} onChange={(event) => { setAssignQuery(event.target.value); setAssignPage(0); }}
+              placeholder="Tìm tên hoặc mã đề" className="min-h-10 rounded-xl border border-[#d9cbd1] px-3 text-sm focus:border-[#8f4458] focus:outline-none" />
+            <label className="sr-only" htmlFor="assign-collection-skill">Kỹ năng</label>
+            <select id="assign-collection-skill" value={assignSkill} onChange={(event) => { setAssignSkill(event.target.value as TestSkill | "ALL"); setAssignPage(0); }}
+              className="min-h-10 rounded-xl border border-[#d9cbd1] bg-white px-3 text-sm focus:border-[#8f4458] focus:outline-none">
+              <option value="ALL">Mọi kỹ năng</option>{Object.entries(skillLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </div>
+          {assignError && <p role="alert" className="mx-4 mb-2 rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{assignError}</p>}
+          <div className="min-h-24 flex-1 overflow-y-auto border-y border-[#e3dce2]">
+            {assignLoading && <p className="p-6 text-center text-sm text-[#746A6E]">Đang tải đề...</p>}
+            {!assignLoading && assignResults?.content.length === 0 && <p className="p-6 text-center text-sm text-[#746A6E]">Không tìm thấy đề phù hợp.</p>}
+            {!assignLoading && assignResults?.content.map((test) => {
+              const alreadyHere = collectionOf(test) === assigningCollection;
+              const selected = assignSelectedIds.includes(test.id);
+              return <label key={test.id} className={`flex min-h-16 items-center gap-3 border-b border-[#eee7eb] px-4 py-3 ${alreadyHere ? "bg-[#faf8f9] text-[#8e858a]" : "cursor-pointer hover:bg-[#fff8fa]"}`}>
+                <input type="checkbox" disabled={alreadyHere} checked={selected || alreadyHere}
+                  onChange={(event) => {
+                    if (event.target.checked && assignSelectedIds.length >= 100) { setAssignError("Mỗi lượt chọn tối đa 100 đề."); return; }
+                    setAssignSelectedIds((current) => event.target.checked ? [...current, test.id] : current.filter((id) => id !== test.id));
+                  }} className="size-4 accent-[#8f4458]" />
+                <span className="min-w-0 flex-1"><strong className="block truncate text-sm text-[#211A1D]">{test.title}</strong>
+                  <small className="text-xs">{test.code} · {isAuthoringSkill(test.skill) ? skillLabels[test.skill] : test.skill} · {alreadyHere ? "Đã ở bộ này" : collectionCovers.find((item) => item.collection === collectionOf(test))?.label ?? collectionOf(test)}</small></span>
+              </label>;
+            })}
+          </div>
+          <footer className="flex flex-wrap items-center justify-between gap-3 p-4">
+            <div className="flex items-center gap-2 text-xs font-semibold text-[#746A6E]">
+              <span>Đã chọn {assignSelectedIds.length} đề</span>
+              <button type="button" disabled={assignPage === 0} onClick={() => setAssignPage((page) => page - 1)} className="rounded-lg border px-2 py-1 disabled:opacity-40">Trước</button>
+              <span>{assignPage + 1}/{Math.max(1, assignResults?.totalPages ?? 1)}</span>
+              <button type="button" disabled={!assignResults || assignPage + 1 >= assignResults.totalPages} onClick={() => setAssignPage((page) => page + 1)} className="rounded-lg border px-2 py-1 disabled:opacity-40">Sau</button>
+            </div>
+            <button type="button" disabled={assignSaving || assignSelectedIds.length === 0} onClick={() => void assignSelectedTests()}
+              className="min-h-10 rounded-xl bg-[#8f4458] px-4 text-sm font-bold text-white disabled:opacity-50">
+              {assignSaving ? "Đang lưu..." : `Xếp ${assignSelectedIds.length} đề vào bộ`}
+            </button>
+          </footer>
+        </div>
+      </div>}
 
       {showCreateModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm" role="dialog" aria-modal="true">
@@ -1888,6 +2382,16 @@ export function TestBankWorkspace({ onOpenBulkImport }: Props) {
 
                 <div className="grid gap-4 md:grid-cols-2">
                   <div>
+                    <label htmlFor="create-test-collection" className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-[#5f565b]">
+                      Mục đề
+                    </label>
+                    <select id="create-test-collection" value={createForm.collection}
+                      onChange={(event) => updateCreateForm({ collection: event.target.value as TestCollection })}
+                      className="min-h-[44px] w-full rounded-xl border border-[#e3dce2] bg-white px-3 text-sm focus:border-[#8f4458] focus:outline-none">
+                      {collectionOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                    </select>
+                  </div>
+                  <div>
                     <label className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-[#5f565b]">
                       Thời lượng phút
                     </label>
@@ -2036,6 +2540,7 @@ export function TestBankWorkspace({ onOpenBulkImport }: Props) {
 
             <div className="p-6">
               <AiImportCoverImageField
+                autoFocus
                 value={coverDraft}
                 onChange={(value) => {
                   setCoverDraft(value);
@@ -2090,6 +2595,14 @@ export function TestBankWorkspace({ onOpenBulkImport }: Props) {
       {previewTest && (
         <TestPreviewModal test={previewTest} onClose={() => setPreviewTest(null)} />
       )}
+
+      {showAccessCodes && <PracticeAccessCodesDialog onClose={() => setShowAccessCodes(false)} />}
+      {showSystemReports && <SystemTestReportsDialog onClose={() => setShowSystemReports(false)} />}
+      {systemAssignTest && <SystemTestAssignDialog test={systemAssignTest} onClose={() => setSystemAssignTest(null)}
+        onAssigned={(assignment) => {
+          setSystemAssignTest(null);
+          setSystemAssignNotice(`Đã giao “${assignment.title}” toàn hệ thống.`);
+        }} />}
 
     </div>
   );

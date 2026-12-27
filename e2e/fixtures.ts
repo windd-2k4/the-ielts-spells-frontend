@@ -25,6 +25,8 @@ export const test = base.extend<{ isolatedRequests: string[] }>({
         await route.abort("blockedbyclient");
       }
     });
+    await context.route(`${qaOrigin}/api/v1/student/portal/visit`, route =>
+      route.request().method() === "POST" ? route.fulfill({ status: 204 }) : route.fallback());
     await use(unexpected);
     expect(unexpected, "Every service call must have an explicit test fixture").toEqual([]);
   }, { auto: true }],

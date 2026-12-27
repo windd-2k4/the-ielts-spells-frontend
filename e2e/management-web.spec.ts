@@ -240,3 +240,60 @@ for (const skill of ["READING", "LISTENING"] as const) {
     await expect(history.getByRole("button", { name: "Xem báo cáo", exact: true })).toBeFocused();
   });
 }
+
+test("PW-DASHBOARD shows current metrics and links to practice codes", async ({ page }) => {
+  await staffSession(page);
+  await page.route(`${qaOrigin}/api/v1/admin/dashboard**`, route => route.fulfill({ json: {
+    updatedAt: new Date().toISOString(), courseFilterOptions: [],
+    kpis: { activeStudents: { value: 31, formattedValue: "31" }, pendingGradingCount: { value: 4, formattedValue: "4 bài" } },
+    trend: { points: [], benchmarkTargetScore: null },
+  } }));
+  let egressLoads = 0;
+  await page.route(`${qaOrigin}/api/v1/admin/dashboard/egress`, route => {
+    egressLoads++;
+    if (egressLoads === 3) return route.fulfill({ status: 503, json: { message: "Chưa cấu hình Supabase Usage" } });
+    return route.fulfill({ json: {
+      remainingGb: egressLoads === 1 ? 243 : 242.165, quotaGb: 250, fetchedAt: new Date().toISOString(),
+    } });
+  });
+  await page.route(`${qaOrigin}/api/v1/admin/library/dashboard`, route => route.fulfill({ json: {
+    summary: { resources: 5, tests: 16, media: 20, awaitingReview: 7, inUse: 23 },
+    recentResources: [], draftTests: [],
+  } }));
+  await page.route(`${qaOrigin}/api/v1/admin/test-bank/access-codes/counts`, route =>
+    route.fulfill({ json: { total: 12, available: 8 } }));
+  await page.route(`${qaOrigin}/api/v1/admin/test-bank/access-codes?**`, route => route.fulfill({ json: pageOf([]) }));
+  await page.route(`${qaOrigin}/api/v1/admin/test-bank?**`, route => route.fulfill({ json: pageOf([]) }));
+  await page.route(`${qaOrigin}/api/v1/practice-collections`, route => route.fulfill({ json: [] }));
+  await page.goto("/dashboard");
+  await expect(page.getByRole("link", { name: /Học viên hoạt động/ })).toContainText("31");
+  await expect(page.getByRole("link", { name: /Bài đang chờ chấm/ })).toContainText("4 bài");
+  const codes = page.getByRole("link", { name: /Mã mở ngân hàng đề/ });
+  await expect(codes).toContainText("12 mã");
+  await expect(codes).toContainText("8 mã còn hạn");
+  await expect(page.getByText("Đang sử dụng", { exact: true }).locator("..")).toContainText("23");
+  await expect(page.getByText("Chờ rà soát", { exact: true }).locator("..")).toContainText("7");
+  const egress = page.getByRole("button", { name: /Egress còn lại/ });
+  await expect(egress).toContainText("243 GB");
+  await egress.click();
+  await expect(egress).toContainText("242,165 GB");
+  await egress.click();
+  await expect(egress).toContainText("Chưa cấu hình Supabase Usage");
+  await expect(egress).toContainText("—");
+  await page.getByRole("button", { name: "Làm mới dữ liệu" }).click();
+  await expect(egress).toContainText("242,165 GB");
+  for (const [width, height] of [[1366, 768], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    await expect.poll(() => page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(width);
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      await Promise.allSettled(document.getAnimations().filter(animation => animation instanceof CSSTransition)
+        .map(animation => animation.finished));
+    });
+    await page.screenshot({ path: `test-results/dashboard/${width}.png` });
+  }
+  await codes.click();
+  await expect(page.getByRole("dialog", { name: "Mã mở ngân hàng đề" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});

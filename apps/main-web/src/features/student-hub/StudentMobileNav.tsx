@@ -12,7 +12,6 @@ import {
   ClockCounterClockwise,
   GraduationCap,
   MapTrifold,
-  Microphone,
   PencilSimpleLine,
   Robot,
   Sparkle,
@@ -26,13 +25,12 @@ import styles from "./StudentMobileNav.module.css";
 
 interface StudentMobileNavProps { isOpen: boolean; onClose: () => void; }
 
-const AI_EXAMINER_ENABLED = process.env.NEXT_PUBLIC_AI_SPEAKING_EXAMINER_ENABLED === "true";
 
 const bottomItems = [
   { href: "/student", label: "Tổng quan", icon: SquaresFour },
   { href: "/student/assignments", label: "Bài tập", icon: BookOpenText },
   { href: "/student/practice", label: "Luyện đề", icon: PencilSimpleLine },
-  { href: "/student/journey?view=progress", label: "Tiến độ", icon: ChartLineUp },
+  { href: "/student/history", label: "Tiến độ", icon: ChartLineUp },
   { href: "/student/schedule", label: "Lịch học", icon: CalendarCheck },
 ];
 
@@ -42,14 +40,12 @@ const groups = [
     { href: "/student/placement-test", label: "Test đầu vào FREE", icon: Sparkle },
     { href: "/student/assignments", label: "Bài tập được giao", icon: BookOpenText },
     { href: "/student/practice", label: "Phòng luyện 4 kỹ năng", icon: PencilSimpleLine },
-    ...(AI_EXAMINER_ENABLED ? [{ href: "/student/practice?skill=SPEAKING&type=FULL_TEST&experience=AI_EXAMINER", label: "AI Speaking Examiner", icon: Microphone }] : []),
     { href: "/student/flashcards", label: "Sổ từ vựng & Flashcards", icon: Cards },
     { href: "/student/courses", label: "Khóa học của tôi", icon: GraduationCap },
     { href: "/student/schedule", label: "Lịch học", icon: CalendarCheck },
   ] },
   { title: "Hành trình", items: [
     { href: "/student/roadmap", label: "Mục tiêu & lộ trình", icon: MapTrifold },
-    { href: "/student/journey", label: "Hành trình học tập cùng Spellie", icon: ChartLineUp },
     { href: "/student/history", label: "Lịch sử làm bài", icon: ClockCounterClockwise },
   ] },
   { title: "Cá nhân", items: [

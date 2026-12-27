@@ -41,7 +41,7 @@ import {
   useReadingOptionMap,
 } from "./readingFormat";
 import { ReadingStatePanel } from "./ReadingStatePanel";
-import { AuthenticatedDiagramImage } from "./AuthenticatedDiagramImage";
+import { ReadingDiagramIllustration, type ReadingIllustration } from "./ReadingDiagramIllustration";
 import { resolveTemplateQuestion, templateUsesRelativeQuestionSlots } from "./readingTemplateSlots";
 import styles from "./ReadingExplanationPage.module.css";
 import { listeningReviewSource, sectionReviewTimestamp } from "./listeningReview";
@@ -576,6 +576,9 @@ function ReadingExplanationContent({
                 const isTable = group.typeFormat === "TABLE_COMPLETION";
                 const isFlowChart = group.typeFormat === "FLOW_CHART_COMPLETION";
                 const isDiagram = group.typeFormat === "DIAGRAM_LABELING";
+                const matchingIllustration = group.typeFormat === "MATCHING_FEATURES"
+                  ? group.answerConfig?.illustration as ReadingIllustration | undefined
+                  : undefined;
                 const isShortAnswer = group.typeFormat === "SHORT_ANSWER";
                 const isGapFill =
                   Boolean(group.answerConfig?.gapFillTemplate) ||
@@ -735,6 +738,18 @@ function ReadingExplanationContent({
                       <h3 className={styles.groupTitle}>{group.title}</h3>
                       {group.instructions ? <p className={styles.groupInstructions}>{group.instructions}</p> : null}
                     </div>
+                    {matchingIllustration?.fileUrl ? (
+                      <div className={styles.diagramReviewImageWrapper}>
+                        <ReadingDiagramIllustration
+                          src={matchingIllustration.fileUrl}
+                          alt={matchingIllustration.altText?.trim() || group.title || "Sơ đồ bài thi"}
+                          className={styles.diagramReviewImage}
+                          illustration={matchingIllustration}
+                          firstQuestionNumber={group.questions[0]?.number}
+                          questionCount={group.questions.length}
+                        />
+                      </div>
+                    ) : null}
 
                     {!isListeningSkill && group.sharedOptions.length > 0 ? (
                       <div className={styles.sharedOptions}>
@@ -2551,9 +2566,7 @@ function DiagramReviewCard({
   onSeekAndPlay?: (seconds: number) => void;
 }) {
   const optionMap = useReadingOptionMap();
-  const rawIllustration = (group.answerConfig?.illustration ?? (group as unknown as { illustration?: unknown }).illustration) as
-    | { fileUrl?: string; altText?: string; filename?: string }
-    | undefined;
+  const rawIllustration = (group.answerConfig?.illustration ?? (group as unknown as { illustration?: unknown }).illustration) as ReadingIllustration | undefined;
   const imageUrl =
     rawIllustration?.fileUrl
       || (typeof group.answerConfig?.imageUrl === "string" ? group.answerConfig.imageUrl : undefined)
@@ -2572,7 +2585,14 @@ function DiagramReviewCard({
     <div className={styles.diagramReviewCard}>
       {imageUrl ? (
         <div className={styles.diagramReviewImageWrapper}>
-          <AuthenticatedDiagramImage src={imageUrl} alt={imageAlt} className={styles.diagramReviewImage} />
+          <ReadingDiagramIllustration
+            src={imageUrl}
+            alt={imageAlt}
+            className={styles.diagramReviewImage}
+            illustration={rawIllustration}
+            firstQuestionNumber={group.questions[0]?.number}
+            questionCount={group.questions.length}
+          />
           {rawIllustration?.altText?.trim() ? (
             <p className={styles.diagramReviewImageCaption}>{rawIllustration.altText}</p>
           ) : null}

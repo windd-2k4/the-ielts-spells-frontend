@@ -152,7 +152,11 @@ try {
     }
   }
 
-  & robocopy $repoRoot $stagingRoot /E /XD .git node_modules .next .next-dev dist .turbo artifacts /XF "*.tsbuildinfo" "*.log" /NFL /NDL /NJH /NJS /NP | Out-Null
+  $nextBuildDirectories = @(Get-ChildItem -LiteralPath (Join-Path $repoRoot 'apps') -Directory | ForEach-Object {
+    Get-ChildItem -LiteralPath $_.FullName -Directory -Filter '.next*' | Select-Object -ExpandProperty FullName
+  })
+  $excludedDirectories = @('.git', 'node_modules', 'dist', '.turbo', 'artifacts', 'test-results', 'tmp') + $nextBuildDirectories
+  & robocopy $repoRoot $stagingRoot /E /XD $excludedDirectories /XF "*.tsbuildinfo" "*.log" /NFL /NDL /NJH /NJS /NP | Out-Null
   if ($LASTEXITCODE -ge 8) {
     throw "Failed to prepare the deployment source (robocopy exit code $LASTEXITCODE)."
   }

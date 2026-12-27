@@ -20,8 +20,11 @@ export function getWritingAssignments() {
   return apiFetch<StudentWritingAssignment[]>(`${writingPath}/assignments`);
 }
 
-export function startOrResumeWritingSelfPractice(testVersionId: string, restart = false) {
-  return apiFetch<StudentWritingAttempt>(`${writingPath}/catalog/${testVersionId}/attempts${restart ? "?restart=true" : ""}`, { method: "POST" });
+export function startOrResumeWritingSelfPractice(testVersionId: string, restart = false, durationMinutes?: number) {
+  const params = new URLSearchParams();
+  if (restart) params.set("restart", "true");
+  if (durationMinutes !== undefined) params.set("durationMinutes", String(durationMinutes));
+  return apiFetch<StudentWritingAttempt>(`${writingPath}/catalog/${testVersionId}/attempts${params.size ? `?${params}` : ""}`, { method: "POST" });
 }
 
 export function startOrResumeWritingAssignment(assignmentId: string) {

@@ -1,21 +1,28 @@
 import { Image as ImageIcon, SpinnerGap, Trash, UploadSimple } from "@phosphor-icons/react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { MediaAsset, QuestionGroupIllustration } from "../../library-types";
 import { apiUpload } from "../../lib/api";
 import AuthenticatedMediaImage from "../test-builder/AuthenticatedMediaImage";
+import { clipboardImageFile } from "./clipboardImage";
 
 type Props = {
   value?: QuestionGroupIllustration;
   onChange: (value?: QuestionGroupIllustration) => void;
+  autoFocus?: boolean;
 };
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const ACCEPTED_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 
-export default function AiImportCoverImageField({ value, onChange }: Props) {
+export default function AiImportCoverImageField({ value, onChange, autoFocus = false }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const sectionRef = useRef<HTMLElement>(null);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (autoFocus) sectionRef.current?.focus();
+  }, [autoFocus]);
 
   async function upload(file: File) {
     if (!ACCEPTED_IMAGE_TYPES.has(file.type)) {
@@ -49,7 +56,20 @@ export default function AiImportCoverImageField({ value, onChange }: Props) {
   }
 
   return (
-    <section aria-labelledby="cover-image-title" className="rounded-[22px] border border-[#DED7DA] bg-white p-5">
+    <section ref={sectionRef} aria-labelledby="cover-image-title" tabIndex={0}
+      onClick={(event) => {
+        if (event.target instanceof HTMLElement && !event.target.closest("button, input, textarea, label")) {
+          event.currentTarget.focus();
+        }
+      }}
+      onPaste={(event) => {
+        if (event.target instanceof HTMLElement && event.target.closest("input, textarea, [contenteditable='true']")) return;
+        const file = clipboardImageFile(event.clipboardData);
+        if (!file) return;
+        event.preventDefault();
+        if (!uploading) void upload(file);
+      }}
+      className="rounded-[22px] border border-[#DED7DA] bg-white p-5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C85F78]">
       <input
         ref={inputRef}
         type="file"
@@ -68,7 +88,7 @@ export default function AiImportCoverImageField({ value, onChange }: Props) {
           </span>
           <div>
             <h2 id="cover-image-title" className="font-display text-base font-bold text-[#292528]">Ảnh minh họa cho đề</h2>
-            <p className="mt-1 max-w-xl text-xs leading-5 text-[#6F676C]">Không bắt buộc. Giai đoạn này giáo viên chủ động chọn ảnh để tránh sai nội dung hoặc bản quyền. Với biểu đồ Writing Task 1, hãy tải ảnh riêng trong Writing Builder.</p>
+            <p className="mt-1 max-w-xl text-xs leading-5 text-[#6F676C]">Chọn file hoặc bấm vào vùng này rồi dán ảnh bằng Ctrl+V. Với biểu đồ Writing Task 1, hãy tải ảnh riêng trong Writing Builder.</p>
           </div>
         </div>
         <button

@@ -8,13 +8,10 @@ import {
   IdentificationBadge,
   Info,
   LockKey,
-  MapPin,
   NotePencil,
   Phone,
   Target,
   TrendUp,
-  UserCircle,
-  Users,
   WarningCircle,
   X,
 } from "@phosphor-icons/react";
@@ -102,7 +99,6 @@ export default function StudentProfileDetail({
   if (error || !student)
     return <State title="Không tải được hồ sơ" text={error || "Không tìm thấy học viên"} action={() => void load()} />;
 
-  const emergency = normalizeEmergencyContact(student.emergencyContact);
   const profileCompleteness = getCompleteness(student);
   const missingFields = getMissingProfileFields(student);
   const support = insights?.summary?.supportLevel
@@ -309,58 +305,6 @@ export default function StudentProfileDetail({
         />
       )}
 
-      <div className="profile-enter profile-enter-delay-3 grid items-start gap-4 xl:grid-cols-[minmax(0,1.25fr)_minmax(340px,0.75fr)]">
-        <Panel icon={<UserCircle size={20} weight="duotone" />} title="Thông tin hồ sơ" description="Thông tin nhận diện, liên hệ và người thân của học viên.">
-          <div className="grid gap-3 md:grid-cols-2">
-            <InfoRow icon={<Envelope />} label="Email" value={student.email} missing="Chưa có email" />
-            <InfoRow icon={<Phone />} label="Số điện thoại" value={student.phone} missing="Chưa có số điện thoại" />
-            <InfoRow icon={<CalendarBlank />} label="Ngày sinh" value={student.dateOfBirth ? date(student.dateOfBirth) : null} missing="Chưa cập nhật" />
-            <InfoRow icon={<MapPin />} label="Địa chỉ" value={student.address} missing="Chưa cập nhật" />
-          </div>
-
-          <div className="mt-4 rounded-xl border border-primary/10 bg-primary-container/10 p-4">
-            <div className="flex items-center gap-2">
-              <span className="grid h-8 w-8 place-items-center rounded-lg bg-surface text-primary"><Users size={17} weight="duotone" /></span>
-              <div>
-                <h3 className="text-sm font-bold text-on-surface">Liên hệ khẩn cấp</h3>
-                <p className="text-xs text-on-surface-variant">Thông tin người thân hoặc người giám hộ.</p>
-              </div>
-            </div>
-            {emergency.hasData ? (
-              <div className="mt-3 grid gap-3 sm:grid-cols-3">
-                <InfoRow icon={<UserCircle />} label="Người liên hệ" value={emergency.name} missing="Chưa cập nhật" />
-                <InfoRow icon={<Users />} label="Mối quan hệ" value={emergency.relationship} missing="Chưa cập nhật" />
-                <InfoRow icon={<Phone />} label="Số điện thoại" value={emergency.phone} missing="Chưa cập nhật" />
-              </div>
-            ) : (
-              <p className="mt-3 rounded-lg bg-surface/75 px-3 py-2 text-sm text-on-surface-variant">Chưa có thông tin liên hệ khẩn cấp.</p>
-            )}
-          </div>
-        </Panel>
-
-        <Panel icon={<CheckCircle size={20} weight="duotone" />} title="Cần bổ sung & ghi chú" description="Thông tin phục vụ theo dõi và liên hệ học viên.">
-          <div>
-            <h3 className="text-xs font-semibold text-on-surface-variant">{missingFields.length ? `${missingFields.length} mục cần bổ sung` : "Thông tin đã đầy đủ"}</h3>
-            {missingFields.length ? (
-              <ul className="mt-2 flex flex-wrap gap-2 text-sm text-on-surface-variant">
-                {missingFields.map(field => (
-                  <li key={field} className="flex items-center gap-1.5 rounded-lg bg-surface-container-low px-2.5 py-1.5"><WarningCircle size={15} className="shrink-0 text-primary" />{field}</li>
-                ))}
-              </ul>
-            ) : (
-              <p className="mt-2 flex items-center gap-2 text-sm text-emerald-700"><CheckCircle size={17} /> Dữ liệu thiết yếu đã được cập nhật.</p>
-            )}
-          </div>
-
-          <div className="mt-5 border-t border-outline-variant/30 pt-4">
-            <h3 className="text-xs font-semibold text-on-surface-variant">Ghi chú học vụ nội bộ</h3>
-            <p className={`mt-1 whitespace-pre-wrap text-sm leading-6 ${student.notes ? "text-on-surface" : "text-on-surface-variant"}`}>
-              {student.notes || "Chưa có ghi chú học vụ."}
-            </p>
-          </div>
-        </Panel>
-      </div>
-
       {editing && (
         <EditStudentModal
           student={student}
@@ -551,33 +495,6 @@ export function EditStudentModal({ student, onClose, onSaved }: { student: Stude
           </button>
         </footer>
       </form>
-    </div>
-  );
-}
-
-function Panel({ icon, title, description, children }: { icon: ReactNode; title: string; description?: string; children: ReactNode }) {
-  return (
-    <section className="profile-saas-panel rounded-[18px] border p-4 md:p-5">
-      <div className="mb-4 flex items-start gap-3">
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary-container/20 text-primary">{icon}</span>
-        <div>
-          <h2 className="font-display text-lg font-bold text-on-surface">{title}</h2>
-          {description && <p className="mt-0.5 text-sm text-on-surface-variant">{description}</p>}
-        </div>
-      </div>
-      {children}
-    </section>
-  );
-}
-
-function InfoRow({ icon, label, value, missing }: { icon: ReactNode; label: string; value: string | null | undefined; missing: string }) {
-  return (
-    <div className="flex min-w-0 items-start gap-2.5 border-b border-outline-variant/25 py-2.5">
-      <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-md bg-primary-container/15 text-primary">{icon}</span>
-      <div className="min-w-0">
-        <span className="block text-xs text-on-surface-variant">{label}</span>
-        <span className={`mt-0.5 block break-words text-sm font-semibold ${value ? "text-on-surface" : "text-primary"}`}>{value || missing}</span>
-      </div>
     </div>
   );
 }

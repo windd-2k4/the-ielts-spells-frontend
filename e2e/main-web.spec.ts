@@ -287,3 +287,27 @@ test("PW-MAIN-07 failed consultation keeps data and never shows success", async 
   await expect(page.locator("#consultation-fullName")).toHaveValue("QA Learner");
   await expect(page.getByRole("heading", { name: "Đăng Ký Thành Công!" })).toHaveCount(0);
 });
+
+test("PW-STUDENT-VISIT counts a direct review visit and throttles repeated interactions", async ({ page }) => {
+  await staffSession(page, "student");
+  let visits = 0;
+  await page.route(`${qaOrigin}/api/v1/student/portal/visit`, route => {
+    expect(route.request().method()).toBe("POST");
+    visits++;
+    return route.fulfill({ status: 204 });
+  });
+  await page.route(`${qaOrigin}/api/v1/student/access-plan`, route => route.fulfill({ json: { plan: "BASIC" } }));
+  await page.route(`${qaOrigin}/api/v1/student/notifications**`, route => route.fulfill({ json: [] }));
+  await page.route(`${qaOrigin}/api/v1/student/attempts/qa-visit/annotations`, route => route.fulfill({ json: [] }));
+  await page.route(`${qaOrigin}/api/v1/student/reading/attempts/qa-visit**`, route => route.fulfill({ json: {
+    attemptId: "qa-visit", status: "SUBMITTED", title: "QA Visit", resultVisible: true, questions: [],
+    sections: [{ key: "s1", sectionNo: 1, title: "Review", contentHtml: "<p>Sample passage</p>", questionGroups: [] }],
+    annotations: [], responses: [],
+  } }));
+  await page.goto("/student/reading/attempts/qa-visit/explanations");
+  await expect.poll(() => visits).toBe(1);
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(page.getByText("Sample passage", { exact: true }).first()).toBeVisible();
+  expect(visits).toBe(1);
+});

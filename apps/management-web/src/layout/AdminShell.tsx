@@ -1,12 +1,13 @@
 import {
   BookOpenText, Books, CaretLeft, CaretRight, ChalkboardTeacher, ChartDonut, Heart, List, Megaphone, NotePencil, PaperPlaneTilt, Receipt, SignOut,
-  Graph, GearSix, SlidersHorizontal, Users, UsersThree, X,
+  GearSix, SlidersHorizontal, Users, UsersThree, X,
 } from "@phosphor-icons/react";
 import type { UserRole } from "@ielts/contracts";
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import logo from "../../assest/logo.jpg";
+import { managementModuleVisibility } from "../moduleVisibility";
 
 type AdminDensity = "auto" | "compact" | "comfortable";
 
@@ -69,15 +70,14 @@ const navSections: Array<{ title: string; items: Array<{ to: string; label: stri
     items: [
       { to: "/dashboard", label: "Tổng quan", icon: ChartDonut, roles: ["admin"] },
       { to: "/teacher-dashboard", label: "Bảng điều khiển giáo viên", icon: ChalkboardTeacher, roles: ["teacher"] },
-      { to: "/courses", label: "Khóa học", icon: BookOpenText, roles: ["admin", "teacher"] },
-      { to: "/test-assignments", label: "Giao đề", icon: PaperPlaneTilt, roles: ["admin", "teacher"] },
+      ...(managementModuleVisibility.courses ? [{ to: "/courses", label: "Khóa học", icon: BookOpenText, roles: ["admin", "teacher"] as UserRole[] }] : []),
+      ...(managementModuleVisibility.testAssignments ? [{ to: "/test-assignments", label: "Giao đề", icon: PaperPlaneTilt, roles: ["admin", "teacher"] as UserRole[] }] : []),
       { to: "/writing-evaluations", label: "Chấm Writing & Speaking", icon: NotePencil, roles: ["admin", "teacher"] },
     ],
   },
   {
     title: "NỘI DUNG ĐÀO TẠO",
     items: [
-      { to: "/adaptive-learning", label: "Adaptive Learning Studio", icon: Graph, roles: ["admin", "teacher", "admissions"] },
       { to: "/library", label: "Kho học liệu", icon: Books, roles: ["admin", "teacher"] },
       { to: "/cms", label: "Nội dung truyền thông", icon: Megaphone, roles: ["admin", "social_media"] },
     ],

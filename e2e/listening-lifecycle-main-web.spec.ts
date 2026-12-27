@@ -1,5 +1,33 @@
 import { test, expect, qaOrigin, staffSession, silentWav } from "./fixtures";
 
+test("Listening practice submits when the selected time ends", async ({ page }) => {
+  await staffSession(page, "student");
+  await page.clock.install();
+  let submissions = 0;
+  const attempt = { attemptId: "qa-listening-practice-timer", assignmentId: null, courseId: null,
+    attemptOrigin: "SELF_PRACTICE", examInterfaceRequired: false, testVersionId: "practice-v1",
+    title: "Timed practice", status: "IN_PROGRESS", timerMode: "PRACTICE", remainingSeconds: 2,
+    listeningReviewSeconds: null, listeningAudioFinished: false, sections: [], responses: [], annotations: [] };
+  const result = { attemptId: attempt.attemptId, status: "GRADED", resultVisible: true,
+    correctCount: 0, incorrectCount: 0, unansweredCount: 0, maxScore: 0, autoScore: 0, questions: [] };
+  await page.route(`${qaOrigin}/api/v1/**`, route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/access-plan")) return route.fulfill({ json: { plan: "BASIC" } });
+    if (path.includes("/notifications")) return route.fulfill({ json: [] });
+    if (path.includes(`/attempts/${attempt.attemptId}`)) {
+      if (path.endsWith("/submit")) { submissions++; attempt.status = "GRADED"; return route.fulfill({ json: result }); }
+      if (path.endsWith("/pause")) return route.fulfill({ status: 204, body: "" });
+      return route.fulfill({ json: path.endsWith("/result") ? result : path.endsWith("/reviews") ? [] : attempt });
+    }
+    throw new Error(`Unexpected practice-timer fixture ${path}`);
+  });
+  await page.goto(`/student/listening/attempts/${attempt.attemptId}`);
+  await expect(page.getByText("Timed practice").first()).toBeVisible();
+  await page.clock.runFor(3_000);
+  await expect.poll(() => submissions).toBe(1);
+  await expect(page).toHaveURL(/\/result$/);
+});
+
 for (const skill of ["reading", "listening"] as const) {
 for (const status of ["GRADED", "EXPIRED", "IN_PROGRESS"] as const) {
   if (skill === "reading" && status === "IN_PROGRESS") continue;

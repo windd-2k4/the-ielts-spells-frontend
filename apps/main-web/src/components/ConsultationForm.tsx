@@ -16,7 +16,7 @@ export default function ConsultationForm() {
     email: "",
     currentBand: "0-3.0",
     targetBand: "6.5",
-    course: "stepping-stone",
+    course: "kickstart",
     notes: "",
   });
 
@@ -121,7 +121,7 @@ export default function ConsultationForm() {
                           email: "",
                           currentBand: "0-3.0",
                           targetBand: "6.5",
-                          course: "stepping-stone",
+                          course: "kickstart",
                           notes: "",
                         });
                       }}
@@ -232,10 +232,10 @@ export default function ConsultationForm() {
                         onChange={(e) => setFormData({ ...formData, course: e.target.value })}
                         className="w-full px-4 py-3 rounded-xl border border-[#F3E8C4] bg-white text-sm text-[#1E1B18] focus:outline-none focus:border-[#F5C842] focus:ring-2 focus:ring-[#F5C842]/20 transition-all"
                       >
-                        <option value="stepping-stone">Khoá Stepping Stone (24 buổi)</option>
-                        <option value="foundation-lr">Khoá Xây nền LR - Đầu vào 4.0+ (12 buổi)</option>
-                        <option value="sw-intensive">Khoá Chuyên sâu SW (22 buổi)</option>
-                        <option value="lr-intensive">Khoá Chuyên sâu LR (18 buổi)</option>
+                        <option value="kickstart">IELTS Kickstart (32 buổi)</option>
+                        <option value="stepping-stone">IELTS Stepping Stone 4.0 → 5.0+ (32 buổi)</option>
+                        <option value="sw-intensive">Intensive Writing &amp; Speaking (30 buổi)</option>
+                        <option value="lr-intensive">Intensive Listening &amp; Reading (20 buổi)</option>
                       </select>
                     </div>
 

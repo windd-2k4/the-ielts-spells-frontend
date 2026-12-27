@@ -44,8 +44,11 @@ export function getPublishedReadingTests() {
   return apiFetch<StudentReadingCatalogItem[]>("/student/reading/catalog");
 }
 
-export function startOrResumeSelfPractice(testVersionId: string, skill: string = "reading", restart = false) {
-  return apiFetch<StudentReadingAttempt>(`${resolvePath(skill)}/catalog/${testVersionId}/attempts${restart ? "?restart=true" : ""}`, {
+export function startOrResumeSelfPractice(testVersionId: string, skill: string = "reading", restart = false, durationMinutes?: number) {
+  const params = new URLSearchParams();
+  if (restart) params.set("restart", "true");
+  if (durationMinutes !== undefined) params.set("durationMinutes", String(durationMinutes));
+  return apiFetch<StudentReadingAttempt>(`${resolvePath(skill)}/catalog/${testVersionId}/attempts${params.size ? `?${params}` : ""}`, {
     method: "POST",
   });
 }

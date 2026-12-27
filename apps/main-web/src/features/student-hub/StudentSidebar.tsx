@@ -18,7 +18,7 @@ const groups = [
   ] },
   { title: "Hành trình của bạn", items: [
     { href: "/student/roadmap", label: "Mục tiêu & lộ trình", icon: MapTrifold },
-    { href: "/student/journey?view=progress", label: "Tiến bộ học tập", icon: ChartLineUp },
+    { href: "/student/history", label: "Tiến bộ học tập", icon: ChartLineUp },
   ] },
   { title: "Công cụ hỗ trợ", items: [
     { href: "/student/ai-tutor", label: "AI Tutor", icon: Robot },

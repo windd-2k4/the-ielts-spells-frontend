@@ -442,6 +442,12 @@ export function StudentModernAuth({ initialMode = "login" }: StudentModernAuthPr
                 ) : null}
               </div>
 
+              <div className="mb-2 flex justify-end">
+                <Link href="/student/auth/forgot-password" className={styles.resendBtn}>
+                  Quên mật khẩu?
+                </Link>
+              </div>
+
               <button
                 type="submit"
                 disabled={!isConfigured || loginSubmitting}

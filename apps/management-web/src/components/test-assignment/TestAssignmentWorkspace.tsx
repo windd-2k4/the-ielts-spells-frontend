@@ -32,6 +32,7 @@ import type {
   SystemTestAssignment,
   ReadingAssignmentMode,
   TestAssignment,
+  TestCollectionCover,
 } from "@ielts/contracts";
 import {
   UNLIMITED_ASSIGNMENT_ATTEMPTS,
@@ -50,6 +51,17 @@ type WizardStep = "SELECT" | "CONFIGURE" | "CONFIRM";
 type DeadlinePreset = "3_DAYS" | "1_WEEK" | "2_WEEKS" | "CUSTOM";
 type TestView = "GRID" | "LIST";
 type AssignmentScope = "QUICK" | "SESSION" | "SYSTEM";
+type TestCollection = string;
+
+function collectionOf(test: TestBankSummary): TestCollection {
+  if (test.collection) return test.collection;
+  const tags = test.tags.map((tag) => tag.toUpperCase());
+  if (tags.some((tag) => ["INTENSIVE", "INTENSIVE_LISTENING_READING", "SESSION_1", "SESSION_2"].includes(tag))
+    || /^\(session[ _-]*\d+\)/i.test(test.title)) return "INTENSIVE";
+  if (tags.some((tag) => /^VOL[ ._-]*\d+|^VOL$|^VOLUME$/.test(tag))
+    || /(^|[^a-z])vol[ ._-]*\d+/i.test(`${test.title} ${test.code}`)) return "VOL";
+  return "FREE";
+}
 
 type TestAttemptSummary = {
   attemptId: string;
@@ -255,6 +267,8 @@ export function TestAssignmentWorkspace() {
   const [assignmentScope, setAssignmentScope] = useState<AssignmentScope>("QUICK");
   const [testQuery, setTestQuery] = useState("");
   const [testTypeFilter, setTestTypeFilter] = useState("ALL");
+  const [collectionFilter, setCollectionFilter] = useState<TestCollection | "ALL">("ALL");
+  const [collectionOptions, setCollectionOptions] = useState<Array<{ value: string; label: string }>>([]);
   const [testSort, setTestSort] = useState("newest");
   const [testPage, setTestPage] = useState(1);
   const [testView, setTestView] = useState<TestView>("GRID");
@@ -278,6 +292,14 @@ export function TestAssignmentWorkspace() {
   const [error, setError] = useState("");
   const [assignmentError, setAssignmentError] = useState("");
   const [success, setSuccess] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    void apiFetch<TestCollectionCover[]>("/practice-collections")
+      .then((items) => { if (active) setCollectionOptions(items.map((item) => ({ value: item.collection, label: item.label }))); })
+      .catch(() => { if (active) setCollectionOptions([]); });
+    return () => { active = false; };
+  }, []);
 
   const eligibleCourses = useMemo(
     () => courses.filter((course) => course.isActive && course.skillPair === coursePairForSkill(skill)),
@@ -336,7 +358,8 @@ export function TestAssignmentWorkspace() {
         .toLocaleLowerCase("vi")
         .includes(normalized);
       const matchesType = testTypeFilter === "ALL" || test.testType === testTypeFilter;
-      return matchesQuery && matchesType;
+      const matchesCollection = collectionFilter === "ALL" || collectionOf(test) === collectionFilter;
+      return matchesQuery && matchesType && matchesCollection;
     });
     return result.sort((left, right) => {
       if (testSort === "title") return left.title.localeCompare(right.title, "vi");
@@ -346,7 +369,7 @@ export function TestAssignmentWorkspace() {
       const rightDate = right.publishedVersion?.publishedAt ?? right.updatedAt;
       return rightDate.localeCompare(leftDate);
     });
-  }, [publishedTests, testQuery, testSort, testTypeFilter]);
+  }, [collectionFilter, publishedTests, testQuery, testSort, testTypeFilter]);
   const totalTestPages = Math.max(1, Math.ceil(filteredTests.length / TESTS_PER_PAGE));
   const paginatedTests = useMemo(() => {
     const start = (testPage - 1) * TESTS_PER_PAGE;
@@ -433,7 +456,7 @@ export function TestAssignmentWorkspace() {
 
   useEffect(() => {
     setTestPage(1);
-  }, [skill, testQuery, testSort, testTypeFilter]);
+  }, [collectionFilter, skill, testQuery, testSort, testTypeFilter]);
 
   useEffect(() => {
     const headingId = {
@@ -736,6 +759,10 @@ export function TestAssignmentWorkspace() {
                 <button type="button" title="Hiển thị dạng lưới" aria-label="Hiển thị dạng lưới" aria-pressed={testView === "GRID"} onClick={() => setTestView("GRID")} className={`grid size-8 place-items-center rounded-md transition ${testView === "GRID" ? "bg-primary/10 text-primary" : "text-on-surface-variant hover:text-on-surface"}`}><SquaresFour size={16} weight={testView === "GRID" ? "fill" : "regular"} /></button>
                 <button type="button" title="Hiển thị dạng danh sách" aria-label="Hiển thị dạng danh sách" aria-pressed={testView === "LIST"} onClick={() => setTestView("LIST")} className={`grid size-8 place-items-center rounded-md transition ${testView === "LIST" ? "bg-primary/10 text-primary" : "text-on-surface-variant hover:text-on-surface"}`}><Rows size={16} weight={testView === "LIST" ? "bold" : "regular"} /></button>
               </div>
+            </div>
+            <div className="flex gap-2 overflow-x-auto border-b border-outline-variant/30 px-3 py-2 sm:px-4" aria-label="Bộ đề">
+              <button type="button" onClick={() => setCollectionFilter("ALL")} aria-pressed={collectionFilter === "ALL"} className={`min-h-10 shrink-0 rounded-lg px-3 text-xs font-bold ${collectionFilter === "ALL" ? "bg-primary text-on-primary" : "bg-surface-container-low text-on-surface-variant"}`}>Tất cả đề</button>
+              {collectionOptions.map((collection) => <button key={collection.value} type="button" onClick={() => setCollectionFilter(collection.value)} aria-pressed={collectionFilter === collection.value} className={`min-h-10 shrink-0 rounded-lg px-3 text-xs font-bold ${collectionFilter === collection.value ? "bg-primary text-on-primary" : "bg-surface-container-low text-on-surface-variant"}`}>{collection.label}</button>)}
             </div>
             {testView === "GRID" ? (
               <div className="grid gap-2.5 p-2.5 sm:grid-cols-3 lg:grid-cols-5">

@@ -119,6 +119,18 @@ export type AdminDashboard = {
   updatedAt: string;
 };
 
+export type PracticeCodeCounts = { total: number; available: number };
+
+export function getPracticeCodeCounts() {
+  return deduplicatedGet<PracticeCodeCounts>("/admin/test-bank/access-codes/counts");
+}
+
+export type SupabaseEgress = { remainingGb: number; quotaGb: number; fetchedAt: string };
+
+export function getSupabaseEgress() {
+  return deduplicatedGet<SupabaseEgress>("/admin/dashboard/egress");
+}
+
 export type ContentHubDashboard = {
   summary: {
     resources: number;

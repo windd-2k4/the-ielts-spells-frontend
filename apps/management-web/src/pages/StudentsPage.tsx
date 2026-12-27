@@ -26,6 +26,17 @@ import { ApiMediaImage } from "../components/ApiMediaImage";
 import { apiFetch } from "../lib/api";
 
 const PAGE_SIZE = 15;
+const joinedTimestamp = (student: StudentSummary) => {
+  const value = student.joinedAtTime || student.joinedAt;
+  const timestamp = Date.parse(value || "");
+  return Number.isNaN(timestamp) ? 0 : timestamp;
+};
+const joinedLabel = (student: StudentSummary) => student.joinedAtTime
+  ? new Intl.DateTimeFormat("vi-VN", {
+      timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric",
+      hour: "2-digit", minute: "2-digit", hour12: false,
+    }).format(new Date(student.joinedAtTime))
+  : date(student.joinedAt);
 type ActivityFilter = "all" | "true" | "false";
 type LifecycleFilter = "ALL" | StudentLifecycleStatus;
 type DateRangePreset = "ALL" | "30_DAYS" | "90_DAYS" | "180_DAYS" | "THIS_YEAR" | "CUSTOM";
@@ -117,6 +128,7 @@ export function StudentsPage({ embedded = false }: { embedded?: boolean }) {
         q: deferredQuery.trim(),
         page: String(page),
         size: String(PAGE_SIZE),
+        order: sortOption,
       });
       if (activityFilter !== "all") params.set("active", activityFilter);
       if (lifecycleFilter !== "ALL") params.set("lifecycle", lifecycleFilter);
@@ -134,7 +146,7 @@ export function StudentsPage({ embedded = false }: { embedded?: boolean }) {
     return () => {
       cancelled = true;
     };
-  }, [activityFilter, deferredQuery, lifecycleFilter, page, reloadKey]);
+  }, [activityFilter, deferredQuery, lifecycleFilter, page, reloadKey, sortOption]);
 
   // Client-side date calculation & filtering on current page content
   const rawStudents = pageData?.content ?? [];
@@ -171,8 +183,8 @@ export function StudentsPage({ embedded = false }: { embedded?: boolean }) {
 
     // Apply sorting
     list.sort((a, b) => {
-      if (sortOption === "JOINED_DESC") return (b.joinedAt || "").localeCompare(a.joinedAt || "");
-      if (sortOption === "JOINED_ASC") return (a.joinedAt || "").localeCompare(b.joinedAt || "");
+      if (sortOption === "JOINED_DESC") return joinedTimestamp(b) - joinedTimestamp(a) || a.id.localeCompare(b.id);
+      if (sortOption === "JOINED_ASC") return joinedTimestamp(a) - joinedTimestamp(b) || a.id.localeCompare(b.id);
       if (sortOption === "NAME_ASC") return a.fullName.localeCompare(b.fullName, "vi");
       return 0;
     });
@@ -636,7 +648,7 @@ function StudentRow({ student }: { student: StudentSummary }) {
       <td className="whitespace-nowrap px-4 py-3">
         <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-on-surface">
           <CalendarBlank size={14} className="shrink-0 text-primary/70" />
-          {date(student.joinedAt)}
+          {joinedLabel(student)}
         </span>
       </td>
 
@@ -692,7 +704,7 @@ function StudentCard({ student }: { student: StudentSummary }) {
         <div>
           <span className="block text-[11px] font-semibold text-on-surface-variant">Ngày gia nhập</span>
           <span className="mt-1 flex items-center gap-1 font-semibold text-on-surface">
-            <CalendarBlank size={13} className="text-primary" /> {date(student.joinedAt)}
+            <CalendarBlank size={13} className="text-primary" /> {joinedLabel(student)}
           </span>
         </div>
 

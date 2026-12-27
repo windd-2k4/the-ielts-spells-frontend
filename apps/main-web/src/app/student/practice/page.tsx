@@ -44,6 +44,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { PracticeCoverImage } from "@/features/practice/PracticeCoverImage";
 import { readCachedStudentPreferences } from "@/features/student-hub/studentPortalPreferences";
 import { getAllIntensiveCatalog, getPracticeCatalog, getPracticeCollectionCovers } from "@/features/practice/practiceApi";
+import { PracticeAccessBoundary } from "@/features/practice/PracticeAccessBoundary";
 import { intensiveSessionNumber } from "@/features/practice/intensiveSessions";
 import { questionTypeOption, questionTypesBySkill } from "@/features/practice/questionTypeCatalog";
 import { getReadingAttempt, startOrResumeSelfPractice } from "@/features/reading/readingApi";
@@ -51,7 +52,6 @@ import { getWritingAttempt, startOrResumeWritingSelfPractice } from "@/features/
 import { getSpeakingAttempt, startOrResumeSpeakingSelfPractice } from "@/features/speaking/speakingApi";
 import styles from "./StudentPracticePage.module.css";
 import { apiFetch } from "@/lib/api";
-import type { StudentAccessPlan } from "@ielts/contracts";
 
 const skills = [
   { id: "READING", label: "Reading", icon: BookOpenText },
@@ -60,18 +60,19 @@ const skills = [
   { id: "SPEAKING", label: "Speaking", icon: Microphone },
 ] as const;
 
-const practiceCollections = [
-  { id: "INTENSIVE", title: "Đề Intensive Listening Reading", image: "/images/practice/reading-orbit-book.png", badge: "INTENSIVE" },
-  { id: "FREE", title: "Final Test", image: "/images/practice/listening-orbit-headphones.png", badge: "FINAL TEST" },
-  { id: "VOL", title: "Đề Vol", image: "/images/practice/reading-orbit-book.png", badge: "VOL" },
-] as const;
+const collectionArtwork: Record<string, { image: string; badge: string }> = {
+  INTENSIVE: { image: "/images/practice/reading-orbit-book.png", badge: "INTENSIVE" },
+  FREE: { image: "/images/practice/listening-orbit-headphones.png", badge: "FINAL TEST" },
+  VOL: { image: "/images/practice/reading-orbit-book.png", badge: "VOL" },
+};
+const customCollectionArtwork = { image: "/images/practice/reading-orbit-book.png", badge: "BỘ ĐỀ" };
 
 type PracticePlayerMode = "PRACTICE" | "EXAM" | "AI_EXAMINER";
 
-const AI_EXAMINER_ENABLED = process.env.NEXT_PUBLIC_AI_SPEAKING_EXAMINER_ENABLED === "true";
-const AI_EXAMINER_PART_2_ENABLED = process.env.NEXT_PUBLIC_AI_SPEAKING_PART_2_ENABLED === "true";
-const AI_EXAMINER_PART_3_ENABLED = process.env.NEXT_PUBLIC_AI_SPEAKING_PART_3_ENABLED === "true";
-const AI_EXAMINER_FORECAST_ENABLED = process.env.NEXT_PUBLIC_AI_SPEAKING_FORECAST_ENABLED === "true";
+const AI_EXAMINER_ENABLED = false;
+const AI_EXAMINER_PART_2_ENABLED = false;
+const AI_EXAMINER_PART_3_ENABLED = false;
+const AI_EXAMINER_FORECAST_ENABLED = false;
 
 function requestedSpeakingVariant(value: string | null): SpeakingSessionVariant {
   return value === "PART_1" || value === "PART_2" || value === "PART_3" ? value : "FULL_MOCK";
@@ -145,7 +146,11 @@ export default function StudentPracticePage() {
 function PracticeRoute() {
   const searchParams = useSearchParams();
   const skillParam = searchParams.get("skill");
-  return isSkill(skillParam) ? <PracticeCatalog skill={skillParam} /> : <PracticeLanding />;
+  if (!isSkill(skillParam)) return <PracticeLanding />;
+  if (skillParam === "READING" || skillParam === "LISTENING") {
+    return <PracticeAccessBoundary skill={skillParam}><PracticeCatalog skill={skillParam} /></PracticeAccessBoundary>;
+  }
+  return <PracticeCatalog skill={skillParam} />;
 }
 
 const landingDetails = {
@@ -347,7 +352,8 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
   const questionTypesKey = catalogQuestionTypes.join(",");
   const query = searchParams.get("q") ?? "";
   const collectionParam = searchParams.get("collection");
-  const collection = collectionParam === "INTENSIVE" || collectionParam === "FREE" || collectionParam === "VOL" ? collectionParam : null;
+  const collection = collectionParam && /^[A-Z0-9_]{2,16}$/.test(collectionParam) && collectionParam !== "ALL_TESTS"
+    ? collectionParam : null;
   const sessionParam = searchParams.get("session");
   const selectedSession = collection === "INTENSIVE" && sessionParam !== null && /^\d{1,2}$/.test(sessionParam)
     ? Number(sessionParam) : null;
@@ -363,12 +369,16 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [collectionCovers, setCollectionCovers] = useState<TestCollectionCover[]>([]);
+  const practiceCollections = collectionCovers.map((item) => ({
+    id: item.collection, title: item.label, ...(collectionArtwork[item.collection] ?? customCollectionArtwork),
+  }));
   const [collectionCoverError, setCollectionCoverError] = useState("");
   const [startingId, setStartingId] = useState("");
   const [resumePrompt, setResumePrompt] = useState<ResumePrompt | null>(null);
   const [resumeError, setResumeError] = useState("");
   const [modePrompt, setModePrompt] = useState<{ item: StudentPracticeCatalogItem } | null>(null);
   const [selectedMode, setSelectedMode] = useState<PracticePlayerMode>("PRACTICE");
+  const [selectedDuration, setSelectedDuration] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(true);
   const [speakingMenuOpen, setSpeakingMenuOpen] = useState(false);
   const speakingMenuRef = useRef<HTMLDivElement>(null);
@@ -414,7 +424,7 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
     let active = true;
     void getPracticeCollectionCovers()
       .then((covers) => { if (active) { setCollectionCovers(covers); setCollectionCoverError(""); } })
-      .catch(() => { if (active) setCollectionCoverError("Không tải được ảnh riêng của bộ đề. Đang hiển thị ảnh mặc định."); });
+      .catch(() => { if (active) setCollectionCoverError("Không tải được danh sách bộ đề. Vui lòng tải lại trang."); });
     return () => { active = false; };
   }, [hasCollections]);
 
@@ -476,7 +486,7 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
     updateParams({ questionTypes: next.length ? next.join(",") : null });
   }
 
-  async function start(item: StudentPracticeCatalogItem, mode: PracticePlayerMode = "PRACTICE") {
+  async function start(item: StudentPracticeCatalogItem, mode: PracticePlayerMode = "PRACTICE", durationMinutes?: number) {
     const isReady = item.deliveryReady || item.skill === "SPEAKING";
     if (!isReady) return;
     const skillPath = item.skill.toLowerCase();
@@ -490,18 +500,7 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
         router.push(`/student/${skillPath}/attempts/${attempt.attemptId}?mode=exam`);
         return;
       }
-      if (mode === "AI_EXAMINER") {
-        const access = await apiFetch<StudentAccessPlan>("/student/access-plan");
-        if (access.plan !== "PRO") { router.push("/student/plans?feature=examiner"); return; }
-        if (!access.features.SPEAKING_EXAMINER.available && !item.activeAttemptId) throw new Error("Bạn đã dùng hết lượt AI Speaking Examiner trong tuần. Xem quỹ lượt tại Gói học tập.");
-      }
       if (item.activeAttemptId) {
-        if (item.skill === "SPEAKING" && mode === "AI_EXAMINER") {
-          localStorage.setItem(`ielts_speaking_mode_${item.activeAttemptId}`, "ai_examiner");
-          localStorage.setItem(`ielts_speaking_variant_${item.activeAttemptId}`, selectedVariant);
-          router.push(`/student/speaking/attempts/${item.activeAttemptId}/examiner?variant=${selectedVariant}`);
-          return;
-        }
         const attempt = item.skill === "WRITING"
           ? await getWritingAttempt(item.activeAttemptId)
           : item.skill === "SPEAKING"
@@ -520,7 +519,7 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
       const isExam = effectiveMode === "EXAM";
       const querySuffix = isExam ? "?mode=exam" : "";
       if (item.skill === "WRITING") {
-        const attempt = await startOrResumeWritingSelfPractice(item.testVersionId);
+        const attempt = await startOrResumeWritingSelfPractice(item.testVersionId, false, isExam ? undefined : durationMinutes);
         if (typeof window !== "undefined") {
           localStorage.setItem(`ielts_attempt_mode_${attempt.attemptId}`, isExam ? "exam" : "practice");
           localStorage.setItem(`ielts_test_mode_${item.testVersionId}`, isExam ? "exam" : "practice");
@@ -529,14 +528,11 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
       } else if (item.skill === "SPEAKING") {
         const attempt = await startOrResumeSpeakingSelfPractice(item.testVersionId);
         if (typeof window !== "undefined") {
-          localStorage.setItem(`ielts_speaking_mode_${attempt.attemptId}`, effectiveMode === "AI_EXAMINER" ? "ai_examiner" : "fixed_practice");
-          if (effectiveMode === "AI_EXAMINER") localStorage.setItem(`ielts_speaking_variant_${attempt.attemptId}`, selectedVariant);
+          localStorage.setItem(`ielts_speaking_mode_${attempt.attemptId}`, "fixed_practice");
         }
-        router.push(effectiveMode === "AI_EXAMINER"
-          ? `/student/speaking/attempts/${attempt.attemptId}/examiner?variant=${selectedVariant}`
-          : `/student/speaking/attempts/${attempt.attemptId}`);
+        router.push(`/student/speaking/attempts/${attempt.attemptId}`);
       } else {
-        const attempt = await startOrResumeSelfPractice(item.testVersionId, item.skill);
+        const attempt = await startOrResumeSelfPractice(item.testVersionId, item.skill, false, isExam ? undefined : durationMinutes);
         if (typeof window !== "undefined") {
           localStorage.setItem(`ielts_attempt_mode_${attempt.attemptId}`, isExam ? "exam" : "practice");
           localStorage.setItem(`ielts_test_mode_${item.testVersionId}`, isExam ? "exam" : "practice");
@@ -579,9 +575,7 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
         }
       }
       setResumePrompt(null);
-      router.push(item.skill === "SPEAKING" && speakingMode === "ai_examiner"
-        ? `/student/speaking/attempts/${attempt.attemptId}/examiner?variant=${localStorage.getItem(`ielts_speaking_variant_${resumePrompt.attemptId}`) || "FULL_MOCK"}`
-        : `/student/${skillPath}/attempts/${attempt.attemptId}${querySuffix}`);
+      router.push(`/student/${skillPath}/attempts/${attempt.attemptId}${querySuffix}`);
     } catch (failure) {
       setResumeError(failure instanceof Error ? failure.message : "Không thể làm lại đề này.");
     } finally {
@@ -877,14 +871,15 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
           {showCollectionCards ? (
             <>
             {collectionCoverError ? <p role="alert" className={styles.error}>{collectionCoverError}</p> : null}
+            {!collectionCoverError && practiceCollections.length === 0 ? <p className={styles.empty}>Đang tải bộ đề...</p> : null}
             <div className={styles.catalog} aria-label="Các bộ đề">
               {practiceCollections.map((entry) => (
                 <Link key={entry.id} href={`${pathname}?skill=${skill}&collection=${entry.id}`}
                   className={`${styles.card} ${styles.collectionCard}`}>
-                  <span className={`${styles.collectionArt} ${styles[`collectionArt${entry.id}`]}`}>
+                  <span className={`${styles.collectionArt} ${styles[`collectionArt${entry.id}`] ?? ""}`}>
                     <Image src={entry.image} alt="" width={400} height={300} className={styles.collectionImage} sizes="(max-width: 820px) 100vw, 25vw" />
                     {collectionCovers.find((cover) => cover.collection === entry.id)?.imageUrl ? (
-                      <PracticeCoverImage framed fileUrl={collectionCovers.find((cover) => cover.collection === entry.id)!.imageUrl}
+                      <PracticeCoverImage framed fileUrl={collectionCovers.find((cover) => cover.collection === entry.id)?.imageUrl ?? ""}
                         alt="" className={styles.collectionCustomImage} />
                     ) : null}
                     <span className={styles.collectionBadge}>{entry.badge}</span>
@@ -929,6 +924,7 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
                       void start(clickedItem, "PRACTICE");
                     } else {
                       setSelectedMode("PRACTICE");
+                      setSelectedDuration("");
                       setModePrompt({ item: clickedItem });
                     }
                   }}
@@ -956,11 +952,6 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
             const speakingMode = typeof window !== "undefined"
               ? localStorage.getItem(`ielts_speaking_mode_${resumePrompt.attemptId}`)
               : null;
-            if (resumePrompt.item.skill === "SPEAKING" && speakingMode === "ai_examiner") {
-              const variant = localStorage.getItem(`ielts_speaking_variant_${resumePrompt.attemptId}`) || "FULL_MOCK";
-              router.push(`/student/speaking/attempts/${resumePrompt.attemptId}/examiner?variant=${variant}`);
-              return;
-            }
             let modeSuffix = "";
             if (typeof window !== "undefined") {
               const savedMode = localStorage.getItem(`ielts_attempt_mode_${resumePrompt.attemptId}`) || localStorage.getItem(`ielts_test_mode_${resumePrompt.item.testVersionId}`);
@@ -977,12 +968,14 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
         <ModeSelectionDialog
           prompt={modePrompt}
           selectedMode={selectedMode}
+          selectedDuration={selectedDuration}
           onSelectMode={setSelectedMode}
+          onSelectDuration={setSelectedDuration}
           onClose={() => setModePrompt(null)}
           onSubmit={() => {
             const target = modePrompt.item;
             setModePrompt(null);
-            void start(target, selectedMode);
+            void start(target, selectedMode, selectedDuration ? Number(selectedDuration) : undefined);
           }}
           busy={startingId === modePrompt.item.testVersionId}
         />
@@ -1139,14 +1132,18 @@ function AiExaminerPreviewMockup() {
 function ModeSelectionDialog({
   prompt,
   selectedMode,
+  selectedDuration,
   onSelectMode,
+  onSelectDuration,
   onClose,
   onSubmit,
   busy,
 }: {
   prompt: { item: StudentPracticeCatalogItem };
   selectedMode: PracticePlayerMode;
+  selectedDuration: string;
   onSelectMode: (mode: PracticePlayerMode) => void;
+  onSelectDuration: (minutes: string) => void;
   onClose: () => void;
   onSubmit: () => void;
   busy: boolean;
@@ -1252,6 +1249,19 @@ function ModeSelectionDialog({
           <p className={styles.modeCardDesc}>Phỏng vấn ba phần bằng giọng nói, tự lưu tiến trình.</p>
         </div> : null}
       </div>
+
+      {selectedMode === "PRACTICE" && ["READING", "LISTENING", "WRITING"].includes(prompt.item.skill) ? (
+        <div className={styles.practiceDurationField}>
+          <label htmlFor="practice-duration">Thời gian làm bài</label>
+          <select id="practice-duration" value={selectedDuration} onChange={(event) => onSelectDuration(event.target.value)}>
+            <option value="">Theo đề ({prompt.item.durationMinutes} phút)</option>
+            {Array.from({ length: 24 }, (_, index) => (index + 1) * 5).map((minutes) => (
+              <option key={minutes} value={minutes}>{minutes} phút</option>
+            ))}
+          </select>
+          <p>Đồng hồ luyện tập tạm dừng khi bạn rời bài. Hết giờ, bài sẽ được nộp tự động.</p>
+        </div>
+      ) : null}
 
       {selectedMode === "AI_EXAMINER" && <PlanFeatureLink feature="examiner" />}
       <button

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BookOpen, Microphone, SpinnerGap } from "@phosphor-icons/react";
 import { apiMediaUrl, revokeMediaUrl } from "@/lib/api";
 
@@ -24,6 +24,24 @@ export function CourseCoverMediaImage({
   const [objectUrl, setObjectUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(Boolean(coverImageUrl));
   const [hasError, setHasError] = useState(false);
+  const [nearViewport, setNearViewport] = useState(false);
+  const hostRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host || !coverImageUrl) return;
+    if (typeof IntersectionObserver === "undefined") {
+      setNearViewport(true);
+      return;
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      setNearViewport(true);
+      observer.disconnect();
+    }, { rootMargin: "220px 0px" });
+    observer.observe(host);
+    return () => observer.disconnect();
+  }, [coverImageUrl]);
 
   useEffect(() => {
     if (!coverImageUrl) {
@@ -32,6 +50,7 @@ export function CourseCoverMediaImage({
       setHasError(false);
       return;
     }
+    if (!nearViewport) return;
 
     let active = true;
     let nextObjectUrl = "";
@@ -57,7 +76,7 @@ export function CourseCoverMediaImage({
         revokeMediaUrl(nextObjectUrl);
       }
     };
-  }, [coverImageUrl]);
+  }, [coverImageUrl, nearViewport]);
 
   const isLR =
     skillPair === "LISTENING_READING" ||
@@ -66,7 +85,7 @@ export function CourseCoverMediaImage({
   // If we have a successfully loaded object URL and no error, render the actual cover image
   if (objectUrl && !hasError) {
     return (
-      <div className={`relative overflow-hidden ${className}`}>
+      <div ref={hostRef} className={`relative overflow-hidden ${className}`}>
         <img
           src={objectUrl}
           alt={coverImageAltText || `Ảnh minh họa khóa học ${courseName}`}
@@ -81,6 +100,7 @@ export function CourseCoverMediaImage({
   if (loading) {
     return (
       <div
+        ref={hostRef}
         className={`relative flex items-center justify-center overflow-hidden animate-pulse ${
           isLR ? "bg-[#FDF2F4]" : "bg-[#F6EEFD]"
         } ${className}`}
@@ -99,6 +119,7 @@ export function CourseCoverMediaImage({
   // render the exact skill placeholder matching the management web design!
   return (
     <div
+      ref={hostRef}
       className={`relative flex items-center justify-center overflow-hidden select-none ${
         isLR ? "bg-[#FDF2F4]" : "bg-[#F6EEFD]"
       } ${className}`}

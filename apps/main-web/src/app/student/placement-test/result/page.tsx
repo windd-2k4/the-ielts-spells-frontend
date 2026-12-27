@@ -9,7 +9,6 @@ import {
   BookOpenText, Headphones, PencilLine, Microphone, CalendarCheck, ClockCountdown,
   CheckCircle,
   CircleNotch,
-  Compass,
   MagnifyingGlass,
   ShareNetwork,
   Warning,
@@ -20,11 +19,9 @@ import type {
   SkillReportSection,
   StudentPlacementTestRecord,
 } from "@/features/placement-test/placementTestTypes";
-import { PlacementReadingRoadmap } from "@/features/placement-test/PlacementReadingRoadmap";
 import styles from "./PlacementResultPage.module.css";
 
 import Link from "next/link";
-import { MistakeGroups } from "./MistakeGroups";
 
 const skillIcons = [BookOpenText, Headphones, PencilLine, Microphone];
 
@@ -55,7 +52,7 @@ function ExamCountdown({ date }: { date?: string | null }) {
   </strong>;
 }
 
-type ReportStep = "result" | "diagnosis" | "roadmap";
+type ReportStep = "result" | "diagnosis";
 
 export default function PlacementResultPage() {
   const router = useRouter();
@@ -198,7 +195,6 @@ export default function PlacementResultPage() {
                 [
                   ["result", "1", "Kết quả", ChartBar],
                   ["diagnosis", "2", "Chẩn đoán", MagnifyingGlass],
-                  ["roadmap", "3", "Lộ trình", Compass],
                 ] as const
               ).map(([id, num, label, StepIcon]) => (
                 <button
@@ -502,8 +498,6 @@ export default function PlacementResultPage() {
                         </section>
                       </div>
 
-                      {review && (skill === "reading" || skill === "listening") &&
-                        <MistakeGroups key={review} skill={skill} attemptId={attempt!} review={review} />}
                       <div className={styles.criteriaGrid}>
                         {activeSection.data.criteriaAnalysis.map((item) => (
                           <article key={item.criterion} className={styles.criterionCard} data-priority={item.badge === "Sai nhiều nhất"}>
@@ -547,18 +541,6 @@ export default function PlacementResultPage() {
               )}
 
               <div className={styles.bottomBar}>
-                <div className={styles.bottomNote}>
-                  <img
-                    src="/images/spellie-v2/spellie_owl_reading.webp"
-                    width="38"
-                    height="38"
-                    alt=""
-                  />
-                  <div>
-                    <strong>Học dựa trên kết quả thực tế</strong>
-                    <span>Lộ trình hiện áp dụng cho Reading.</span>
-                  </div>
-                </div>
                 <div className={styles.navBtns}>
                   <button
                     type="button"
@@ -568,37 +550,11 @@ export default function PlacementResultPage() {
                     <ArrowLeft size={14} weight="bold" />
                     <span>Kết quả</span>
                   </button>
-                  <button
-                    type="button"
-                    className={styles.primaryCta}
-                    onClick={() => setStep("roadmap")}
-                  >
-                    <span>Xem lộ trình</span>
-                    <ArrowRight size={15} weight="bold" />
-                  </button>
                 </div>
               </div>
             </div>
           )}
 
-          {step === "roadmap" && (
-            <div className={styles.diagWrap}>
-              <PlacementReadingRoadmap />
-              <div className={styles.bottomBar}>
-                <span className={styles.reportSubtitle}>
-                  Bạn có thể quay lại xem chẩn đoán hoặc bắt đầu bài luyện ngay.
-                </span>
-                <button
-                  type="button"
-                  className={styles.secondaryCta}
-                  onClick={() => setStep("diagnosis")}
-                >
-                  <ArrowLeft size={14} weight="bold" />
-                  <span>Chẩn đoán</span>
-                </button>
-              </div>
-            </div>
-          )}
         </main>
       </div>
     </div>

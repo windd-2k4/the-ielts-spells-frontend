@@ -1,14 +1,15 @@
 import { SpinnerGap, WarningCircle } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
-import { apiMediaUrl, revokeMediaUrl } from "../../lib/api";
+import { apiImageUrl, revokeMediaUrl } from "../../lib/api";
 
 type Props = {
   fileUrl: string;
   alt: string;
   className?: string;
+  framed?: boolean;
 };
 
-export default function AuthenticatedMediaImage({ fileUrl, alt, className = "" }: Props) {
+export default function AuthenticatedMediaImage({ fileUrl, alt, className = "", framed = false }: Props) {
   const [objectUrl, setObjectUrl] = useState("");
   const [failed, setFailed] = useState(false);
 
@@ -18,7 +19,7 @@ export default function AuthenticatedMediaImage({ fileUrl, alt, className = "" }
     setObjectUrl("");
     setFailed(false);
 
-    void apiMediaUrl(fileUrl)
+    void apiImageUrl(fileUrl)
       .then((url) => {
         if (!active) return;
         nextObjectUrl = url;
@@ -52,5 +53,13 @@ export default function AuthenticatedMediaImage({ fileUrl, alt, className = "" }
     );
   }
 
-  return <img src={objectUrl} alt={alt} className={className} />;
+  if (framed) {
+    return (
+      <span className={className}>
+        <img src={objectUrl} alt="" aria-hidden="true" className="absolute inset-0 h-full w-full scale-110 object-cover opacity-50 blur-xl" />
+        <img src={objectUrl} alt={alt} onError={() => setFailed(true)} className="relative h-full w-full object-contain p-3" />
+      </span>
+    );
+  }
+  return <img src={objectUrl} alt={alt} onError={() => setFailed(true)} className={className} />;
 }

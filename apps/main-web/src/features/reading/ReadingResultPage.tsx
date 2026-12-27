@@ -23,7 +23,6 @@ import { calculateRawToBand } from "@/features/placement-test/placementTestApi";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { StudentSessionGate } from "@/features/student-auth/StudentSessionGate";
-import { AdaptivePracticeOutcome } from "@/features/adaptive-learning/AdaptivePracticeOutcome";
 import { ReadingStatePanel } from "./ReadingStatePanel";
 import { StudentPageHeader } from "./StudentPageHeader";
 import {
@@ -435,7 +434,6 @@ function ReadingResultContent({
             </div>
           </section>
 
-          {skillPath === "reading" && <AdaptivePracticeOutcome attemptId={attemptId} />}
           {isAssignedAttempt && (progressLoading || progressTask) ? (
             <section className="relative overflow-hidden rounded-2xl border border-[#E8D5DC] dark:border-[var(--student-border)] bg-[var(--student-surface)] p-5 shadow-[0_12px_32px_rgba(136,68,88,0.08)]" aria-label="Báo cáo sau bài làm">
               <span className="absolute inset-y-0 left-0 w-1.5 bg-[#D96E91]" aria-hidden="true" />

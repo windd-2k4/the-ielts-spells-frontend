@@ -15,7 +15,7 @@ import {
   Target,
   WarningCircle,
 } from "@phosphor-icons/react";
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useStudentPortal } from "@/features/student-hub/StudentPortalProvider";
 import { useStudentSession } from "@/features/student-auth/StudentSessionProvider";
 import {
@@ -28,7 +28,6 @@ import { StudentSpellieHero } from "@/features/student-hub/StudentSpellieHero";
 import styles from "@/features/student-hub/StudentLearningOverview.module.css";
 
 const weekdays = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
-const AI_EXAMINER_ENABLED = process.env.NEXT_PUBLIC_AI_SPEAKING_EXAMINER_ENABLED === "true";
 
 function dateKey(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -81,6 +80,11 @@ export default function StudentDashboardPage() {
   const [selectedMonthDate, setSelectedMonthDate] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1));
   const [selectedDate, setSelectedDate] = useState(() => new Date(today.getFullYear(), today.getMonth(), today.getDate()));
   const [activity, setActivity] = useState<StudentPortalDailyActivity[]>([]);
+  const requestedActivityMonths = useRef(new Set<string>());
+
+  useEffect(() => {
+    requestedActivityMonths.current.clear();
+  }, [session?.user.id]);
 
   // Sync initial activity data from portal overview
   useEffect(() => {
@@ -89,22 +93,22 @@ export default function StudentDashboardPage() {
     }
   }, [data?.activityCalendar]);
 
-  // Fetch the visible month plus its neighbours so boundary weeks stay complete.
+  // The overview already includes recent activity; fetch only months the learner navigates to.
   useEffect(() => {
+    const month = monthKey(selectedMonthDate);
+    const currentMonth = monthKey(new Date());
+    if (month === currentMonth || requestedActivityMonths.current.has(month)) return;
+    requestedActivityMonths.current.add(month);
     const controller = new AbortController();
-    const monthDates = [-1, 0, 1].map((offset) => (
-      new Date(selectedMonthDate.getFullYear(), selectedMonthDate.getMonth() + offset, 1)
-    ));
-    const requestedMonths = monthDates.map(monthKey);
-
-    void Promise.all(requestedMonths.map((month) => getStudentPortalActivity(month, controller.signal)))
-      .then((pages) => {
+    void getStudentPortalActivity(month, controller.signal)
+      .then((page) => {
         setActivity((current) => [
-          ...current.filter((item) => !requestedMonths.some((month) => item.activityDate.startsWith(month))),
-          ...pages.flat(),
+          ...current.filter((item) => !item.activityDate.startsWith(month)),
+          ...page,
         ]);
       })
       .catch(() => {
+        requestedActivityMonths.current.delete(month);
         // keep existing activity on error
       });
 
@@ -215,7 +219,6 @@ export default function StudentDashboardPage() {
                   ? "/student/reading"
                   : "/student/practice"}
               hasAssignment={pendingAssignmentCount > 0}
-              showSpeakingAction={AI_EXAMINER_ENABLED}
               celebrating={hasCompletedGoal}
             />
 

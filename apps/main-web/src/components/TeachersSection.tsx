@@ -14,6 +14,7 @@ interface Teacher {
   subScore: string;
   avatar: string;
   profileImage: string;
+  avatarFromPoster?: boolean;
 }
 
 const TEACHERS: Teacher[] = [
@@ -45,13 +46,34 @@ const TEACHERS: Teacher[] = [
     profileImage: "/Profile%20gi%C3%A1o%20vi%C3%AAn/Profile%20gi%C3%A1o%20vi%C3%AAn/HP.png",
   },
   {
-    id: "phuong-thanh",
-    name: "Ms. Phương Thanh",
+    id: "quynh-giao",
+    name: "Ms. Quỳnh Giao",
+    role: "Giáo viên",
+    score: "IELTS 8.5",
+    subScore: "8.0 Speaking",
+    avatar: "/teachers-profiles/QG.png",
+    profileImage: "/teachers-profiles/QG.png",
+    avatarFromPoster: true,
+  },
+  {
+    id: "nhi",
+    name: "Ms. Nhi",
     role: "Giáo viên",
     score: "IELTS 8.0",
-    subScore: "8.0 Writing",
-    avatar: "/Profile%20gi%C3%A1o%20vi%C3%AAn/Profile%20Image/ThanhProfile.jpg",
-    profileImage: "/Profile%20gi%C3%A1o%20vi%C3%AAn/Profile%20gi%C3%A1o%20vi%C3%AAn/PT.png",
+    subScore: "9.0 Reading - 8.5 Listening",
+    avatar: "/teachers-profiles/Nhi.png",
+    profileImage: "/teachers-profiles/Nhi.png",
+    avatarFromPoster: true,
+  },
+  {
+    id: "lap-chan",
+    name: "Mr. Lập Chấn",
+    role: "Giáo viên",
+    score: "IELTS 8.5",
+    subScore: "9.0 L-R - 8.0 S-W",
+    avatar: "/teachers-profiles/LC.png",
+    profileImage: "/teachers-profiles/LC.png",
+    avatarFromPoster: true,
   },
 ];
 
@@ -124,17 +146,34 @@ export default function TeachersSection() {
 
                     {/* Circle Avatar (From Profile Image folder) */}
                     <div
-                      className={`w-16 h-16 sm:w-20 sm:h-20 rounded-full overflow-hidden border-2 mb-3 shadow-md shrink-0 transition-transform group-hover:scale-105 ${
+                      className={`relative w-16 h-16 sm:w-20 sm:h-20 rounded-full overflow-hidden border-2 mb-3 shadow-md shrink-0 transition-transform group-hover:scale-105 ${
                         isSelected ? "border-[#894C5B]" : "border-[#F5C842]"
                       }`}
                     >
-                      <img
-                        data-cms-path={`teachers.items.${teacher.id}.mediaPath`}
-                        data-cms-label="Ảnh đại diện"
-                        src={teacher.avatar}
-                        alt={teacher.name}
-                        className="w-full h-full object-cover object-top"
-                      />
+                      {teacher.avatarFromPoster ? (
+                        <img
+                          data-cms-path={`teachers.items.${teacher.id}.mediaPath`}
+                          data-cms-label="Ảnh đại diện"
+                          src={teacher.avatar}
+                          alt={teacher.name}
+                          loading="lazy"
+                          className="absolute h-auto"
+                          style={{ width: "450%", maxWidth: "none", left: "-70%", top: teacher.id === "lap-chan" ? "-180%" : "-205%" }}
+                        />
+                      ) : teacher.avatar ? (
+                        <img
+                          data-cms-path={`teachers.items.${teacher.id}.mediaPath`}
+                          data-cms-label="Ảnh đại diện"
+                          src={teacher.avatar}
+                          alt={teacher.name}
+                          loading="lazy"
+                          className="w-full h-full object-cover object-top"
+                        />
+                      ) : (
+                        <span className="w-full h-full flex items-center justify-center bg-[#F7E5EA] text-[#894C5B] text-xl font-bold" aria-hidden="true">
+                          {teacher.name.split(" ").slice(-2).map(part => part[0]).join("")}
+                        </span>
+                      )}
                     </div>
 
                     {/* Info */}
@@ -164,7 +203,7 @@ export default function TeachersSection() {
               <ul className="space-y-2.5 text-xs text-[#1E1B18] font-medium leading-relaxed">
                 <li className="flex items-start gap-2">
                   <CheckCircle size={16} weight="fill" className="text-[#F5C842] shrink-0 mt-0.5" />
-                  <span>100% Giảng viên đạt IELTS 8.0 - 8.5+ Overall &amp; chứng chỉ sư phạm chuẩn</span>
+                  <span>Giảng viên đạt IELTS 8.0 - 8.5 Overall và có kinh nghiệm giảng dạy</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <CheckCircle size={16} weight="fill" className="text-[#F5C842] shrink-0 mt-0.5" />

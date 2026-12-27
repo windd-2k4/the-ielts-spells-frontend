@@ -191,6 +191,10 @@ export interface StudentCourseAssignment {
 
 let pendingOverview: Promise<StudentPortalOverview> | null = null;
 
+export function recordStudentVisit() {
+  return apiFetch<void>("/student/portal/visit", { method: "POST" });
+}
+
 export function getStudentPortalOverview() {
   if (pendingOverview) return pendingOverview;
   const request = apiFetch<StudentPortalOverview>("/student/portal/overview").finally(() => {

@@ -1,4 +1,4 @@
-import { ArrowLeft, CalendarBlank, ClipboardText, Sparkle, UserCircle } from "@phosphor-icons/react";
+import { ArrowLeft, BookOpenText, ClipboardText, UserCircle } from "@phosphor-icons/react";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import type { Course, Enrollment, Page, Reservation, StudentDetail, StudentLearningInsights as LearningInsights, Transfer } from "../academic-types";
@@ -7,8 +7,8 @@ import { useAuth } from "../auth/AuthContext";
 import StudentProfileDetail from "../components/enrollment/StudentProfileDetail";
 import StudentLearningInsights from "../components/student/StudentLearningInsights";
 import StudentAccessPanel from "../components/student/StudentAccessPanel";
-import StudentAdaptiveLearning from "../components/student/StudentAdaptiveLearning";
 import AcademicHistoryView from "../components/student/academic-history/AcademicHistoryView";
+import StudentStudyActivity from "../components/student/StudentStudyActivity";
 
 export function StudentDetailPage() {
   const { studentId = "" } = useParams();
@@ -27,7 +27,8 @@ export function StudentDetailPage() {
   const [insightsError, setInsightsError] = useState("");
 
   // Tab layout state
-  const [activeTab, setActiveTab] = useState<"profile" | "learning" | "history" | "access" | "adaptive">("profile");
+  const [activeTab, setActiveTab] = useState<"profile" | "learning" | "study" | "history" | "access">("profile");
+  const [openedStudyFor, setOpenedStudyFor] = useState<string | null>(null);
 
   useEffect(() => {
     if (searchParams.get("tab") === "access" && canManageAccess) setActiveTab("access");
@@ -115,31 +116,20 @@ export function StudentDetailPage() {
             <ClipboardText size={18} /> Danh sách bài làm
           </button>
           <button
-            onClick={() => setActiveTab("history")}
+            onClick={() => { setOpenedStudyFor(studentId); setActiveTab("study"); }}
             className={`flex min-h-11 items-center gap-2 whitespace-nowrap rounded-xl px-4 py-2.5 text-sm font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 ${
-              activeTab === "history"
+              activeTab === "study"
                 ? "bg-[#F3E6EB] text-[#8B3F56] shadow-[inset_0_-2px_0_#8B3F56]"
                 : "text-on-surface-variant hover:text-primary hover:bg-primary-container/10"
             }`}
           >
-            <CalendarBlank size={18} /> Lịch sử học vụ &amp; Khóa học
-            {enrollments.length > 0 && (
-              <span
-                className={`ml-1 px-2 py-0.5 text-xs rounded-full font-black ${
-                  activeTab === "history" ? "bg-white text-[#8B3F56]" : "bg-primary-container/30 text-primary"
-                }`}
-              >
-                {enrollments.length}
-              </span>
-            )}
+            <BookOpenText size={18} /> Sổ từ vựng & tần suất học
           </button>
-          {roles.includes("admin") && <button type="button" onClick={() => setActiveTab("access")} className={`min-h-11 whitespace-nowrap rounded-xl px-4 text-sm font-bold ${activeTab === "access" ? "bg-primary-container/25 text-primary" : "text-on-surface-variant"}`}>Gói & quyền AI</button>}
-          <button type="button" aria-pressed={activeTab === "adaptive"} onClick={() => setActiveTab("adaptive")} className={`flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-4 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 ${activeTab === "adaptive" ? "bg-primary-container/25 text-primary" : "text-on-surface-variant hover:bg-primary-container/10"}`}><Sparkle size={18} />Học tập thích ứng</button>
         </nav>
       </div>
 
       {activeTab === "access" && roles.includes("admin") && <StudentAccessPanel key={studentId} studentId={studentId} />}
-      {activeTab === "adaptive" && <StudentAdaptiveLearning key={studentId} studentId={studentId} canManage={roles.includes("admin")} />}
+      {openedStudyFor === studentId && <div hidden={activeTab !== "study"}><StudentStudyActivity key={studentId} studentId={studentId} /></div>}
       {/* Tab Content 1: Overview & Skill Radar Profile */}
       {activeTab === "profile" && (
         <StudentProfileDetail

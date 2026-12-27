@@ -996,3 +996,4 @@ export type * from "./ai-conversations";
 export type * from "./tutor-adaptive";
 export type * from "./tutor-tools";
 export type * from "./practice-collections";
+export type * from "./practice-access";

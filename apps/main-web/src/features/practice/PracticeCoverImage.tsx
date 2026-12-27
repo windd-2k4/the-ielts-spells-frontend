@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { apiMediaUrl, revokeMediaUrl } from "@/lib/api";
 
 interface Props {
@@ -13,8 +13,27 @@ interface Props {
 export function PracticeCoverImage({ fileUrl, alt, className = "", framed = false }: Props) {
   const [objectUrl, setObjectUrl] = useState("");
   const [failed, setFailed] = useState(false);
+  const [nearViewport, setNearViewport] = useState(false);
+  const hostRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    if (typeof IntersectionObserver === "undefined") {
+      setNearViewport(true);
+      return;
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      setNearViewport(true);
+      observer.disconnect();
+    }, { rootMargin: "220px 0px" });
+    observer.observe(host);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!nearViewport) return;
     let active = true;
     let createdUrl = "";
     setObjectUrl("");
@@ -32,9 +51,10 @@ export function PracticeCoverImage({ fileUrl, alt, className = "", framed = fals
       active = false;
       if (createdUrl) revokeMediaUrl(createdUrl);
     };
-  }, [fileUrl]);
+  }, [fileUrl, nearViewport]);
 
-  if (failed || !objectUrl) return null;
+  if (failed) return null;
+  if (!objectUrl) return <span ref={hostRef} className={framed ? className : `block ${className}`} aria-hidden="true" />;
   if (framed) {
     return (
       <span className={className}>
@@ -43,5 +63,5 @@ export function PracticeCoverImage({ fileUrl, alt, className = "", framed = fals
       </span>
     );
   }
-  return <img src={objectUrl} alt={alt} className={className} />;
+  return <span ref={hostRef} className={`block ${className}`}><img src={objectUrl} alt={alt} className="h-full w-full object-cover" loading="lazy" /></span>;
 }

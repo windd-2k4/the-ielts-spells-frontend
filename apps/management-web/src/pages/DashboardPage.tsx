@@ -1,22 +1,24 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowClockwise,
-  ArrowUpRight,
   BookOpenText,
-  ChalkboardTeacher,
   CheckCircle,
   Exam,
   Files,
-  Gauge,
+  Key,
   NotePencil,
   Users,
   WarningCircle,
 } from "@phosphor-icons/react";
+import MetricCard from "../components/dashboard/MetricCard";
+import EgressCard from "../components/dashboard/EgressCard";
 import SystemAnalyticsCharts from "../components/dashboard/SystemAnalyticsCharts";
 import {
   getAdminDashboard,
   getContentHubDashboard,
+  getPracticeCodeCounts,
+  type PracticeCodeCounts,
   type AdminDashboard,
   type ContentHubDashboard,
 } from "../lib/dashboard-api";
@@ -24,6 +26,9 @@ import {
 export function DashboardPage() {
   const [dashboard, setDashboard] = useState<AdminDashboard | null>(null);
   const [contentHub, setContentHub] = useState<ContentHubDashboard | null>(null);
+  const [codes, setCodes] = useState<PracticeCodeCounts | null>(null);
+  const requestId = useRef(0);
+  const [egressRefresh, setEgressRefresh] = useState(0);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
@@ -32,23 +37,30 @@ export function DashboardPage() {
   const [selectedCourseId, setSelectedCourseId] = useState("");
 
   const load = useCallback(async (manual = false) => {
+    const current = ++requestId.current;
+    if (manual) setEgressRefresh((value) => value + 1);
     manual ? setRefreshing(true) : setLoading(true);
     setError("");
-    setContentError(false);
 
     try {
-      const [dashboardResult, contentResult] = await Promise.all([
+      const [dashboardResult, contentResult, codeResult] = await Promise.all([
         getAdminDashboard(timeRange, selectedCourseId || undefined),
         getContentHubDashboard().catch(() => null),
+        getPracticeCodeCounts().catch(() => null),
       ]);
+      if (current !== requestId.current) return;
+      setCodes(codeResult);
       setDashboard(dashboardResult);
       setContentHub(contentResult);
       setContentError(contentResult === null);
     } catch (value) {
+      if (current !== requestId.current) return;
       setError(value instanceof Error ? value.message : "Không tải được dữ liệu tổng quan");
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (current === requestId.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, [selectedCourseId, timeRange]);
 
@@ -73,18 +85,18 @@ export function DashboardPage() {
               Tổng quan học thuật
             </h1>
             <p className="mt-0.5 text-xs text-on-surface-variant">
-              Theo dõi học viên, lớp học, bài làm và kho học liệu từ dữ liệu hệ thống.
+              Biểu đồ theo thời gian và khóa học. Bài chờ chấm theo khóa học.
               {updatedAt ? ` Cập nhật lúc ${updatedAt}.` : ""}
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)_auto] items-center gap-2 sm:flex">
             <label className="sr-only" htmlFor="dashboard-range">Khoảng thời gian</label>
             <select
               id="dashboard-range"
               value={timeRange}
               onChange={(event) => setTimeRange(event.target.value)}
-              className="h-10 rounded-md border-outline-variant bg-surface px-3 text-xs font-semibold text-on-surface focus:border-primary focus:ring-primary/20"
+              className="h-10 min-w-0 rounded-md border-outline-variant bg-surface px-3 text-xs font-semibold text-on-surface focus:border-primary focus:ring-primary/20"
             >
               <option value="7d">7 ngày qua</option>
               <option value="30d">30 ngày qua</option>
@@ -96,7 +108,7 @@ export function DashboardPage() {
               id="dashboard-course"
               value={selectedCourseId}
               onChange={(event) => setSelectedCourseId(event.target.value)}
-              className="h-10 min-w-48 rounded-md border-outline-variant bg-surface px-3 text-xs font-semibold text-on-surface focus:border-primary focus:ring-primary/20"
+              className="h-10 min-w-0 rounded-md sm:min-w-48 border-outline-variant bg-surface px-3 text-xs font-semibold text-on-surface focus:border-primary focus:ring-primary/20"
             >
               <option value="">Tất cả khóa học</option>
               {dashboard?.courseFilterOptions.map((course) => (
@@ -133,33 +145,27 @@ export function DashboardPage() {
 
         {dashboard && (
           <div className="flex min-h-0 flex-1 flex-col gap-3">
-            <section aria-label="Chỉ số học thuật chính" className="grid shrink-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <section aria-label="Chỉ số học thuật chính" className="grid shrink-0 grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
               <MetricCard
                 icon={Users}
-                label="Học viên đang học"
+                label="Học viên hoạt động"
                 value={dashboard.kpis.activeStudents.formattedValue}
-                note="Ghi danh đang hoạt động"
+                note="Toàn hệ thống · 7 ngày qua"
                 to="/students"
               />
               <MetricCard
-                icon={ChalkboardTeacher}
-                label="Lớp đang vận hành"
-                value={`${dashboard.activeCourses}/${dashboard.totalCourses}`}
-                note={`${dashboard.openCourses} lớp đang mở hoặc hoạt động`}
-                to="/courses"
+                icon={Key}
+                label="Mã mở ngân hàng đề"
+                value={codes ? `${codes.total} mã` : "—"}
+                note={codes ? `${codes.available} mã còn hạn và còn chỗ` : "Không tải được số mã"}
+                to="/test-bank?dialog=access-codes"
               />
-              <MetricCard
-                icon={Gauge}
-                label="Chuyên cần trung bình"
-                value={dashboard.kpis.averageAttendanceRate.formattedValue}
-                note={dashboard.kpis.averageAttendanceRate.tooltip}
-                to="/courses"
-              />
+              <EgressCard key={egressRefresh} />
               <MetricCard
                 icon={NotePencil}
                 label="Bài đang chờ chấm"
                 value={dashboard.kpis.pendingGradingCount.formattedValue}
-                note="Writing và Speaking cần xử lý"
+                note="Writing và Speaking chưa chấm"
                 to="/writing-evaluations"
                 emphasis={dashboard.kpis.pendingGradingCount.value > 0}
               />
@@ -182,43 +188,6 @@ export function DashboardPage() {
         )}
       </div>
     </div>
-  );
-}
-
-type MetricIcon = typeof Users;
-
-function MetricCard({
-  icon: Icon,
-  label,
-  value,
-  note,
-  to,
-  emphasis = false,
-}: {
-  icon: MetricIcon;
-  label: string;
-  value: string;
-  note: string;
-  to: string;
-  emphasis?: boolean;
-}) {
-  return (
-    <Link
-      to={to}
-      className="group flex min-h-[92px] items-start gap-3 rounded-lg border border-outline-variant/60 bg-surface-container-lowest p-3.5 shadow-[0_8px_22px_rgba(91,49,63,0.04)] transition-colors hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
-    >
-      <span className="grid size-9 shrink-0 place-items-center rounded-md bg-primary/10 text-primary">
-        <Icon aria-hidden="true" size={19} weight="bold" />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-xs font-semibold text-on-surface-variant">{label}</span>
-        <span className={`mt-1 block text-xl font-extrabold tabular-nums tracking-tight ${emphasis ? "text-primary" : "text-on-surface"}`}>
-          {value}
-        </span>
-        <span className="mt-1 line-clamp-1 block text-[11px] leading-4 text-on-surface-variant">{note}</span>
-      </span>
-      <ArrowUpRight aria-hidden="true" size={16} className="text-outline transition-colors group-hover:text-primary" />
-    </Link>
   );
 }
 
@@ -303,13 +272,13 @@ function AcademicInventory({
           </div>
 
           <div className="mt-3 grid shrink-0 grid-cols-2 divide-x divide-outline-variant/50 rounded-md bg-surface-container-low py-2.5">
-            <div className="px-3">
+            <div className="px-3" title="Tài liệu và đề đã xuất bản, tệp đính kèm hoặc được sử dụng trong đề và buổi học">
               <span className="flex items-center gap-1.5 text-[10px] font-semibold text-on-surface-variant">
                 <CheckCircle aria-hidden="true" size={14} className="text-primary" /> Đang sử dụng
               </span>
               <strong className="mt-0.5 block text-sm font-extrabold tabular-nums text-on-surface">{data.inUse}</strong>
             </div>
-            <div className="px-3">
+            <div className="px-3" title="Tài liệu, tệp đính kèm và đề còn ở bản nháp hoặc chờ duyệt">
               <span className="flex items-center gap-1.5 text-[10px] font-semibold text-on-surface-variant">
                 <WarningCircle aria-hidden="true" size={14} className="text-primary" /> Chờ rà soát
               </span>
@@ -327,7 +296,7 @@ function AcademicInventory({
 function DashboardSkeleton() {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3" aria-label="Đang tải dữ liệu dashboard">
-      <div className="grid shrink-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid shrink-0 grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
         {Array.from({ length: 4 }).map((_, index) => <div key={index} className="h-[92px] animate-pulse rounded-lg bg-surface-container" />)}
       </div>
       <div className="min-h-80 flex-1 animate-pulse rounded-lg bg-surface-container" />

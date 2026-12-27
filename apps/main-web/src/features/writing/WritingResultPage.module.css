@@ -631,6 +631,32 @@
   line-height: 1.5;
 }
 
+.ctaAccessNotice {
+  margin-top: 10px;
+  color: var(--muted);
+  text-align: left;
+}
+
+.ctaAccessNotice aside {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+.ctaAccessNotice small {
+  flex: 1 1 24rem;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.ctaAccessNotice a {
+  font-size: 12px;
+  white-space: nowrap;
+}
+
 .ctaButton {
   display: inline-flex;
   align-items: center;

@@ -401,7 +401,7 @@ export function SecurityTab({ session, profileEmail, onSignOut }: SecurityTabPro
     setNotice(null);
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(userEmail, {
-        redirectTo: typeof window !== "undefined" ? `${window.location.origin}/auth/reset-password` : undefined,
+        redirectTo: typeof window !== "undefined" ? `${window.location.origin}/student/auth/reset-password?recovery=1` : undefined,
       });
       if (error) throw error;
       setConfirmResetEmail(false);

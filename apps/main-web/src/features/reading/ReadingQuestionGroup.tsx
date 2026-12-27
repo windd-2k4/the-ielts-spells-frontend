@@ -7,7 +7,7 @@ import type { PointerEvent as ReactPointerEvent, MouseEvent as ReactMouseEvent, 
 import { ArrowDown, BookmarkSimple, CheckSquare, DotsSixVertical, Flag, Lightbulb, ListBullets, TextT, TreeStructure, X } from "@phosphor-icons/react";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { answerValues, canonicalReadingBooleanAnswer, cleanDisplayText, groupQuestionLabel, optionLabel, questionOptions } from "./readingFormat";
-import { AuthenticatedDiagramImage } from "./AuthenticatedDiagramImage";
+import { ReadingDiagramIllustration, type ReadingIllustration } from "./ReadingDiagramIllustration";
 import { resolveTemplateQuestion, templateUsesRelativeQuestionSlots } from "./readingTemplateSlots";
 import styles from "./ReadingAttemptPlayer.module.css";
 
@@ -777,6 +777,7 @@ function MatchingQuestionGroup({
   const isListening = skill === "LISTENING" || Boolean(group.answerConfig?.linkedAudioTimestamp);
   const isHeadings = group.typeFormat === "MATCHING_HEADINGS";
   const isFeatures = group.typeFormat === "MATCHING_FEATURES";
+  const matchingIllustration = isFeatures ? group.answerConfig?.illustration as ReadingIllustration | undefined : undefined;
   const isSentenceEndings = group.typeFormat === "MATCHING_SENTENCE_ENDINGS";
   const isInformation = group.typeFormat === "MATCHING_INFORMATION";
 
@@ -1008,6 +1009,18 @@ function MatchingQuestionGroup({
   return (
     <section className={`${styles.questionGroup} ${styles.matchingGroup}`} aria-labelledby={`group-${group.key}`}>
       <QuestionGroupHeading group={group} isExamMode={isExamMode} renderQuestionText={renderQuestionText} />
+      {matchingIllustration?.fileUrl ? (
+        <div className={styles.diagramImageWrapper}>
+          <ReadingDiagramIllustration
+            src={matchingIllustration.fileUrl}
+            alt={matchingIllustration.altText?.trim() || group.title || "Sơ đồ bài thi"}
+            className={styles.diagramImage}
+            illustration={matchingIllustration}
+            firstQuestionNumber={group.questions[0]?.number}
+            questionCount={group.questions.length}
+          />
+        </div>
+      ) : null}
 
       {/* Listening Matching Information: 2-Column Split Layout (Ảnh 1) */}
       {isListening ? (
@@ -2006,9 +2019,7 @@ function DiagramLabelingGroup({
       ? group.answerConfig.wordLimitRule
       : undefined;
 
-  const rawIllustration = (group.answerConfig?.illustration ?? (group as unknown as { illustration?: unknown }).illustration) as
-    | { fileUrl?: string; altText?: string; filename?: string }
-    | undefined;
+  const rawIllustration = (group.answerConfig?.illustration ?? (group as unknown as { illustration?: unknown }).illustration) as ReadingIllustration | undefined;
   const imageUrl =
     rawIllustration?.fileUrl
       || (typeof group.answerConfig?.imageUrl === "string" ? group.answerConfig.imageUrl : undefined)
@@ -2026,7 +2037,14 @@ function DiagramLabelingGroup({
   const renderImageContent = () => (
     imageUrl ? (
       <div className={styles.diagramImageWrapper}>
-        <AuthenticatedDiagramImage src={imageUrl} alt={imageAlt} className={styles.diagramImage} />
+        <ReadingDiagramIllustration
+          src={imageUrl}
+          alt={imageAlt}
+          className={styles.diagramImage}
+          illustration={rawIllustration}
+          firstQuestionNumber={group.questions[0]?.number}
+          questionCount={group.questions.length}
+        />
         {rawIllustration?.altText?.trim() ? (
           <p className={styles.diagramImageCaption}>{renderQuestionText?.(rawIllustration.altText, group, 800_000, "diagram-caption") ?? rawIllustration.altText}</p>
         ) : null}
@@ -2192,17 +2210,19 @@ function DiagramLabelingGroup({
                   >
                     <span className={isExamMode ? styles.examMcNumber : styles.circleQuestionBadge}>{question.number}</span>
                     <span className={styles.diagramLabelPrompt}>{renderQuestionPrompt?.(question, prompt.replace(/_{2,}/g, "")) ?? prompt.replace(/_{2,}/g, "")}</span>
-                    <GapInlineSlot
-                      question={question}
-                      answer={answers[question.key]}
-                      onAnswer={onAnswer}
-                      active={activeQuestionKey === question.key}
-                      flagged={flaggedKeys.has(question.key)}
-                      onFocus={onQuestionFocus}
-                      onToggleFlag={onToggleFlag}
-                      isExamMode={isExamMode}
-                      hideBadge={!isExamMode}
-                    />
+                    <span className={styles.diagramAnswerCell}>
+                      <GapInlineSlot
+                        question={question}
+                        answer={answers[question.key]}
+                        onAnswer={onAnswer}
+                        active={activeQuestionKey === question.key}
+                        flagged={flaggedKeys.has(question.key)}
+                        onFocus={onQuestionFocus}
+                        onToggleFlag={onToggleFlag}
+                        isExamMode={isExamMode}
+                        hideBadge={!isExamMode}
+                      />
+                    </span>
                   </div>
                 );
               })}

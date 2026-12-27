@@ -53,9 +53,23 @@ export type StudentBase = {
 export type StudentSummary = StudentBase & {
   lifecycleStatus: StudentLifecycleStatus;
   currentCourseId: string | null; currentCourseCode: string | null; currentCourseName: string | null;
-  enrollmentCount: number; joinedAt: string;
+  enrollmentCount: number; joinedAt: string; joinedAtTime: string | null;
 };
 export type StudentDetail = StudentBase & { dateOfBirth: string | null; address: string | null; emergencyContact: Record<string, unknown>; joinedAt: string; notes: string | null; createdAt: string; updatedAt: string };
+export type StudentStudyActivity = {
+  activeDaysLast7: number;
+  activeDaysLast30: number;
+  totalVocabulary: number;
+  familiarVocabulary: number;
+  masteredVocabulary: number;
+  days: { date: string; testAttempts: number; flashcardReviews: number; vocabularyAdded: number }[];
+  notebook: Page<{
+    id: string; topic: string | null; term: string; meaning: string | null;
+    exampleSentence: string | null; partOfSpeech: string | null; note: string | null;
+    sourceLabel: string | null; masteryStatus: "NOT_LEARNED" | "FAMILIAR" | "MASTERED";
+    createdAt: string; lastReviewedAt: string | null;
+  }>;
+};
 export type Reservation = { id: string; enrollmentId: string; status: string; reason: string; sessionsConsumed: number | null; sessionsRemaining: number | null; creditAmount: number | null; expiresOn: string | null; targetCourseId: string | null; requestedAt: string; approvedAt: string | null; notes: string | null };
 export type Transfer = { id: string; sourceEnrollmentId: string; targetCourseId: string; targetEnrollmentId: string | null; reservationId: string | null; status: string; reason: string; feeAdjustment: number | null; requestedAt: string; approvedAt: string | null; notes: string | null };
 export type SessionStatus = "SCHEDULED" | "COMPLETED" | "CANCELLED";

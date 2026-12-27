@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { CSSProperties } from "react";
 import { SpinnerGap, WarningCircle } from "@phosphor-icons/react";
 import { apiMediaUrl, revokeMediaUrl } from "@/lib/api";
 
@@ -9,6 +10,7 @@ interface AuthenticatedDiagramImageProps {
   alt?: string;
   className?: string;
   fallbackText?: string;
+  style?: CSSProperties;
 }
 
 export function AuthenticatedDiagramImage({
@@ -16,6 +18,7 @@ export function AuthenticatedDiagramImage({
   alt = "Sơ đồ bài thi",
   className = "",
   fallbackText,
+  style,
 }: AuthenticatedDiagramImageProps) {
   const [objectUrl, setObjectUrl] = useState<string>("");
   const [loading, setLoading] = useState<boolean>(true);
@@ -90,5 +93,5 @@ export function AuthenticatedDiagramImage({
     );
   }
 
-  return <img src={objectUrl} alt={alt} className={className} />;
+  return <img src={objectUrl} alt={alt} className={className} style={style} />;
 }

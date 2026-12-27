@@ -418,8 +418,10 @@ function WritingResultContent({ attemptId }: { attemptId: string }) {
                     ? "TIS sử dụng AI đánh giá theo chuẩn 4 tiêu chí IELTS, phân tích điểm mạnh, lỗi ngữ pháp và đề xuất cách cải thiện diễn đạt."
                     : "Writing Evaluation dành cho gói Pro và có hạn mức mỗi tuần. Xem gói học tập để kiểm tra quyền AI, số lượt còn lại hoặc yêu cầu nâng cấp. Bài viết của bạn được giữ nguyên."}
                 </p>
+                <div className={styles.ctaAccessNotice}>
+                  <AiAssessmentAccessNotice attemptId={attemptId} skill="writing" />
+                </div>
               </div>
-              <AiAssessmentAccessNotice attemptId={attemptId} skill="writing" />
               {result.aiEligible ? (
                 <button
                   type="button"
