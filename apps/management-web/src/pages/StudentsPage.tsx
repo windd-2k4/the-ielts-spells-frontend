@@ -1,15 +1,16 @@
 import {
   ArrowCounterClockwise,
   ArrowRight,
-  BookOpen,
+  Key,
   CalendarBlank,
   CaretDown,
   CaretLeft,
   CaretRight,
-  ChalkboardTeacher,
+  NotePencil,
+  GraduationCap,
   EnvelopeSimple,
   FunnelSimple,
-  GraduationCap,
+
   IdentificationCard,
   MagnifyingGlass,
   Phone,
@@ -40,7 +41,7 @@ const joinedLabel = (student: StudentSummary) => student.joinedAtTime
 type ActivityFilter = "all" | "true" | "false";
 type LifecycleFilter = "ALL" | StudentLifecycleStatus;
 type DateRangePreset = "ALL" | "30_DAYS" | "90_DAYS" | "180_DAYS" | "THIS_YEAR" | "CUSTOM";
-type SortOption = "JOINED_DESC" | "JOINED_ASC" | "NAME_ASC";
+type SortOption = keyof typeof sortLabels;
 
 const lifecycleOptions: Array<{
   value: LifecycleFilter;
@@ -57,37 +58,17 @@ const lifecycleOptions: Array<{
   { value: "NONE", label: "Chưa ghi danh", description: "Có hồ sơ nhưng chưa xếp lớp", dotColor: "bg-gray-400" },
 ];
 
-const lifecycleMeta: Record<StudentLifecycleStatus, { label: string; badgeClass: string; dotClass: string }> = {
-  ACTIVE: {
-    label: "Đang học",
-    badgeClass: "border-emerald-200/80 bg-emerald-50/80 text-emerald-800",
-    dotClass: "bg-emerald-500",
-  },
-  PENDING: {
-    label: "Chờ xác nhận",
-    badgeClass: "border-amber-200/80 bg-amber-50/80 text-amber-800",
-    dotClass: "bg-amber-500",
-  },
-  PAUSED: {
-    label: "Đang bảo lưu",
-    badgeClass: "border-sky-200/80 bg-sky-50/80 text-sky-800",
-    dotClass: "bg-sky-500",
-  },
-  COMPLETED: {
-    label: "Đã hoàn thành",
-    badgeClass: "border-violet-200/80 bg-violet-50/80 text-violet-800",
-    dotClass: "bg-violet-500",
-  },
-  WITHDRAWN: {
-    label: "Đã rút",
-    badgeClass: "border-rose-200/80 bg-rose-50/80 text-rose-800",
-    dotClass: "bg-rose-500",
-  },
-  NONE: {
-    label: "Chưa ghi danh",
-    badgeClass: "border-outline-variant/40 bg-surface-container text-on-surface-variant",
-    dotClass: "bg-gray-400",
-  },
+const recencies = {
+  ALL: "Tất cả thời điểm", ONLINE: "Đang hoạt động", WEEK: "Trong 7 ngày qua",
+  INACTIVE: "Không hoạt động ≥ 7 ngày", UNKNOWN: "Chưa ghi nhận",
+};
+const codes = {
+  ALL: "Tất cả trạng thái", USED: "Đã sử dụng", UNUSED: "Chưa sử dụng",
+  EXPIRED: "Đã hết hạn", REVOKED: "Đã thu hồi",
+};
+const sortLabels = {
+  JOINED_DESC: "Mới gia nhập trước", JOINED_ASC: "Gia nhập lâu trước", NAME_ASC: "Tên học viên (A-Z)",
+  ATTEMPTS_DESC: "Nhiều bài nhất", ATTEMPTS_ASC: "Ít bài nhất",
 };
 
 const datePresets: Array<{ value: DateRangePreset; label: string }> = [
@@ -103,6 +84,8 @@ export function StudentsPage({ embedded = false }: { embedded?: boolean }) {
   const [pageData, setPageData] = useState<Page<StudentSummary> | null>(null);
   const [query, setQuery] = useState("");
   const [activityFilter, setActivityFilter] = useState<ActivityFilter>("all");
+  const [recency, setRecency] = useState<keyof typeof recencies>("ALL");
+  const [codeStatus, setCodeStatus] = useState<keyof typeof codes>("ALL");
   const [lifecycleFilter, setLifecycleFilter] = useState<LifecycleFilter>("ALL");
   const [datePreset, setDatePreset] = useState<DateRangePreset>("ALL");
   const [fromDate, setFromDate] = useState("");
@@ -115,9 +98,12 @@ export function StudentsPage({ embedded = false }: { embedded?: boolean }) {
   const [reloadKey, setReloadKey] = useState(0);
   const deferredQuery = useDeferredValue(query);
 
-  useEffect(() => {
+  const filters = JSON.stringify([deferredQuery, activityFilter, recency, codeStatus, lifecycleFilter, datePreset, fromDate, toDate, sortOption]);
+  const [previousFilters, setPreviousFilters] = useState(filters);
+  if (previousFilters !== filters) {
+    setPreviousFilters(filters);
     setPage(0);
-  }, [deferredQuery, activityFilter, lifecycleFilter, datePreset, fromDate, toDate, sortOption]);
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -131,6 +117,8 @@ export function StudentsPage({ embedded = false }: { embedded?: boolean }) {
         order: sortOption,
       });
       if (activityFilter !== "all") params.set("active", activityFilter);
+      if (recency !== "ALL") params.set("recency", recency);
+      if (codeStatus !== "ALL") params.set("codeStatus", codeStatus);
       if (lifecycleFilter !== "ALL") params.set("lifecycle", lifecycleFilter);
 
       try {
@@ -146,7 +134,7 @@ export function StudentsPage({ embedded = false }: { embedded?: boolean }) {
     return () => {
       cancelled = true;
     };
-  }, [activityFilter, deferredQuery, lifecycleFilter, page, reloadKey, sortOption]);
+  }, [recency, codeStatus, activityFilter, deferredQuery, lifecycleFilter, page, reloadKey, sortOption]);
 
   // Client-side date calculation & filtering on current page content
   const rawStudents = pageData?.content ?? [];
@@ -197,6 +185,7 @@ export function StudentsPage({ embedded = false }: { embedded?: boolean }) {
 
   // Active filters helper
   const activeFilterCount =
+    Number(recency !== "ALL") + Number(codeStatus !== "ALL") +
     (activityFilter !== "all" ? 1 : 0) +
     (lifecycleFilter !== "ALL" ? 1 : 0) +
     (datePreset !== "ALL" || Boolean(fromDate) || Boolean(toDate) ? 1 : 0) +
@@ -206,6 +195,8 @@ export function StudentsPage({ embedded = false }: { embedded?: boolean }) {
 
   const resetAllFilters = () => {
     setQuery("");
+    setRecency("ALL");
+    setCodeStatus("ALL");
     setActivityFilter("all");
     setLifecycleFilter("ALL");
     setDatePreset("ALL");
@@ -299,7 +290,7 @@ export function StudentsPage({ embedded = false }: { embedded?: boolean }) {
         {/* Super Filter Panel (SePay style) */}
         {isFilterOpen && (
           <div className="border-t border-outline-variant/35 bg-surface-container-low/40 p-3.5 sm:p-4">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {/* Field 1: Trạng thái học vụ */}
               <div>
                 <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
@@ -333,13 +324,15 @@ export function StudentsPage({ embedded = false }: { embedded?: boolean }) {
                     className="h-9.5 w-full appearance-none rounded-xl border border-outline-variant/70 bg-surface pl-3 pr-8 text-xs font-semibold text-on-surface outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15"
                   >
                     <option value="all">Tất cả tài khoản</option>
-                    <option value="true">Đang hoạt động</option>
+                    <option value="true">Đang mở</option>
                     <option value="false">Đã khóa</option>
                   </select>
                   <CaretDown size={14} weight="bold" className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-on-surface-variant" />
                 </div>
               </div>
 
+              <DirectoryFilter label="Hoạt động gần nhất" options={recencies} value={recency} onChange={setRecency} />
+              <DirectoryFilter label="Mã luyện đề" options={codes} value={codeStatus} onChange={setCodeStatus} />
               {/* Field 3: Thời gian gia nhập */}
               <div>
                 <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
@@ -379,9 +372,8 @@ export function StudentsPage({ embedded = false }: { embedded?: boolean }) {
                     onChange={event => setSortOption(event.target.value as SortOption)}
                     className="h-9.5 w-full appearance-none rounded-xl border border-outline-variant/70 bg-surface pl-3 pr-8 text-xs font-semibold text-on-surface outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15"
                   >
-                    <option value="JOINED_DESC">Mới gia nhập trước</option>
-                    <option value="JOINED_ASC">Gia nhập lâu trước</option>
-                    <option value="NAME_ASC">Tên học viên (A-Z)</option>
+                    {Object.entries(sortLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+
                   </select>
                   <CaretDown size={14} weight="bold" className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-on-surface-variant" />
                 </div>
@@ -461,9 +453,11 @@ export function StudentsPage({ embedded = false }: { embedded?: boolean }) {
                 onClear={() => setLifecycleFilter("ALL")}
               />
             )}
+            {recency !== "ALL" && <FilterChip label={recencies[recency]} onClear={() => setRecency("ALL")} />}
+            {codeStatus !== "ALL" && <FilterChip label={`Mã luyện đề · ${codes[codeStatus]}`} onClear={() => setCodeStatus("ALL")} />}
             {activityFilter !== "all" && (
               <FilterChip
-                label={`Tài khoản: ${activityFilter === "true" ? "Đang hoạt động" : "Đã khóa"}`}
+                label={`Tài khoản: ${activityFilter === "true" ? "Đang mở" : "Đã khóa"}`}
                 onClear={() => setActivityFilter("all")}
               />
             )}
@@ -488,7 +482,7 @@ export function StudentsPage({ embedded = false }: { embedded?: boolean }) {
             )}
             {sortOption !== "JOINED_DESC" && (
               <FilterChip
-                label={`Sắp xếp: ${sortOption === "JOINED_ASC" ? "Cũ nhất" : "A-Z"}`}
+                label={`Sắp xếp · ${sortLabels[sortOption]}`}
                 onClear={() => setSortOption("JOINED_DESC")}
               />
             )}
@@ -542,23 +536,25 @@ export function StudentsPage({ embedded = false }: { embedded?: boolean }) {
 
           {/* Desktop Table View */}
           <div className="hidden overflow-x-auto lg:block">
-            <table className="w-full min-w-[960px] table-fixed text-left text-sm">
+            <table className="w-full min-w-[1080px] table-fixed text-left text-sm">
               <caption className="sr-only">Danh sách hồ sơ học viên và tình trạng học tập</caption>
               <colgroup>
                 <col className="w-[21%]" />
-                <col className="w-[25%]" />
+                <col className="w-[22%]" />
                 <col className="w-[13%]" />
                 <col className="w-[12%]" />
-                <col className="w-[22%]" />
-                <col className="w-[7%]" />
+                <col className="w-[10%]" />
+                <col className="w-[13%]" />
+                <col className="w-[9%]" />
               </colgroup>
               <thead className="border-b border-outline-variant/30 bg-surface-container-low/70 text-[11px] font-bold text-on-surface-variant">
                 <tr>
                   <th scope="col" className="whitespace-nowrap px-4 py-2.5">Học viên</th>
                   <th scope="col" className="whitespace-nowrap px-4 py-2.5">Liên hệ</th>
                   <th scope="col" className="whitespace-nowrap px-4 py-2.5">Gia nhập</th>
-                  <th scope="col" className="whitespace-nowrap px-4 py-2.5">Band hiện tại → mục tiêu</th>
-                  <th scope="col" className="whitespace-nowrap px-4 py-2.5">Học vụ &amp; khóa học</th>
+                  <th scope="col" className="whitespace-nowrap px-4 py-2.5">Band → Mục tiêu</th>
+                  <th scope="col" className="whitespace-nowrap px-4 py-2.5">Bài đã làm</th>
+                  <th scope="col" className="whitespace-nowrap px-4 py-2.5">Mã luyện đề</th>
                   <th scope="col" className="whitespace-nowrap px-4 py-2.5 text-right">Chi tiết</th>
                 </tr>
               </thead>
@@ -613,6 +609,7 @@ function StudentRow({ student }: { student: StudentSummary }) {
       {/* Học viên */}
       <td className="px-4 py-3">
         <StudentIdentity student={student} />
+        <div className="mt-1.5"><ProfileBadge student={student} /></div>
       </td>
 
       {/* Thông tin liên hệ */}
@@ -657,10 +654,8 @@ function StudentRow({ student }: { student: StudentSummary }) {
         <BandScoreProgress current={student.currentBand} target={student.targetBand} />
       </td>
 
-      {/* Tình trạng học vụ (gộp lượt học) */}
-      <td className="px-4 py-3">
-        <LifecycleCell student={student} />
-      </td>
+      <td className="px-4 py-3"><Attempts student={student} /></td>
+      <td className="px-4 py-3"><CodeBadge student={student} /></td>
 
       {/* Thao tác */}
       <td className="whitespace-nowrap px-4 py-3 text-right">
@@ -683,7 +678,7 @@ function StudentCard({ student }: { student: StudentSummary }) {
     <article className="space-y-4 p-5 transition hover:bg-surface-container-low/30">
       <div className="flex items-start justify-between gap-3">
         <StudentIdentity student={student} />
-        <ProfileBadge active={student.active} />
+        <ProfileBadge student={student} />
       </div>
 
       <div className="grid grid-cols-2 gap-3 rounded-xl border border-outline-variant/30 bg-surface-container-low/40 p-3.5 text-xs">
@@ -695,10 +690,9 @@ function StudentCard({ student }: { student: StudentSummary }) {
         </div>
 
         <div>
-          <span className="block text-[11px] font-semibold text-on-surface-variant">Lượt học</span>
-          <span className="mt-1 inline-flex items-center gap-1 font-bold text-on-surface">
-            <GraduationCap size={14} className="text-primary" /> {student.enrollmentCount} khóa
-          </span>
+          <span className="block text-[11px] font-semibold text-on-surface-variant">Bài đã làm</span>
+          <div className="mt-1"><Attempts student={student} /></div>
+
         </div>
 
         <div>
@@ -709,9 +703,9 @@ function StudentCard({ student }: { student: StudentSummary }) {
         </div>
 
         <div>
-          <span className="block text-[11px] font-semibold text-on-surface-variant">Học vụ</span>
+          <span className="block text-[11px] font-semibold text-on-surface-variant">Mã luyện đề</span>
           <div className="mt-1">
-            <LifecycleCell student={student} compact />
+            <CodeBadge student={student} />
           </div>
         </div>
       </div>
@@ -744,7 +738,7 @@ function StudentCard({ student }: { student: StudentSummary }) {
 function StudentIdentity({ student }: { student: StudentSummary }) {
   return (
     <div className="flex min-w-0 items-center gap-3">
-      <Avatar name={student.fullName} src={student.avatarPath} active={student.active} />
+      <Avatar name={student.fullName} src={student.avatarPath} />
       <div className="min-w-0 leading-tight">
         <Link
           to={`/students/${student.id}`}
@@ -792,83 +786,48 @@ function BandScoreProgress({ current, target }: { current: number | null; target
   );
 }
 
-function LifecycleCell({ student, compact = false }: { student: StudentSummary; compact?: boolean }) {
-  const meta = lifecycleMeta[student.lifecycleStatus];
-  const moreCount = Math.max(0, student.enrollmentCount - 1);
-
-  return (
-    <div>
-      <div className="flex items-center gap-2">
-        <span
-          className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-0.5 text-xs font-bold ${meta.badgeClass}`}
-        >
-          <span className={`h-1.5 w-1.5 rounded-full ${meta.dotClass}`} />
-          {meta.label}
-        </span>
-        <span
-          className="inline-flex items-center gap-1 text-[11px] font-semibold text-on-surface-variant"
-          title={`Học viên đã tham gia ${student.enrollmentCount} khóa học`}
-        >
-          <GraduationCap size={13} className="text-primary/70" />
-          <span className="tabular-nums font-bold text-on-surface">{student.enrollmentCount}</span> khóa
-        </span>
-      </div>
-      {!compact && (
-        <div className="mt-1 flex items-center gap-1.5">
-          {student.currentCourseName ? (
-            <>
-              <Link
-                to={`/students/${student.id}`}
-                className="group/course flex max-w-[200px] items-center gap-1 truncate text-xs text-on-surface-variant hover:text-primary transition-colors"
-                title={`Khóa hiện tại/gần nhất: ${student.currentCourseName} · ${student.currentCourseCode}`}
-              >
-                <BookOpen size={12} className="shrink-0 text-on-surface-variant/60 group-hover/course:text-primary" />
-                <span className="truncate">
-                  {student.currentCourseName}
-                </span>
-              </Link>
-              {moreCount > 0 && (
-                <Link
-                  to={`/students/${student.id}`}
-                  className="inline-flex shrink-0 items-center rounded-md border border-primary/25 bg-primary/10 px-1.5 py-0.5 text-[10px] font-bold text-primary transition hover:bg-primary hover:text-on-primary"
-                  title={`Khóa hiển thị là khóa gần nhất. Học viên có thêm ${moreCount} khóa khác. Bấm để xem chi tiết toàn bộ trong hồ sơ.`}
-                >
-                  +{moreCount} khác
-                </Link>
-              )}
-            </>
-          ) : student.enrollmentCount > 0 ? (
-            <Link
-              to={`/students/${student.id}`}
-              className="text-xs text-primary hover:underline font-medium"
-              title="Bấm để xem danh sách khóa học"
-            >
-              Xem {student.enrollmentCount} khóa học
-            </Link>
-          ) : (
-            <span className="text-xs text-on-surface-variant/40 font-medium">—</span>
-          )}
-        </div>
-      )}
-    </div>
-  );
+function DirectoryFilter<T extends string>({ label, options, value, onChange }: {
+  label: string; options: Record<T, string>; value: T; onChange: (value: T) => void;
+}) {
+  return <label className="block text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
+    {label}
+    <select value={value} onChange={event => onChange(event.target.value as T)}
+      className="mt-1.5 block h-9.5 w-full rounded-xl border border-outline-variant/70 bg-surface px-3 text-xs font-semibold normal-case tracking-normal text-on-surface">
+      {(Object.keys(options) as T[]).map(key => <option key={key} value={key}>{options[key]}</option>)}
+    </select>
+  </label>;
 }
 
-function ProfileBadge({ active }: { active: boolean }) {
-  return (
-    <span
-      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold border ${
-        active
-          ? "border-emerald-200/70 bg-emerald-50 text-emerald-700"
-          : "border-outline-variant/40 bg-surface-container text-on-surface-variant"
-      }`}
-    >
-      <span
-        className={`h-1.5 w-1.5 rounded-full ${active ? "bg-emerald-500 animate-pulse" : "bg-gray-400"}`}
-      />
-      {active ? "Hoạt động" : "Đã khóa"}
-    </span>
-  );
+function Attempts({ student }: { student: StudentSummary }) {
+  return <span className="inline-flex items-center gap-1 font-bold tabular-nums" title="Số lượt nộp bài ở cả bốn kỹ năng">
+    <NotePencil size={15} className="text-primary" />
+    {student.submittedCount == null ? "—" : `${student.submittedCount.toLocaleString("vi-VN")} bài`}
+  </span>;
+}
+
+function CodeBadge({ student: { codeStatus } }: { student: StudentSummary }) {
+  const colors = { USED: "bg-emerald-50 text-emerald-800", UNUSED: "bg-surface-container text-on-surface-variant",
+    EXPIRED: "bg-amber-50 text-amber-800", REVOKED: "bg-rose-50 text-rose-800" };
+  return <span className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-semibold ${colors[codeStatus] ?? ""}`}>
+    <Key size={14} weight="bold" />{codes[codeStatus] ?? "—"}
+  </span>;
+}
+
+function ProfileBadge({ student: { active, lastSeenAt } }: { student: StudentSummary }) {
+  const seen = Date.parse(lastSeenAt ?? "");
+  const minutes = Math.max(0, Math.floor((Date.now() - seen) / 60000));
+  const online = active && minutes < 5;
+  const label = !active ? "Đã khóa" : !Number.isFinite(seen) ? "Chưa ghi nhận" : online ? "Đang hoạt động"
+    : minutes < 60 ? `Online ${minutes} phút trước`
+    : minutes < 1440 ? `Online ${Math.floor(minutes / 60)} giờ trước`
+    : minutes < 10080 ? `Online ${Math.floor(minutes / 1440)} ngày trước`
+    : `Online ${new Date(seen).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}`;
+  const color = !active ? "bg-rose-50 text-rose-800" : online ? "bg-emerald-50 text-emerald-800"
+    : minutes < 60 ? "bg-amber-50 text-amber-800" : "bg-surface-container text-on-surface-variant";
+  return <span title={Number.isFinite(seen) ? new Date(seen).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) : undefined}
+    className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-1 text-[11px] font-semibold ${color}`}>
+    <span className="size-1.5 rounded-full bg-current" />{label}
+  </span>;
 }
 
 function FilterChip({ label, onClear }: { label: string; onClear: () => void }) {
@@ -886,7 +845,7 @@ function FilterChip({ label, onClear }: { label: string; onClear: () => void }) 
   );
 }
 
-function Avatar({ name, src, active }: { name: string; src: string | null; active: boolean }) {
+function Avatar({ name, src }: { name: string; src: string | null }) {
   const initial = (name.trim().charAt(0) || "U").toUpperCase();
   return (
     <div className="relative shrink-0">
@@ -902,12 +861,7 @@ function Avatar({ name, src, active }: { name: string; src: string | null; activ
           {initial}
         </span>
       )}
-      <span
-        className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full ring-2 ring-surface ${
-          active ? "bg-emerald-500" : "bg-rose-500"
-        }`}
-        title={active ? "Tài khoản: Đang hoạt động" : "Tài khoản: Đã khóa"}
-      />
+
     </div>
   );
 }

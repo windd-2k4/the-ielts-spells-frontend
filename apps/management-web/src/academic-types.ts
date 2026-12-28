@@ -51,6 +51,9 @@ export type StudentBase = {
   active: boolean;
 };
 export type StudentSummary = StudentBase & {
+  lastSeenAt: string | null;
+  submittedCount: number;
+  codeStatus: "USED" | "UNUSED" | "EXPIRED" | "REVOKED";
   lifecycleStatus: StudentLifecycleStatus;
   currentCourseId: string | null; currentCourseCode: string | null; currentCourseName: string | null;
   enrollmentCount: number; joinedAt: string; joinedAtTime: string | null;
