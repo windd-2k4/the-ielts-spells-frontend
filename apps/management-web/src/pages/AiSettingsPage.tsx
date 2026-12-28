@@ -114,7 +114,7 @@ export function AiSettingsPage() {
   }
   const matches = draft ? aiTasks.filter(t => `${aiTaskLabels[t]} ${descriptions[t]}`.toLocaleLowerCase("vi").includes(query.trim().toLocaleLowerCase("vi")) && (!providerFilter || draft.tasks[t].some(r => r.provider === providerFilter)) && (!statusFilter || status(t) === statusFilter)) : [];
   const visibleProviders = draft ? providerIds(draft).filter(p => p === "GEMINI" || p === "NVIDIA" || draft.providers[p].registered) : [];
-  const availableProviders = aiProviders.filter(provider => !visibleProviders.includes(provider));
+  const availableProviders = aiProviders.filter(provider => draft?.providers[provider] && !visibleProviders.includes(provider));
   function addProvider(provider: AiProvider) {
     if (!draft) return;
     setDraft({ ...draft, providers: { ...draft.providers, [provider]: { ...draft.providers[provider], registered: true } } });

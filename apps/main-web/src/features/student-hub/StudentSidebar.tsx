@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { SquaresFour, BookOpenText, PencilSimpleLine, GraduationCap, CalendarCheck, MapTrifold, ChartLineUp, ClockCounterClockwise, Robot, ArrowLeft, ChatCircle, Cards } from "@phosphor-icons/react";
+import { SquaresFour, BookOpenText, PencilSimpleLine, GraduationCap, CalendarCheck, MapTrifold, ClockCounterClockwise, Robot, ArrowLeft, ChatCircle, Cards } from "@phosphor-icons/react";
 import { useStudentPortal } from "./StudentPortalProvider";
 import { getStudentCoursesHref } from "./studentCourseNav";
 import styles from "./StudentHubLayout.module.css";
+import OptimizedImage from "@/components/OptimizedImage";
 
 const groups = [
   { title: "Không gian học tập", items: [
@@ -18,7 +19,7 @@ const groups = [
   ] },
   { title: "Hành trình của bạn", items: [
     { href: "/student/roadmap", label: "Mục tiêu & lộ trình", icon: MapTrifold },
-    { href: "/student/history", label: "Tiến bộ học tập", icon: ChartLineUp },
+    { href: "/student/history", label: "Lịch sử làm bài", icon: ClockCounterClockwise },
   ] },
   { title: "Công cụ hỗ trợ", items: [
     { href: "/student/ai-tutor", label: "AI Tutor", icon: Robot },
@@ -33,7 +34,7 @@ export function StudentSidebar() {
   return (
     <aside className={styles.sidebar}>
       <Link href="/" className={styles.brand}>
-        <img src="/logo.jpg" alt="" width={34} height={34} />
+        <OptimizedImage src="/logo.jpg" alt="" width={68} height={68} sizes="34px" />
         <span><strong>The IELTS Spells</strong><small>Không gian học tập</small></span>
       </Link>
       <nav className={styles.nav} aria-label="Điều hướng góc học tập">

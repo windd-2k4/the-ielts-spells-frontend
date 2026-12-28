@@ -4,6 +4,7 @@ import { BrandMark } from "@ielts/ui";
 import { Phone, EnvelopeSimple, Clock, FacebookLogo, InstagramLogo, TiktokLogo, MonitorPlay } from "@phosphor-icons/react";
 import { useLandingSection } from "./LandingContentProvider";
 import { resolveLandingMedia } from "@/lib/landingContent";
+import OptimizedImage from "./OptimizedImage";
 
 export default function Footer() {
   const content = useLandingSection("footer");
@@ -24,9 +25,12 @@ export default function Footer() {
           {/* Brand Info & Mission */}
           <div className="lg:col-span-4 space-y-5">
             <div className="flex items-center gap-2.5 text-xl font-bold">
-              <img
+              <OptimizedImage
                 src={resolveLandingMedia(content?.mediaPath || "/logo.jpg")}
                 alt={content?.mediaAlt || "The IELTS Spells Logo"}
+                width={72}
+                height={72}
+                sizes="36px"
                 data-cms-path="footer.mediaPath"
                 data-cms-label="Logo"
                 className="w-9 h-9 rounded-full object-cover shadow-sm shrink-0 border border-white/20"

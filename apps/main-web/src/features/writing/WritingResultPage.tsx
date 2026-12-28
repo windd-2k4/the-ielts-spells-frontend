@@ -6,6 +6,8 @@ import { AttemptAnnotationsProvider } from "@/features/reading/AttemptAnnotation
 import { VocabularySelection } from "@/features/flashcards/VocabularySelection";
 
 import { PlanFeatureLink } from "@/features/student-plans/PlanFeatureLink";
+import { AssessmentSuggestion } from "@/features/student-plans/AssessmentSuggestion";
+import { useStudentPlan } from "@/features/student-plans/StudentPlanProvider";
 
 import type {
   SavedWritingResponse,
@@ -80,6 +82,7 @@ export function WritingResultPage({ attemptId }: { attemptId: string }) {
 }
 
 function WritingResultContent({ attemptId }: { attemptId: string }) {
+  const { data: plan } = useStudentPlan();
   const searchParams = useSearchParams();
   const fromPlacement = searchParams.get("from") === "placement";
   const [result, setResult] = useState<WritingAttemptResult | null>(null);
@@ -273,6 +276,11 @@ function WritingResultContent({ attemptId }: { attemptId: string }) {
           </dl>
         </header>
 
+        {!fromPlacement && result.submittedAt && result.attemptOrigin === "SELF_PRACTICE" && result.resultVisible &&
+          !result.aiEligible && !pending && totalWords > 0 &&
+          result.evaluations.some(item => item.aiStatus === "NOT_ELIGIBLE" || item.aiStatus === "FAILED") &&
+          <AssessmentSuggestion key={attemptId} skill="writing" attemptId={attemptId} />}
+
         {/* FULL OVERALL BAND SCORE (IF EVALUATED) */}
         {result.overallBandAi != null || result.overallBandTeacher != null ? (
           <section className={styles.fullScore} aria-label="Band tổng toàn bài Writing">
@@ -403,9 +411,14 @@ function WritingResultContent({ attemptId }: { attemptId: string }) {
             <p className={styles.emptyMessage}>Kết quả TIS sẽ hiển thị khi khóa học mở kết quả.</p>
           ) : null}
 
+          {tab === "tis" && result.resultVisible && !pending && !result.aiEligible && plan?.plan !== "PRO" &&
+            result.evaluations.every(item => item.overallBandAi == null) && (
+              <p className={styles.emptyMessage}>Chưa có nhận xét từ AI. Bạn có thể xem lại nội dung ở mục “Bài viết của bạn”.</p>
+            )}
+
           {tab === "tis" &&
           result.resultVisible &&
-          !pending &&
+          !pending && (result.aiEligible || plan?.plan === "PRO") &&
           result.evaluations.some((item) => ["NOT_ELIGIBLE", "FAILED"].includes(item.aiStatus)) ? (
             <section className={styles.ctaBox}>
               <div className={styles.ctaIcon}>
@@ -416,7 +429,7 @@ function WritingResultContent({ attemptId }: { attemptId: string }) {
                 <p>
                   {result.aiEligible
                     ? "TIS sử dụng AI đánh giá theo chuẩn 4 tiêu chí IELTS, phân tích điểm mạnh, lỗi ngữ pháp và đề xuất cách cải thiện diễn đạt."
-                    : "Writing Evaluation dành cho gói Pro và có hạn mức mỗi tuần. Xem gói học tập để kiểm tra quyền AI, số lượt còn lại hoặc yêu cầu nâng cấp. Bài viết của bạn được giữ nguyên."}
+                    : "Kiểm tra lượt chấm còn lại hoặc cài đặt API cá nhân cho Writing. Bài viết của bạn đã được lưu."}
                 </p>
                 <div className={styles.ctaAccessNotice}>
                   <AiAssessmentAccessNotice attemptId={attemptId} skill="writing" />

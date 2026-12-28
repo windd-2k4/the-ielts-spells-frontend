@@ -122,3 +122,9 @@
 .compact .composerBottom { flex-shrink: 0; }
 .compact .composerNote { font-size: 9px; line-height: 1.5; }
 .compact .jump { bottom: 118px; right: 16px; }
+
+.compact .selectors { margin-bottom: 5px; }
+.compact .selectors label:last-child { flex: 1; }
+.compact .selectors select { max-width: 100%; font-size: 11px; min-height: 34px; }
+.composerNote strong, .composerNote a { font-size: 11px; line-height: 1.5; }
+.composerNote a { text-decoration: underline; }

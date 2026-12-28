@@ -38,7 +38,7 @@ export default function MetricCard({
     </>
   );
   return onClick
-    ? <button type="button" className={className} onClick={onClick} disabled={loading}
+    ? <button type="button" data-refresh-egress className={className} onClick={onClick} disabled={loading}
         title="Tải lại từ Supabase" aria-busy={loading} aria-live="polite">{content}</button>
     : <Link to={to} className={className}>{content}</Link>;
 }

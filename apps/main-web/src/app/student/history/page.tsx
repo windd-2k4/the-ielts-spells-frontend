@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { ApiMediaImage } from "@/components/ApiMediaImage";
@@ -19,7 +19,8 @@ import {
   X,
 } from "@phosphor-icons/react";
 import {
-  getStudentAttemptHistory,
+  getStudentAttemptHistoryPage,
+  type StudentAttemptHistoryPage,
   type StudentPortalAttempt,
 } from "@/features/student-hub/studentPortalApi";
 
@@ -55,7 +56,7 @@ function AttemptIllustration({ skill, coverUrl }: { skill: string; coverUrl?: st
   const Icon = SKILL_TABS.find(tab => tab.id === skill)?.icon ?? BookOpenText;
   const fallback = source && !failed ? <Image src={source} alt="" fill sizes="64px" className="object-cover" onError={() => setFailed(true)} /> : <Icon size={24} weight="regular" />;
   return <span aria-hidden="true" className="relative grid h-12 w-16 shrink-0 place-items-center overflow-hidden rounded-lg border border-[var(--student-border)] bg-[var(--student-canvas)] text-[var(--student-text-muted)]">
-    {coverUrl ? <ApiMediaImage src={coverUrl} alt="" loading="lazy" className="h-full w-full object-cover" fallback={fallback} /> : fallback}
+    {coverUrl ? <ApiMediaImage src={coverUrl} alt="" fill sizes="64px" loading="lazy" className="h-full w-full object-cover" fallback={fallback} /> : fallback}
   </span>;
 }
 
@@ -151,100 +152,61 @@ function isAssignedAttempt(attempt: StudentPortalAttempt): boolean {
 }
 
 export default function StudentHistoryPage() {
-  const [attempts, setAttempts] = useState<StudentPortalAttempt[]>([]);
+  const [historyPage, setHistoryPage] = useState<StudentAttemptHistoryPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
+  const [retry, setRetry] = useState(0);
   const [activeTab, setActiveTab] = useState<SkillTabId>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "COMPLETED" | "IN_PROGRESS">("ALL");
   const [currentPage, setCurrentPage] = useState(1);
+  const [debouncedSearch, setDebouncedSearch] = useState("");
 
   useEffect(() => {
-    let active = true;
-    getStudentAttemptHistory()
-      .then((items) => {
-        if (active) setAttempts(items);
+    const timer = window.setTimeout(() => setDebouncedSearch(searchQuery.trim()), 250);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    setLoadError(false);
+    getStudentAttemptHistoryPage({
+      page: currentPage - 1,
+      size: PAGE_SIZE,
+      skill: activeTab,
+      status: statusFilter,
+      search: debouncedSearch,
+    }, controller.signal)
+      .then((value) => {
+        if (!controller.signal.aborted) setHistoryPage(value);
       })
       .catch(() => {
-        if (active) setLoadError(true);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const rawAttempts = useMemo(() => attempts, [attempts]);
-
-  // Tab count indicators
-  const tabCounts = useMemo(() => {
-    const counts: Record<SkillTabId, number> = {
-      ALL: rawAttempts.length,
-      WRITING: 0,
-      SPEAKING: 0,
-      READING: 0,
-      LISTENING: 0,
-      MOCK_TEST: 0,
-    };
-    rawAttempts.forEach((attempt) => {
-      const sk = (attempt.skill || "").toUpperCase();
-      if (sk === "WRITING") counts.WRITING++;
-      else if (sk === "SPEAKING") counts.SPEAKING++;
-      else if (sk === "READING") counts.READING++;
-      else if (sk === "LISTENING") counts.LISTENING++;
-
-      const titleLower = attempt.title.toLowerCase();
-      if (titleLower.includes("mock") || titleLower.includes("full test")) {
-        counts.MOCK_TEST++;
-      }
-    });
-    return counts;
-  }, [rawAttempts]);
-
-  // Filtered attempts
-  const filteredAttempts = useMemo(() => {
-    return rawAttempts.filter((attempt) => {
-      const sk = (attempt.skill || "").toUpperCase();
-
-      // Tab filter
-      if (activeTab === "WRITING" && sk !== "WRITING") return false;
-      if (activeTab === "SPEAKING" && sk !== "SPEAKING") return false;
-      if (activeTab === "READING" && sk !== "READING") return false;
-      if (activeTab === "LISTENING" && sk !== "LISTENING") return false;
-      if (activeTab === "MOCK_TEST") {
-        const titleLower = attempt.title.toLowerCase();
-        if (!titleLower.includes("mock") && !titleLower.includes("full test")) return false;
-      }
-
-      // Status filter
-      if (statusFilter === "COMPLETED" && (!attempt.submittedAt || attempt.status === "IN_PROGRESS")) {
-        return false;
-      }
-      if (statusFilter === "IN_PROGRESS" && (attempt.submittedAt != null || attempt.status !== "IN_PROGRESS")) {
-        return false;
-      }
-
-      // Search keyword filter
-      if (searchQuery.trim()) {
-        const query = searchQuery.trim().toLowerCase();
-        if (!attempt.title.toLowerCase().includes(query)) {
-          return false;
+        if (!controller.signal.aborted) {
+          setHistoryPage(null);
+          setLoadError(true);
         }
-      }
+      })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => {
+      controller.abort();
+    };
+  }, [activeTab, statusFilter, debouncedSearch, currentPage, retry]);
 
-      return true;
-    });
-  }, [rawAttempts, activeTab, statusFilter, searchQuery]);
-
-  // Pagination
-  const totalPages = Math.max(1, Math.ceil(filteredAttempts.length / PAGE_SIZE));
+  const tabCounts: Record<SkillTabId, number> = {
+    ALL: historyPage?.counts.all ?? 0,
+    WRITING: historyPage?.counts.writing ?? 0,
+    SPEAKING: historyPage?.counts.speaking ?? 0,
+    READING: historyPage?.counts.reading ?? 0,
+    LISTENING: historyPage?.counts.listening ?? 0,
+    MOCK_TEST: historyPage?.counts.mockTest ?? 0,
+  };
+  const pagedAttempts = historyPage?.page.content ?? [];
+  const totalElements = historyPage?.page.totalElements ?? 0;
+  const totalPages = Math.max(1, historyPage?.page.totalPages ?? 0);
   const safeCurrentPage = Math.min(currentPage, totalPages);
-  const pagedAttempts = useMemo(() => {
-    const startIndex = (safeCurrentPage - 1) * PAGE_SIZE;
-    return filteredAttempts.slice(startIndex, startIndex + PAGE_SIZE);
-  }, [filteredAttempts, safeCurrentPage]);
+  const pageWindowStart = Math.max(1, Math.min(safeCurrentPage - 2, totalPages - 4));
+  const visiblePageNumbers = Array.from({ length: Math.min(totalPages, 5) }, (_, index) => pageWindowStart + index);
 
   // Handle Tab Change
   const handleTabChange = (tabId: SkillTabId) => {
@@ -262,7 +224,7 @@ export default function StudentHistoryPage() {
           </div>
           <div>
             <h1 className="text-lg sm:text-xl font-bold text-[var(--student-text)] dark:text-[#F5F0F3] tracking-tight">
-              Lịch sử làm bài &amp; Tiến độ
+              Lịch sử làm bài
             </h1>
             <p className="text-[11px] text-[var(--student-text-muted)] dark:text-[#BEB2BC]">
               Theo dõi và xem lại kết quả các bài thi đã làm trong hệ thống
@@ -339,6 +301,9 @@ export default function StudentHistoryPage() {
               <input
                 type="text"
                 placeholder="Tìm theo tên bài..."
+                maxLength={120}
+                aria-label="Tìm theo tên bài"
+                style={{ paddingLeft: "2rem" }}
                 value={searchQuery}
                 onChange={(e) => {
                   setSearchQuery(e.target.value);
@@ -397,7 +362,7 @@ export default function StudentHistoryPage() {
                       </p>
                       <p className="text-xs text-[var(--student-text-muted)]">
                         {loadError
-                          ? "Vui lòng thử tải lại trang."
+                          ? "Vui lòng thử tải lại lịch sử."
                           : searchQuery
                           ? "Không tìm thấy bài thi phù hợp với từ khóa tìm kiếm."
                           : "Lượt làm bài sẽ tự động hiển thị tại đây sau khi bạn hoàn thành bài thi."}
@@ -405,7 +370,7 @@ export default function StudentHistoryPage() {
                       {loadError ? (
                         <button
                           type="button"
-                          onClick={() => window.location.reload()}
+                          onClick={() => setRetry(value => value + 1)}
                           className="inline-flex items-center justify-center px-3.5 py-1.5 rounded-lg bg-[#894C5B] text-white text-xs font-bold hover:bg-[#733E4C] transition-colors shadow-2xs cursor-pointer"
                         >
                           Tải lại
@@ -555,15 +520,15 @@ export default function StudentHistoryPage() {
         </div>
 
         {/* Pagination & Summary */}
-        {filteredAttempts.length > 0 && (
+        {totalElements > 0 && (
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1 text-xs text-[var(--student-text-muted)] dark:text-[#BEB2BC]">
             <div>
               Hiển thị{" "}
               <span className="font-semibold text-[var(--student-text)]">
-                {Math.min(filteredAttempts.length, (safeCurrentPage - 1) * PAGE_SIZE + 1)} -{" "}
-                {Math.min(filteredAttempts.length, safeCurrentPage * PAGE_SIZE)}
+                {Math.min(totalElements, (safeCurrentPage - 1) * PAGE_SIZE + 1)} -{" "}
+                {Math.min(totalElements, safeCurrentPage * PAGE_SIZE)}
               </span>{" "}
-              trong số <span className="font-semibold text-[var(--student-text)]">{filteredAttempts.length}</span> lượt làm
+              trong số <span className="font-semibold text-[var(--student-text)]">{totalElements}</span> lượt làm
             </div>
 
             <div className="flex items-center justify-center gap-1 self-center">
@@ -577,7 +542,7 @@ export default function StudentHistoryPage() {
                 <CaretLeft size={13} weight="bold" />
               </button>
 
-              {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
+              {visiblePageNumbers.map((pageNum) => (
                 <button
                   key={pageNum}
                   type="button"

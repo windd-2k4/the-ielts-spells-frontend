@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import OptimizedImage from "./OptimizedImage";
 import ScrollReveal from "./ScrollReveal";
 import { Star, X, CheckCircle, ArrowRight, Sparkle } from "@phosphor-icons/react";
 import { useLandingSection } from "./LandingContentProvider";
@@ -151,22 +152,26 @@ export default function TeachersSection() {
                       }`}
                     >
                       {teacher.avatarFromPoster ? (
-                        <img
+                        <OptimizedImage
                           data-cms-path={`teachers.items.${teacher.id}.mediaPath`}
                           data-cms-label="Ảnh đại diện"
                           src={teacher.avatar}
                           alt={teacher.name}
-                          loading="lazy"
+                          width={450}
+                          height={562}
+                          sizes="360px"
                           className="absolute h-auto"
                           style={{ width: "450%", maxWidth: "none", left: "-70%", top: teacher.id === "lap-chan" ? "-180%" : "-205%" }}
                         />
                       ) : teacher.avatar ? (
-                        <img
+                        <OptimizedImage
                           data-cms-path={`teachers.items.${teacher.id}.mediaPath`}
                           data-cms-label="Ảnh đại diện"
                           src={teacher.avatar}
                           alt={teacher.name}
-                          loading="lazy"
+                          width={160}
+                          height={160}
+                          sizes="80px"
                           className="w-full h-full object-cover object-top"
                         />
                       ) : (
@@ -260,11 +265,14 @@ export default function TeachersSection() {
                 onClick={() => setIsModalOpen(true)}
                 className="relative rounded-2xl overflow-hidden bg-[#FEFDF5] border border-[#F3E8C4] cursor-pointer group/img"
               >
-                <img
+                <OptimizedImage
                   data-cms-path={`teachers.items.${activeTeacher.id}.detailMediaPath`}
                   data-cms-label="Ảnh hồ sơ"
                   src={activeTeacher.profileImage}
                   alt={`Profile & bằng cấp ${activeTeacher.name}`}
+                  width={920}
+                  height={1150}
+                  sizes="(max-width: 1024px) 100vw, 55vw"
                   className="w-full h-auto object-contain rounded-2xl block transition-transform duration-300 group-hover/img:scale-[1.01]"
                 />
                 <div className="absolute inset-0 bg-black/10 opacity-0 group-hover/img:opacity-100 transition-opacity flex items-center justify-center">
@@ -298,9 +306,12 @@ export default function TeachersSection() {
             </button>
 
             <div className="w-full h-auto rounded-2xl overflow-hidden bg-[#FEFDF5] border border-[#F3E8C4]">
-              <img
+              <OptimizedImage
                 src={activeTeacher.profileImage}
                 alt={`Chi tiết profile ${activeTeacher.name}`}
+                width={1400}
+                height={1750}
+                sizes="(max-width: 768px) 100vw, 1400px"
                 className="w-full h-auto object-contain rounded-2xl block"
               />
             </div>

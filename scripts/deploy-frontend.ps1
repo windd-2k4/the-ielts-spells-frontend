@@ -97,7 +97,8 @@ if (-not [Uri]::TryCreate($ApiUrl, [UriKind]::Absolute, [ref]$apiUri) -or $apiUr
 
 $supabaseUrl = Get-DotEnvValue $mainEnvPath "NEXT_PUBLIC_SUPABASE_URL"
 $supabaseAnonKey = Get-DotEnvValue $mainEnvPath "NEXT_PUBLIC_SUPABASE_ANON_KEY"
-$examinerBuildFlag = if ($EnableAiSpeakingExaminer) { "true" } else { "false" }
+$examinerBuildFlag = if ($EnableAiSpeakingExaminer -or $env:NEXT_PUBLIC_AI_SPEAKING_EXAMINER_ENABLED -eq "true") { "true" } else { "false" }
+$localBuild = $env:IELTS_BUILD_MAIN_WEB_LOCALLY -eq "true"
 if ($supabaseUrl -match 'localhost|127\.0\.0\.1' -or -not $supabaseAnonKey) {
   throw "Main Web Supabase production configuration is missing."
 }
@@ -177,11 +178,25 @@ try {
   Write-Utf8File (Join-Path $stagingRoot "apps\main-web\.env.local") ($mainEnvironment + [Environment]::NewLine)
   Write-Utf8File $composeEnvPath "MAIN_WEB_IMAGE=ielts-main-web:$Release`n"
 
-  New-ZipArchive $stagingRoot $sourceArchive
+  if ($localBuild) {
+    $sourceArchive = Join-Path $temporaryRoot "image.tar"
+    & docker build --platform linux/amd64 -f $dockerfilePath -t "ielts-main-web:$Release" `
+      --build-arg "NEXT_PUBLIC_API_URL=$ApiUrl" `
+      --build-arg "NEXT_PUBLIC_SUPABASE_URL=$supabaseUrl" `
+      --build-arg "NEXT_PUBLIC_SUPABASE_ANON_KEY=$supabaseAnonKey" `
+      --build-arg "NEXT_PUBLIC_AI_SPEAKING_EXAMINER_ENABLED=$examinerBuildFlag" $stagingRoot
+    Assert-LastExitCode "Local Main Web build"
+    & docker save -o $sourceArchive "ielts-main-web:$Release"
+    Assert-LastExitCode "Main Web image export"
+    $imageHash = (Get-FileHash $sourceArchive -Algorithm SHA256).Hash.ToLowerInvariant()
+  } else {
+    New-ZipArchive $stagingRoot $sourceArchive
+  }
   New-ZipArchive (Join-Path $repoRoot "apps\management-web\dist") $managementArchive
 
   Invoke-Ssh "mkdir -p '$remoteBase/incoming/$Release'"
-  & scp -i $KeyPath -o BatchMode=yes $sourceArchive "${remoteTarget}:$remoteBase/incoming/$Release/source.zip"
+  $payload = if ($localBuild) { "image.tar" } else { "source.zip" }
+  & scp -i $KeyPath -o BatchMode=yes $sourceArchive "${remoteTarget}:$remoteBase/incoming/$Release/$payload"
   Assert-LastExitCode "Source upload"
   & scp -i $KeyPath -o BatchMode=yes $managementArchive "${remoteTarget}:$remoteBase/incoming/$Release/management.zip"
   Assert-LastExitCode "Management upload"
@@ -226,6 +241,11 @@ rollback() {
 }
 trap rollback ERR
 
+if [ '$localBuild' = 'True' ]; then
+  echo "$imageHash  `$incoming/image.tar" | sha256sum -c -
+  docker load -i "`$incoming/image.tar"
+  docker image inspect "ielts-main-web:`$release" >/dev/null
+else
 mkdir -p "`$source_dir"
 python3 -m zipfile -e "`$incoming/source.zip" "`$source_dir"
 docker build \
@@ -236,6 +256,7 @@ docker build \
   -f "`$source_dir/deploy/Dockerfile.main-web" \
   -t "ielts-main-web:`$release" \
   "`$source_dir"
+fi
 
 sudo mkdir -p "`$management_dir"
 sudo python3 -m zipfile -e "`$incoming/management.zip" "`$management_dir"

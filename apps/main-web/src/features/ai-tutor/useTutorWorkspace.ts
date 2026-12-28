@@ -13,7 +13,7 @@ export function useTutorWorkspace(initialContext?: TutorContextRef, embedded = f
   const [history, setHistory] = useState<TutorHistory | null>(null);
   const [options, setOptions] = useState<TutorOptions | null>(null);
   const [usage, setUsage] = useState<AiAccessUsage | null>(null);
-  const [selection, setSelection] = useState<TutorSelection>({ source: "SYSTEM" });
+  const [selection, setSelection] = useState<TutorSelection>({});
   const [query, setQuery] = useState("");
   const [archived, setArchived] = useState(false);
   const [draft, setDraft] = useState("");
@@ -40,6 +40,16 @@ export function useTutorWorkspace(initialContext?: TutorContextRef, embedded = f
   const refreshOptions = useCallback(async () => {
     const [o, u] = await Promise.all([api.tutorOptions(selected.current ?? undefined), getAiAccessUsage()]); setOptions(o); setUsage(u);
   }, []);
+  useEffect(() => {
+    const updateDefault = () => {
+      setContextConsent(false);
+      setOptions(null);
+      setSelection({});
+      void refreshOptions().catch(e => setError(message(e)));
+    };
+    window.addEventListener("tutor-default-changed", updateDefault);
+    return () => window.removeEventListener("tutor-default-changed", updateDefault);
+  }, [refreshOptions]);
   const open = useCallback(async (id: string) => {
     const sequence = ++loadSequence.current; selected.current = id; setLoading(true); setError(""); setConnectionError("");
     try {

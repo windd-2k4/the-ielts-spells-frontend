@@ -118,6 +118,7 @@ export function DashboardPage() {
 
             <button
               type="button"
+              data-refresh-egress
               onClick={() => void load(true)}
               disabled={loading || refreshing}
               className="grid size-10 place-items-center rounded-md border border-outline-variant bg-surface text-primary transition-colors hover:border-primary hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-50"
@@ -160,7 +161,7 @@ export function DashboardPage() {
                 note={codes ? `${codes.available} mã còn hạn và còn chỗ` : "Không tải được số mã"}
                 to="/test-bank?dialog=access-codes"
               />
-              <EgressCard key={egressRefresh} />
+              <EgressCard refresh={egressRefresh} />
               <MetricCard
                 icon={NotePencil}
                 label="Bài đang chờ chấm"

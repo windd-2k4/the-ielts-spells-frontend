@@ -22,7 +22,7 @@ export interface AiSystemPool {
   assessmentReservedRequests: number; assessmentReservedTokens: number; revision: number;
 }
 export type AiAccessPolicy = "SYSTEM_ONLY" | "PERSONAL_ONLY" | "SYSTEM_PREFERRED" | "PERSONAL_PREFERRED";
-export type PersonalAiProvider = "GEMINI" | "NVIDIA" | "OPENAI" | "ANTHROPIC" | "OPENROUTER";
+export type PersonalAiProvider = "GEMINI" | "NVIDIA" | "OPENAI" | "ANTHROPIC" | "OPENROUTER" | "BEEKNOEE";
 export type AiAccessFeature = "CONNECTION_TEST" | "TUTOR" | "MISTAKE_EXPLANATION" | "MENTOR" | "QUICK_SPEAKING" | "WRITING_SELF" | "SPEAKING_SELF" | "EXAMINER_SELF" | "DICTIONARY_SELF" | "MANAGEMENT_IMPORT" | "MATERIAL_GENERATION" | "ASSIGNMENT_EVALUATION" | "OFFICIAL_PLACEMENT" | "OPERATIONS";
 export interface AiAccessConfiguration {
   enabled: boolean; dailyRequests: number; dailyTokens: number; concurrentRequests: number;
@@ -42,10 +42,12 @@ export interface PersonalAiConnection {
   checkedAt: string | null; lastUsedAt: string | null; lastError: string | null; revision: number;
 }
 export interface AiUserPreference {
+  model?: string | null;
   feature: AiAccessFeature; source: AiCredentialSource; provider: PersonalAiProvider | null;
   consentVersion: string | null; consentAt: string | null;
 }
 export interface AiStudentAccess {
+  assessmentModels?: { provider: PersonalAiProvider; model: string; task: "WRITING" | "SPEAKING"; images: boolean }[];
   configuration: AiAccessConfiguration; providers: AiProviderApproval[]; policies: AiFeaturePolicy[];
   connections: PersonalAiConnection[]; preferences: AiUserPreference[];
 }
@@ -57,6 +59,7 @@ export interface AiUsageGroup {
   attempts: number; inputTokens: number | null; outputTokens: number | null; unknownUsageAttempts: number;
 }
 export interface AiAccessUsage {
+  spellieSystemUsed?: number; spellieSystemLimit?: number;
   requestsToday: number; reservedTokensToday: number; activeRequests: number; dailyRequestLimit: number;
   dailyTokenLimit: number; concurrencyLimit: number; dayTimezone: string; groups: AiUsageGroup[];
 }

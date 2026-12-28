@@ -1,6 +1,7 @@
 "use client";
 
 import ScrollReveal from "./ScrollReveal";
+import OptimizedImage from "./OptimizedImage";
 import { CheckCircle, Target, Brain, ChartLineUp } from "@phosphor-icons/react";
 import { useLandingSection } from "./LandingContentProvider";
 import { resolveLandingMedia } from "@/lib/landingContent";
@@ -39,7 +40,7 @@ export default function AboutSection() {
             <ScrollReveal>
               <div className="relative">
                 <div className="relative rounded-3xl overflow-hidden shadow-2xl border-4 border-[#FFFDF0] aspect-[4/3]">
-                  <img data-cms-path="about.mediaPath" data-cms-label="Ảnh giới thiệu"
+                  <OptimizedImage fill sizes="(max-width: 768px) 100vw, 50vw" data-cms-path="about.mediaPath" data-cms-label="Ảnh giới thiệu"
                     src={resolveLandingMedia(content?.mediaPath || "/gioithieu.png")}
                     alt={content?.mediaAlt || "Không gian lớp học The IELTS Spells"}
                     className="w-full h-full object-cover"

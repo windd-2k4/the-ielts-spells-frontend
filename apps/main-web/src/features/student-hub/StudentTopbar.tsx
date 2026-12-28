@@ -9,11 +9,12 @@ import {
   Cards,
   BookOpenText,
   CaretDown,
-  ChartLineUp,
+  ClockCounterClockwise,
   ClipboardText,
   Moon,
   Sun,
   GraduationCap,
+  Key,
   List,
   PencilSimpleLine,
   SignOut,
@@ -28,6 +29,7 @@ import { useStudentNotifications } from "@/features/student-hub/StudentNotificat
 import { NotificationDropdown } from "@/features/student-hub/NotificationDropdown";
 import { useTheme } from "@/features/theme/ThemeContext";
 import { ApiMediaImage } from "@/components/ApiMediaImage";
+import OptimizedImage from "@/components/OptimizedImage";
 import { getStudentCoursesHref } from "./studentCourseNav";
 import { useSpelliePreview, type SpellieNavId } from "./SpelliePreviewProvider";
 import styles from "./StudentTopbar.module.css";
@@ -42,7 +44,7 @@ const NAV_ITEMS = [
   { id: "practice", href: "/student/practice", label: "Luyện đề", icon: PencilSimpleLine },
   { id: "vocabulary", href: "/student/flashcards", label: "Sổ từ", icon: Cards },
   { id: "courses", href: "/student/courses", label: "Khóa học", icon: GraduationCap },
-  { id: "progress", href: "/student/history", label: "Tiến độ", icon: ChartLineUp },
+  { id: "progress", href: "/student/history", label: "Lịch sử", icon: ClockCounterClockwise },
 ] as const;
 
 
@@ -127,7 +129,7 @@ export function StudentTopbar({ onToggleMobileMenu }: StudentTopbarProps) {
               aria-controls="student-brand-menu"
               onClick={() => setBrandMenuOpen(true)}
             >
-              <img className={styles.logo} src="/logo.jpg" alt="" width={40} height={40} />
+              <OptimizedImage className={styles.logo} src="/logo.jpg" alt="" width={80} height={80} sizes="40px" />
               <span className={styles.brandCopy}>
                 <strong>The IELTS Spells</strong>
                 <small>Learning workspace</small>
@@ -241,6 +243,7 @@ export function StudentTopbar({ onToggleMobileMenu }: StudentTopbarProps) {
                   <div className={styles.menuList}>
                     <Link href="/student/settings" onClick={() => setDropdownOpen(false)} className={styles.menuItem}><User size={17} />Hồ sơ của tôi</Link>
                     <Link href="/student/plans" onClick={() => setDropdownOpen(false)} className={`${styles.menuItem} ${styles.planMenuItem}`}><Sparkle size={17} /><span><strong>Gói học tập</strong><small>{planLoading ? "Đang tải gói…" : planError || !access ? "Xem gói và quyền AI" : access.plan === "PRO" ? `Pro · còn ${access.remainingThisWeek}/${access.weeklyLimit} lượt AI` : "Cơ bản · Nâng cấp Pro"}</small></span><ArrowUpRight size={15} /></Link>
+                    <Link href="/student/settings/ai-connections" onClick={() => setDropdownOpen(false)} className={styles.menuItem}><Key size={17} />Cấu hình API cá nhân</Link>
                     <Link href="/student/roadmap" onClick={() => setDropdownOpen(false)} className={styles.menuItem}><Target size={17} />Mục tiêu &amp; lộ trình</Link>
                     <button
                       type="button"

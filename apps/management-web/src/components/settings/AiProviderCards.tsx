@@ -11,7 +11,7 @@ export function AiProviderCard({ provider, data, busy, onToggle, onCredential, o
   const [error, setError] = useState("");
   const [testing, setTesting] = useState(false);
   const p = data.providers[provider], meta = data.providerDetails[provider];
-  const descriptions: Partial<Record<AiProvider, string>> = { GEMINI: "Mô hình đa phương thức của Google", NVIDIA: "NVIDIA API Catalog", OPENAI: "Mô hình của OpenAI", ANTHROPIC: "Mô hình Claude của Anthropic", OPENROUTER: "Kết nối nhiều mô hình AI" };
+  const descriptions: Partial<Record<AiProvider, string>> = { GEMINI: "Mô hình đa phương thức của Google", NVIDIA: "NVIDIA API Catalog", OPENAI: "Mô hình của OpenAI", ANTHROPIC: "Mô hình Claude của Anthropic", BEEKNOEE: "Chat Completions · DeepSeek và các model Bee-Tok", OPENROUTER: "Kết nối nhiều mô hình AI" };
   async function authenticate() {
     setError(""); setTesting(true);
     try { await onAuthenticate(); } catch (e) { setError(e instanceof Error ? e.message : "Không thể kiểm tra kết nối."); } finally { setTesting(false); }

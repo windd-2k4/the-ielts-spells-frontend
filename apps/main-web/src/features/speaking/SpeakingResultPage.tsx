@@ -5,6 +5,8 @@ import { ContextualTutor } from "@/features/ai-tutor/ContextualTutor";
 import { AttemptAnnotationsProvider } from "@/features/reading/AttemptAnnotations";
 
 import { PlanFeatureLink } from "@/features/student-plans/PlanFeatureLink";
+import { AssessmentSuggestion } from "@/features/student-plans/AssessmentSuggestion";
+import { useStudentPlan } from "@/features/student-plans/StudentPlanProvider";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -69,6 +71,7 @@ export function SpeakingResultPage({ attemptId }: { attemptId: string }) {
 }
 
 function SpeakingResultContent({ attemptId }: { attemptId: string }) {
+  const { data: plan } = useStudentPlan();
   const { saveVocabularyCard, vocabularySaveDialog } = useVocabularySave();
   const searchParams = useSearchParams();
   const fromPlacement = searchParams.get("from") === "placement";
@@ -356,6 +359,10 @@ function SpeakingResultContent({ attemptId }: { attemptId: string }) {
             </div>
           </dl>
         </header>
+
+        {!fromPlacement && result.submittedAt && result.resultVisible && !result.aiEligible &&
+          !pending && !aiCompleted && !insufficientData && answeredQuestions > 0 &&
+          <AssessmentSuggestion key={attemptId} skill="speaking" attemptId={attemptId} />}
 
         {/* ================= 2-COLUMN WORKSPACE ================= */}
         <div className={styles.mainGrid}>
@@ -770,7 +777,7 @@ function SpeakingResultContent({ attemptId }: { attemptId: string }) {
                             ? "TIS chưa thể hoàn tất lần chấm"
                             : result.aiEligible
                               ? "Nhận đánh giá Speaking từ TIS"
-                              : "Bạn chưa có lượt chấm Speaking AI"}
+                              : "Chưa có nhận xét từ AI"}
                     </h3>
                   </div>
 
@@ -785,10 +792,10 @@ function SpeakingResultContent({ attemptId }: { attemptId: string }) {
                           ? "File ghi âm hoặc dịch vụ AI gặp lỗi. Bạn có thể gửi lại mà không tạo điểm giả."
                           : result.aiEligible
                             ? "TIS nghe toàn bộ audio và chấm bốn tiêu chí IELTS kèm gợi ý nâng Band 7.5+."
-                            : "AI Speaking dành cho gói Pro và có hạn mức mỗi tuần. Xem gói học tập để kiểm tra quyền AI, số lượt còn lại hoặc yêu cầu nâng cấp. Bản ghi âm và transcript vẫn được giữ nguyên."}
+                            : "Bạn có thể nghe lại từng câu trả lời trong phần bài làm của mình."}
                   </p>
 
-                  <AiAssessmentAccessNotice attemptId={attemptId} skill="speaking" />
+                  {(result.aiEligible || plan?.plan === "PRO") && <AiAssessmentAccessNotice attemptId={attemptId} skill="speaking" />}
               {result.resultVisible && !pending && !insufficientData && result.aiEligible ? (
                     <button
                       type="button"
@@ -808,7 +815,7 @@ function SpeakingResultContent({ attemptId }: { attemptId: string }) {
               )}
             </div>
 
-            {result.resultVisible && !pending && !result.aiEligible && <PlanFeatureLink feature="speaking" />}
+            {result.resultVisible && !pending && !aiCompleted && !insufficientData && !result.aiEligible && plan?.plan === "PRO" && <PlanFeatureLink feature="speaking" />}
 
             <section className={styles.teacherSection}>
               <span className={styles.teacherLabel}>Giáo viên chấm bài</span>

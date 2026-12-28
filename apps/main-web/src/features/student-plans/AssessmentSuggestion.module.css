@@ -1,0 +1,50 @@
+.suggestion {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  position: relative;
+  margin-top: 14px;
+  padding: 20px 14px 20px 20px;
+  border-radius: 16px;
+  border: 1px solid #e6d6ef;
+  background: linear-gradient(110deg, #fff2f4, #f6f2ff 55%, #eaf5ff);
+  color: #231e3b;
+}
+.icon {
+  display: grid;
+  place-items: center;
+  position: relative;
+  flex-shrink: 0;
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #c53668, #6758c9);
+  color: white;
+}
+.icon svg + svg { position: absolute; right: -4px; top: -5px; color: #ffcc55; stroke: #996423; stroke-width: 8; }
+.copy { flex: 1; }
+.copy h2 { margin: 0; font: inherit; font-size: 17px; font-weight: 700; line-height: 1.4; }
+.copy p { margin: 4px 0 0; color: #59576e; font-size: 13px; line-height: 1.55; }
+.actions { display: flex; gap: 10px; }
+.actions a, .close { display: inline-flex; align-items: center; justify-content: center; gap: 7px; cursor: pointer; }
+.actions a { border-radius: 11px; min-height: 44px; padding: 9px 15px; font-size: 13px; font-weight: 600; text-decoration: none; }
+.pro { color: white; background: linear-gradient(105deg,#b83261,#6453bd); }
+.personal { color: #106461; background: #f8ffff; border: 1px solid #a5d5d2; }
+.close { width: 34px; height: 34px; color: inherit; background: transparent; border: none; border-radius: 10px; }
+.close:hover { background: #7773; }
+.actions a:hover { filter: brightness(.95); }
+.suggestion :is(a, button):focus-visible { outline: 3px solid #815bbf; outline-offset: 3px; }
+:global(.dark) .suggestion { background: linear-gradient(115deg,#33233c,#222f48); border-color: #524362; color: #fff; }
+:global(.dark) .copy p { color: #d5cfe7; }
+:global(.dark) .personal { color: #96f2e4; background: #173f47; border-color: #4a837e; }
+@media (max-width: 960px) {
+  .suggestion { flex-wrap: wrap; padding: 16px; gap: 12px; }
+  .close { position: absolute; top: 6px; right: 6px; }
+  .copy { padding-right: 24px; }
+  .actions { width: 100%; flex-wrap: wrap; }
+  .actions a { flex: 1 1 155px; padding: 8px; }
+}
+@media (max-width: 520px) {
+  .icon { display: none; }
+  .copy h2 { font-size: 16px; }
+}

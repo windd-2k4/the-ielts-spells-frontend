@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, ArrowClockwise, BookOpenText, ChartLineUp, CheckCircle, CircleNotch, ClipboardText, Clock, FolderOpen, Microphone, PencilLine, Sparkle } from "@phosphor-icons/react";
+import { ArrowLeft, ArrowRight, ArrowClockwise, BookOpenText, ChartLineUp, CheckCircle, CircleNotch, ClipboardText, Clock, FolderOpen, Key, Microphone, PencilLine, Sparkle } from "@phosphor-icons/react";
 import type { StudentPlanUpgradeRequest } from "@ielts/contracts";
 import { apiFetch } from "@/lib/api";
 import { useStudentPlan } from "./StudentPlanProvider";
@@ -65,7 +65,7 @@ export function StudentPlansPage() {
       <small>Đã dùng {data.usedThisWeek} lượt · Đặt lại {formatDate(data.resetsAt)} (giờ Việt Nam)</small>
     </section>}
 
-    <section className={styles.plans} aria-label="So sánh gói Cơ bản và Pro">
+    <section className={styles.plans} aria-label="Gói học tập và API cá nhân">
       <article className={styles.basic} aria-labelledby="basic-title">
         <div className={styles.planTop}>
           <div className={styles.planIdentity}><span className={styles.planIcon}><BookOpenText size={23} weight="duotone" /></span><h2 id="basic-title">Cơ bản</h2></div>
@@ -101,6 +101,22 @@ export function StudentPlansPage() {
           {features.map(feature => <li key={feature.key}><feature.icon size={20} /><span><strong>{feature.name}</strong><small>{feature.detail}</small></span></li>)}
         </ul>
         <div className={styles.quota}><Clock size={18} /><div><strong>{pro ? data.weeklyLimit : 7} lượt AI / tuần dùng chung</strong><p>{pro ? "Theo hạn mức được cấp" : "Hạn mức mặc định"} · Admin có thể điều chỉnh.</p></div></div>
+      </article>
+      <article className={styles.personal} aria-labelledby="personal-title">
+        <div className={styles.planTop}>
+          <div className={styles.planIdentity}><span className={styles.planIcon}><Key size={23} weight="duotone" /></span><h2 id="personal-title">API cá nhân</h2></div>
+        </div>
+        <h3>Dùng khóa AI của bạn</h3>
+        <p className={styles.planIntro}>Chọn nhà cung cấp và kết nối bằng API key riêng.</p>
+        <Link className={styles.primaryButton} href="/student/settings/ai-connections">Cấu hình API cá nhân<ArrowRight size={18} /></Link>
+        <div className={styles.price}><strong>∞</strong><small>câu hỏi với Spellie</small></div>
+        <p className={styles.offerNote}>Nhà cung cấp áp dụng hạn mức và phí riêng.</p>
+        <ul className={styles.benefits}>
+          <li><Sparkle size={20} /><span><strong>Spellie AI Tutor</strong><small>Trò chuyện bằng khóa riêng mà không trừ lượt hỏi của hệ thống.</small></span></li>
+          <li><PencilLine size={20} /><span><strong>Writing Evaluation</strong><small>Chấm bài tự luyện với model hỗ trợ đề của bạn.</small></span></li>
+          <li><Microphone size={20} /><span><strong>AI Speaking</strong><small>Nhận phản hồi cho bài nói tự luyện qua Gemini.</small></span></li>
+        </ul>
+        <div className={styles.quota}><Key size={18} /><div><strong>Tùy chọn theo từng tính năng</strong><p>Chuyển giữa khóa cá nhân và khóa hệ thống trong phần cài đặt.</p></div></div>
       </article>
     </section>
 

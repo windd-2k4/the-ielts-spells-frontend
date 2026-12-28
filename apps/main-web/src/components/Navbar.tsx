@@ -20,6 +20,7 @@ import { useStudentSession } from "@/features/student-auth/StudentSessionProvide
 import { useTheme } from "@/features/theme/ThemeContext";
 import { useLandingSection } from "./LandingContentProvider";
 import { resolveLandingMedia } from "@/lib/landingContent";
+import OptimizedImage from "./OptimizedImage";
 
 interface NavItem {
   id: string;
@@ -118,8 +119,8 @@ export default function Navbar() {
   return (
     <>
       <header
-        className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
-          scrolled ? "glass-header shadow-sm py-3" : "bg-transparent py-5"
+        className={`fixed top-0 left-0 right-0 z-50 py-3 transition-all duration-300 ${
+          scrolled ? "glass-header shadow-sm" : "bg-transparent"
         }`}
       >
         <div className="lp-container flex items-center justify-between gap-4">
@@ -132,9 +133,12 @@ export default function Navbar() {
             }}
             className="flex items-center gap-2.5 group text-xl font-bold tracking-tight whitespace-nowrap shrink-0"
           >
-            <img
+            <OptimizedImage
               src={resolveLandingMedia(content?.mediaPath || "/logo.jpg")}
               alt={content?.mediaAlt || "The IELTS Spells Logo"}
+              width={80}
+              height={80}
+              sizes="40px"
               data-cms-path="header.mediaPath"
               data-cms-label="Logo"
               className="w-10 h-10 rounded-full object-cover shadow-sm group-hover:scale-105 transition-transform shrink-0 border border-[#F3E8C4]"

@@ -1,6 +1,7 @@
 "use client";
 
 import ScrollReveal from "./ScrollReveal";
+import OptimizedImage from "./OptimizedImage";
 import { Sparkle, MagicWand, Star, ArrowRight, CheckCircle } from "@phosphor-icons/react";
 import { useLandingSection } from "./LandingContentProvider";
 import { resolveLandingMedia } from "@/lib/landingContent";
@@ -20,7 +21,7 @@ export default function Hero() {
   };
 
   return (
-    <section id="hero" className="relative pt-32 pb-20 md:pt-40 md:pb-28 overflow-hidden bg-[#FEFDF5]">
+    <section id="hero" className="relative pt-[88px] lg:pt-[108px] pb-28 overflow-hidden bg-[#FEFDF5]">
       {/* Decorative Radial Pastel Glow Highlights */}
       <div className="absolute top-10 left-1/4 w-96 h-96 bg-[#FEF9C3] rounded-full blur-3xl opacity-70 -z-10 animate-soft-pulse" />
       <div className="absolute bottom-10 right-10 w-[500px] h-[500px] bg-[#FDE68A]/40 rounded-full blur-3xl -z-10" />
@@ -89,10 +90,13 @@ export default function Hero() {
           {/* Right Column: Hero Visual Sticker & Badges */}
           <div className="lg:col-span-5 relative mt-6 lg:mt-0">
             <ScrollReveal delay={2}>
-              <div className="relative mx-auto max-w-md">
+              <div className="relative mx-auto max-w-md lg:max-w-[25rem]">
                 {/* Main Sticker Image Card */}
                 <div className="sticker-card rounded-3xl overflow-hidden bg-white aspect-[4/5] relative">
-                  <img
+                  <OptimizedImage
+                    fill
+                    priority
+                    sizes="(max-width: 768px) 100vw, 42vw"
                     src={resolveLandingMedia(content?.mediaPath || "/banner.png")}
                     alt={content?.mediaAlt || "Giảng viên IELTS Spells hướng dẫn học viên"}
                     data-cms-path="hero.mediaPath"
@@ -110,12 +114,12 @@ export default function Hero() {
                 </div>
 
                 {/* Floating Badge 1: Sparkle Icon Top Right */}
-                <div className="absolute -top-6 -right-6 w-16 h-16 bg-[#F5C842] text-[#894C5B] rounded-2xl flex items-center justify-center shadow-lg border-2 border-white animate-float">
+                <div className="absolute -top-6 lg:-top-3 -right-6 w-16 h-16 bg-[#F5C842] text-[#894C5B] rounded-2xl flex items-center justify-center shadow-lg border-2 border-white animate-float">
                   <Sparkle size={36} weight="fill" />
                 </div>
 
                 {/* Floating Badge 2: Stats Badge Bottom Left */}
-                <div className="absolute -bottom-6 -left-6 bg-white p-4 rounded-2xl shadow-xl border border-[#F3E8C4] flex items-center gap-3 animate-float" style={{ animationDelay: "1.5s" }}>
+                <div className="absolute -bottom-20 left-0 sm:-left-6 bg-white p-4 rounded-2xl shadow-xl border border-[#F3E8C4] flex items-center gap-3 animate-float" style={{ animationDelay: "1.5s" }}>
                   <div className="w-12 h-12 rounded-xl bg-[#FEF9C3] text-[#894C5B] flex items-center justify-center">
                     <Star size={24} weight="fill" className="text-[#F5C842]" />
                   </div>

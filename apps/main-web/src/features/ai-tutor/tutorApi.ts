@@ -4,7 +4,10 @@ import { apiFetch, apiStreamFetch } from "@/lib/api";
 import type { TutorConversation, TutorConversationPage, TutorGeneration, TutorHistory, TutorOptions, TutorSelection, TutorContextRef, TutorContextOption, TutorLearningContext } from "@ielts/contracts";
 
 const base = "/student/ai";
-export const tutorOptions = (conversationId?: string) => apiFetch<TutorOptions>(`${base}/tutor/options${conversationId ? `?conversationId=${encodeURIComponent(conversationId)}` : ""}`);
+export async function tutorOptions(conversationId?: string) {
+  const result = await apiFetch<TutorOptions>(`${base}/tutor/options${conversationId ? `?conversationId=${encodeURIComponent(conversationId)}` : ""}`);
+  return result;
+}
 export const conversations = (query = "", archived = false, page = 0) => apiFetch<TutorConversationPage>(`${base}/conversations?${new URLSearchParams({ query, archived: String(archived), page: String(page), size: "30" })}`);
 export const createConversation = () => apiFetch<TutorConversation>(`${base}/conversations`, { method: "POST", body: "{}" });
 export const conversationHistory = (id: string, before?: number) => apiFetch<TutorHistory>(`${base}/conversations/${id}${before ? `?before=${before}` : ""}`);

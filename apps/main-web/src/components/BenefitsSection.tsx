@@ -1,6 +1,7 @@
 "use client";
 
 import ScrollReveal from "./ScrollReveal";
+import OptimizedImage from "./OptimizedImage";
 import { ChartLineUp, Handshake, CheckCircle, Clock, ShieldCheck, Sparkle, ArrowRight } from "@phosphor-icons/react";
 import { useLandingSection } from "./LandingContentProvider";
 import { resolveLandingMedia } from "@/lib/landingContent";
@@ -37,7 +38,9 @@ export default function BenefitsSection() {
               <div className="space-y-6">
                 {/* Image Showcase with Rounded Corners & Sticker Effect */}
                 <div className="relative rounded-2xl overflow-hidden border-2 border-[#F3E8C4] aspect-[16/10] bg-gray-100 shadow-md group-hover:scale-[1.01] transition-transform duration-500">
-                  <img
+                  <OptimizedImage
+                    fill
+                    sizes="(max-width: 768px) 100vw, 50vw"
                     data-cms-path={progressBenefit ? `benefits.items.${progressBenefit.id}.mediaPath` : undefined}
                     data-cms-label="Ảnh quyền lợi"
                     src={resolveLandingMedia(progressBenefit?.mediaPath || content?.mediaPath || "/kiemtratiendo.jpg")}
@@ -97,7 +100,9 @@ export default function BenefitsSection() {
               <div className="space-y-6">
                 {/* Image Showcase with Rounded Corners & Sticker Effect */}
                 <div className="relative rounded-2xl overflow-hidden border-2 border-[#F3E8C4] aspect-[16/10] bg-gray-100 shadow-md group-hover:scale-[1.01] transition-transform duration-500">
-                  <img
+                  <OptimizedImage
+                    fill
+                    sizes="(max-width: 768px) 100vw, 50vw"
                     data-cms-path={supportBenefit ? `benefits.items.${supportBenefit.id}.mediaPath` : undefined}
                     data-cms-label="Ảnh quyền lợi"
                     src={resolveLandingMedia(supportBenefit?.mediaPath || "/chamsochocsinh.jpg")}

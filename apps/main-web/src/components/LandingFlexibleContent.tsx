@@ -44,12 +44,12 @@ function FlexibleItem({ item, path, parentPath }: { item: LandingItem; path: str
     {item.items.map(child => <FlexibleItem key={child.id} item={child} path={`${path}.items.${child.id}`} parentPath={path} />)}
     {!item.items.length && <div className="landing-flex-empty">Vùng nội dung trống</div>}
   </div>;
-  if (item.kind === "image") return <div {...common} className="landing-flex-image" style={layoutStyle(item.layout)}>
-    <ApiMediaImage draggable={false} src={item.mediaPath} alt={item.altText || item.title || "Hình ảnh"} data-cms-path={`${path}.mediaPath`} data-cms-parent-path={path} data-cms-component-kind="image" data-cms-label="Hình ảnh" style={{ width: "100%", height: "100%", objectFit: item.layout.objectFit, objectPosition: item.layout.objectPosition, borderRadius: "inherit" }} />
+  if (item.kind === "image") return <div {...common} className="landing-flex-image" style={{ ...layoutStyle(item.layout), position: "relative" }}>
+    <ApiMediaImage fill sizes="(max-width: 768px) 100vw, 50vw" draggable={false} src={item.mediaPath} alt={item.altText || item.title || "Hình ảnh"} data-cms-path={`${path}.mediaPath`} data-cms-parent-path={path} data-cms-component-kind="image" data-cms-label="Hình ảnh" style={{ objectFit: item.layout.objectFit, objectPosition: item.layout.objectPosition, borderRadius: "inherit" }} />
   </div>;
   if (item.kind === "button") return <a {...common} href={item.href || "#"} className="landing-flex-button" style={layoutStyle(item.layout)}>{item.title || "Nút hành động"}</a>;
   if (item.kind === "card") return <article {...common} className="landing-flex-card" style={layoutStyle(item.layout)}>
-    {item.mediaPath && <ApiMediaImage src={item.mediaPath} alt={item.altText || item.title} data-cms-path={`${path}.mediaPath`} data-cms-parent-path={path} data-cms-component-kind="image" data-cms-label="Ảnh thẻ" />}
+    {item.mediaPath && <ApiMediaImage src={item.mediaPath} alt={item.altText || item.title} width={1200} height={800} sizes="(max-width: 768px) 100vw, 420px" data-cms-path={`${path}.mediaPath`} data-cms-parent-path={path} data-cms-component-kind="image" data-cms-label="Ảnh thẻ" />}
     <h3 data-cms-path={`${path}.title`} data-cms-label="Tiêu đề thẻ">{item.title}</h3>
     <p data-cms-path={`${path}.description`} data-cms-label="Mô tả thẻ">{item.description}</p>
   </article>;

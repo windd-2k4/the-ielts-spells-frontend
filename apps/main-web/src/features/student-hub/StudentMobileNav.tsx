@@ -8,7 +8,6 @@ import {
   BookOpenText,
   Cards,
   CalendarCheck,
-  ChartLineUp,
   ClockCounterClockwise,
   GraduationCap,
   MapTrifold,
@@ -30,7 +29,7 @@ const bottomItems = [
   { href: "/student", label: "Tổng quan", icon: SquaresFour },
   { href: "/student/assignments", label: "Bài tập", icon: BookOpenText },
   { href: "/student/practice", label: "Luyện đề", icon: PencilSimpleLine },
-  { href: "/student/history", label: "Tiến độ", icon: ChartLineUp },
+  { href: "/student/history", label: "Lịch sử", icon: ClockCounterClockwise },
   { href: "/student/schedule", label: "Lịch học", icon: CalendarCheck },
 ];
 

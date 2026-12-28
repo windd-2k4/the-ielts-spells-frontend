@@ -13,7 +13,7 @@ export interface TutorGeneration {
 }
 export interface TutorMessage { id: string; role: "user" | "assistant"; content: string; feedback: "HELPFUL" | "NOT_HELPFUL" | null; position: number; createdAt: string; generation: TutorGeneration | null }
 export interface TutorHistory { conversation: TutorConversation; messages: TutorMessage[]; earlierMessagesAvailable: boolean; context?: TutorLearningContext | null }
-export interface TutorOptions { enabled: boolean; maxInputChars: number; maxOutputTokens: number; policy: string; options: Required<TutorSelection>[] }
+export interface TutorOptions { supportsDefaultModel?: boolean; enabled: boolean; maxInputChars: number; maxOutputTokens: number; policy: string; options: Required<TutorSelection>[] }
 export interface TutorConversationPage { content: TutorConversation[]; page: number; size: number; totalElements: number; totalPages: number; first: boolean; last: boolean }
 export type TutorContextType = "GENERAL" | "READING_QUESTION" | "LISTENING_QUESTION" | "WRITING_SUBMISSION" | "SPEAKING_SESSION" | "MISTAKE_ITEM" | "VOCABULARY_ITEM" | "LEARNING_ANALYSIS" | "ADAPTIVE_PROFILE" | "KNOWLEDGE_COMPONENT" | "ADAPTIVE_RECOMMENDATION";
 export interface TutorContextRef { type: TutorContextType; resourceId?: string | null; questionKey?: string | null; testVersionId?: string | null }

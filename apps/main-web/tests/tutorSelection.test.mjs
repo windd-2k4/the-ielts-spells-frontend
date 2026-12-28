@@ -5,6 +5,13 @@ import { availableTutorModel, initializeTutorModel, selectTutorSource } from "..
 const system = { source: "SYSTEM", provider: "OPENAI", model: "system-model" };
 const personal = { source: "PERSONAL", provider: "OPENAI", model: "personal-model" };
 
+test("a new chat prefers the connected personal provider and respects switching back to system", () => {
+  const bee = { source: "PERSONAL", provider: "BEEKNOEE", model: "bee-tok/deepseek-v4.1-flash-1214" };
+  assert.equal(initializeTutorModel({}, [system, bee]), bee);
+  assert.equal(initializeTutorModel({ source: "SYSTEM" }, [system, bee]), system);
+  assert.equal(initializeTutorModel({}, [system]), system);
+});
+
 test("a delayed options initialization preserves the latest explicit Personal choice", () => {
   assert.equal(initializeTutorModel(personal, [system, personal]), personal);
   assert.equal(initializeTutorModel(personal, [system]), personal);

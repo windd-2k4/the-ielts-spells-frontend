@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import ScrollReveal from "./ScrollReveal";
+import OptimizedImage from "./OptimizedImage";
 import { Clock, Check, X, ArrowRight, Star } from "@phosphor-icons/react";
 import { useLandingSection } from "./LandingContentProvider";
 import { resolveLandingMedia } from "@/lib/landingContent";
@@ -226,7 +227,9 @@ export default function CoursesSection() {
                 <div>
                   {/* Card Image */}
                   <div className="h-48 relative overflow-hidden bg-gray-100">
-                    <img
+                    <OptimizedImage
+                      fill
+                      sizes="(max-width: 768px) 100vw, 320px"
                       data-cms-path={`courses.items.${course.id}.mediaPath`}
                       data-cms-label="Ảnh khóa học"
                       src={course.image}
@@ -302,7 +305,7 @@ export default function CoursesSection() {
             </button>
 
             <figure className="w-full rounded-2xl overflow-hidden bg-[#FEFDF5] border border-[#F3E8C4]">
-              <img src={selectedCourse.detailImage} alt={`Chi tiết khóa học ${selectedCourse.title}`} className="w-full h-auto object-contain block" />
+              <OptimizedImage src={selectedCourse.detailImage} alt={`Chi tiết khóa học ${selectedCourse.title}`} width={1400} height={1750} sizes="(max-width: 768px) 100vw, 900px" className="w-full h-auto object-contain block" />
               {selectedCourse.id === "lr-intensive" && (
                 <figcaption className="px-3 py-2 text-center text-xs font-semibold text-[#894C5B]">
                   Thời lượng hiện hành: 20 buổi. Ảnh giới thiệu gốc ghi 18 buổi.

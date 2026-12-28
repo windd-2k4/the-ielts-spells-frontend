@@ -21,5 +21,5 @@ export const deletePersonalAiConnection = (id: string) => apiFetch<void>(`${path
 export const rotatePersonalAiEncryption = (id: string) => apiFetch<PersonalAiConnection>(`${path}/connections/${id}/rotate-encryption`, { method: "POST" });
 export const testPersonalAiConnection = (id: string, model: string, consentVersion: string) =>
   apiFetch<AiConnectionTestResult>(`${path}/connections/${id}/test`, { method: "POST", body: JSON.stringify({ clientRequestId: crypto.randomUUID(), model, consentVersion }) });
-export const saveAiPreference = (input: Pick<AiUserPreference, "feature" | "source" | "provider" | "consentVersion">) =>
+export const saveAiPreference = (input: Pick<AiUserPreference, "feature" | "source" | "provider" | "consentVersion" | "model">) =>
   apiFetch<AiUserPreference>(`${path}/preferences`, { method: "PUT", body: JSON.stringify(input) });

@@ -20,7 +20,7 @@ export function CredentialDialog({ provider, data, busy, onClose, onSave }: { pr
     try { await onSave(provider, clear ? "CLEAR" : "REPLACE", clear ? undefined : key.trim()); setKey(""); }
     catch (e) { setError(aiMessage(e)); }
   }
-  const instructions: Partial<Record<AiProvider, string>> = { GEMINI: "https://aistudio.google.com/apikey", NVIDIA: "https://build.nvidia.com/", OPENAI: "https://platform.openai.com/api-keys", ANTHROPIC: "https://platform.claude.com/settings/keys", OPENROUTER: "https://openrouter.ai/settings/keys" };
+  const instructions: Partial<Record<AiProvider, string>> = { GEMINI: "https://aistudio.google.com/apikey", NVIDIA: "https://build.nvidia.com/", OPENAI: "https://platform.openai.com/api-keys", ANTHROPIC: "https://platform.claude.com/settings/keys", BEEKNOEE: "https://platform.beeknoee.com/", OPENROUTER: "https://openrouter.ai/settings/keys" };
   return <SettingsDialog title={p.keyConfigured ? "Thay API key" : "Thiết lập API key"} icon={<ProviderMark provider={provider} size="sm" />} onClose={onClose} busy={busy} dirty={!!key || clear}>
     <form onSubmit={e => { e.preventDefault(); void submit(); }}>
       <p><strong>{providerName(provider, data)}</strong></p><p className="ai-muted">API key được mã hóa tại máy chủ. Thao tác này có hiệu lực ngay và độc lập với nút Lưu thay đổi của trang.</p>

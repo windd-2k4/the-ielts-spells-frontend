@@ -43,9 +43,8 @@ import { FormEvent, Suspense, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { PracticeCoverImage } from "@/features/practice/PracticeCoverImage";
 import { readCachedStudentPreferences } from "@/features/student-hub/studentPortalPreferences";
-import { getAllIntensiveCatalog, getPracticeCatalog, getPracticeCollectionCovers } from "@/features/practice/practiceApi";
+import { getIntensiveSessions, getPracticeCatalog, getPracticeCollectionCovers } from "@/features/practice/practiceApi";
 import { PracticeAccessBoundary } from "@/features/practice/PracticeAccessBoundary";
-import { intensiveSessionNumber } from "@/features/practice/intensiveSessions";
 import { questionTypeOption, questionTypesBySkill } from "@/features/practice/questionTypeCatalog";
 import { getReadingAttempt, startOrResumeSelfPractice } from "@/features/reading/readingApi";
 import { getWritingAttempt, startOrResumeWritingSelfPractice } from "@/features/writing/writingApi";
@@ -434,28 +433,12 @@ function PracticeCatalog({ skill }: { skill: IeltsSkill }) {
     setLoading(true);
     setError("");
     setResult(emptyPage);
-    const request = collection === "INTENSIVE"
-      ? getAllIntensiveCatalog({ skill, query: showSessionIndex ? "" : query,
-          testType: showSessionIndex ? "ALL" : testType, format: showSessionIndex ? "ALL" : format,
-          questionTypes: showSessionIndex ? [] : catalogQuestionTypes,
-          progress: showSessionIndex ? "ALL" : progress })
-          .then((items) => {
-            const counts = new Map<number, number>();
-            for (const item of items) {
-              const number = intensiveSessionNumber(item) ?? 0;
-              counts.set(number, (counts.get(number) ?? 0) + 1);
-            }
-            const sessions = [...counts].map(([number, count]) => ({ number, count }))
-              .sort((a, b) => a.number === 0 ? 1 : b.number === 0 ? -1 : a.number - b.number);
-            const filtered = showSessionIndex ? [] : items.filter((item) => (intensiveSessionNumber(item) ?? 0) === selectedSession);
-            const start = currentPage * 24;
-            const totalPages = Math.ceil(filtered.length / 24);
-            return { sessions, page: { ...emptyPage, content: filtered.slice(start, start + 24),
-              page: currentPage, totalElements: filtered.length, totalPages,
-              first: currentPage === 0, last: currentPage + 1 >= totalPages } };
-          })
+    const request = collection === "INTENSIVE" && showSessionIndex
+      ? getIntensiveSessions(skill).then((sessions) => ({ sessions, page: emptyPage }))
       : getPracticeCatalog({ skill, query, testType, format, questionTypes: catalogQuestionTypes,
-          progress, collection: collection ?? undefined, page: currentPage, size: 24 })
+          progress, collection: collection ?? undefined,
+          session: collection === "INTENSIVE" ? selectedSession ?? undefined : undefined,
+          page: currentPage, size: 24 })
           .then((page) => ({ sessions: [], page }));
     void request
       .then((response) => {

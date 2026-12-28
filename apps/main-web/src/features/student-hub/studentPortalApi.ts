@@ -1,6 +1,7 @@
 "use client";
 
 import type { PracticeCoverImage, StudentReadingAssignment } from "@ielts/contracts";
+import { ApiClientError } from "@ielts/api-client";
 import { apiFetch, apiUpload } from "@/lib/api";
 import { syncCachedStudentPreferences } from "./studentPortalPreferences";
 
@@ -129,6 +130,26 @@ export interface StudentPortalAttempt {
   totalQuestions: number;
 }
 
+export interface StudentAttemptHistoryPage {
+  page: {
+    content: StudentPortalAttempt[];
+    page: number;
+    size: number;
+    totalElements: number;
+    totalPages: number;
+    first: boolean;
+    last: boolean;
+  };
+  counts: {
+    all: number;
+    writing: number;
+    speaking: number;
+    reading: number;
+    listening: number;
+    mockTest: number;
+  };
+}
+
 export interface StudentPortalDailyActivity {
   activityDate: string;
   reading: number;
@@ -206,6 +227,49 @@ export function getStudentPortalOverview() {
 
 export function getStudentAttemptHistory() {
   return apiFetch<StudentPortalAttempt[]>("/student/portal/attempts");
+}
+
+export async function getStudentAttemptHistoryPage(params: {
+  page: number;
+  size: number;
+  skill: "ALL" | "WRITING" | "SPEAKING" | "READING" | "LISTENING" | "MOCK_TEST";
+  status: "ALL" | "COMPLETED" | "IN_PROGRESS";
+  search: string;
+}, signal?: AbortSignal): Promise<StudentAttemptHistoryPage> {
+  const query = new URLSearchParams({
+    page: String(params.page), size: String(params.size), skill: params.skill,
+    status: params.status, search: params.search,
+  });
+  try {
+    return await apiFetch<StudentAttemptHistoryPage>(`/student/portal/attempts/history?${query}`, { signal });
+  } catch (error) {
+    // Older servers expose only the unpaged endpoint. Preserve all other errors.
+    if (signal?.aborted || !(error instanceof ApiClientError) || error.status !== 404) throw error;
+  }
+  const attempts = await apiFetch<StudentPortalAttempt[]>("/student/portal/attempts", { signal });
+  const counts = { all: attempts.length, writing: 0, speaking: 0, reading: 0, listening: 0, mockTest: 0 };
+  const search = params.search.trim().toLowerCase();
+  const filtered = attempts.filter(attempt => {
+    const title = attempt.title.toLowerCase();
+    const mock = title.includes("mock") || title.includes("full test");
+    if (mock) counts.mockTest++;
+    switch (attempt.skill) {
+      case "WRITING": counts.writing++; break;
+      case "SPEAKING": counts.speaking++; break;
+      case "READING": counts.reading++; break;
+      case "LISTENING": counts.listening++; break;
+    }
+    if (params.skill !== "ALL" && !(params.skill === "MOCK_TEST" ? mock : params.skill === attempt.skill)) return false;
+    if (params.status === "COMPLETED" && (!attempt.submittedAt || attempt.status === "IN_PROGRESS")) return false;
+    if (params.status === "IN_PROGRESS" && (attempt.submittedAt || attempt.status !== "IN_PROGRESS")) return false;
+    return title.includes(search);
+  });
+  const { page, size } = params;
+  const totalPages = Math.ceil(filtered.length / size);
+  return { counts, page: {
+    content: filtered.slice(page * size, (page + 1) * size), page, size,
+    totalElements: filtered.length, totalPages, first: page === 0, last: page + 1 >= totalPages,
+  } };
 }
 
 export function getStudentPortalActivity(month: string, signal?: AbortSignal) {

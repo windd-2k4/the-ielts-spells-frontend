@@ -1,11 +1,19 @@
 "use client";
 
 import { useEffect, useState, type ImgHTMLAttributes, type ReactNode } from "react";
+import OptimizedImage from "./OptimizedImage";
 import { apiMediaUrl, revokeMediaUrl } from "@/lib/api";
 
-type Props = Omit<ImgHTMLAttributes<HTMLImageElement>, "src"> & {
+type Props = Omit<ImgHTMLAttributes<HTMLImageElement>, "src" | "alt" | "width" | "height"> & {
   src: string;
+  alt: string;
+  width?: number;
+  height?: number;
+  fill?: boolean;
+  sizes?: string;
+  priority?: boolean;
   fallback?: ReactNode;
+  [key: `data-${string}`]: string | undefined;
 };
 
 export function ApiMediaImage({ src, fallback = null, onError, ...props }: Props) {
@@ -31,5 +39,5 @@ export function ApiMediaImage({ src, fallback = null, onError, ...props }: Props
   }, [src]);
 
   if (!url || failed) return <>{fallback}</>;
-  return <img {...props} src={url} onError={(event) => { setFailed(true); onError?.(event); }} />;
+  return <OptimizedImage {...props} src={url} onError={(event) => { setFailed(true); onError?.(event); }} />;
 }

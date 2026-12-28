@@ -125,7 +125,14 @@ export function getPracticeCodeCounts() {
   return deduplicatedGet<PracticeCodeCounts>("/admin/test-bank/access-codes/counts");
 }
 
-export type SupabaseEgress = { remainingGb: number; quotaGb: number; fetchedAt: string };
+export type SupabaseEgress = {
+  remainingGb: number; quotaGb: number; fetchedAt: string;
+  source?: "API" | "USAGE"; notice?: string; cycleStart?: string; cycleEnd?: string;
+};
+
+export function saveSupabaseEgress(input: { usedGb: number; quotaGb: number; cycleStart: string; cycleEnd: string }) {
+  return apiFetch<SupabaseEgress>("/admin/dashboard/egress", { method: "PUT", body: JSON.stringify(input) });
+}
 
 export function getSupabaseEgress() {
   return deduplicatedGet<SupabaseEgress>("/admin/dashboard/egress");

@@ -2,6 +2,7 @@
 
 import { ArrowLeft, ArrowRight, CircleNotch, EnvelopeSimple, LockSimple } from "@phosphor-icons/react";
 import Link from "next/link";
+import OptimizedImage from "@/components/OptimizedImage";
 import { useEffect, useState, type FormEvent } from "react";
 import { supabase } from "@/lib/supabase";
 import { MainWebBackdrop } from "./MainWebBackdrop";
@@ -104,7 +105,7 @@ export function StudentPasswordRecovery({ mode }: { mode: RecoveryMode }) {
       <div className={styles.backdropOverlay} aria-hidden="true" />
       <header className={styles.topNav}>
         <Link href="/student/login" className={styles.backLink}><ArrowLeft size={16} aria-hidden="true" /> Đăng nhập</Link>
-        <Link href="/" className={styles.brandLink}><img src="/logo-spells.png" alt="" className={styles.brandLogo} />The IELTS Spells</Link>
+        <Link href="/" className={styles.brandLink}><OptimizedImage src="/logo-spells.png" alt="" width={64} height={64} sizes="32px" className={styles.brandLogo} />The IELTS Spells</Link>
       </header>
       <div className={styles.singleCardContainer}>
         <div className={styles.formBadge}><LockSimple size={15} weight="fill" aria-hidden="true" /> Bảo mật tài khoản</div>

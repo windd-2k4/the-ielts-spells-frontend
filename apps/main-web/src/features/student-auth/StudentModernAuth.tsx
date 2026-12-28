@@ -18,6 +18,7 @@ import {
   User,
 } from "@phosphor-icons/react";
 import Link from "next/link";
+import OptimizedImage from "@/components/OptimizedImage";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import styles from "./ModernAuth.module.css";
@@ -261,7 +262,7 @@ export function StudentModernAuth({ initialMode = "login" }: StudentModernAuthPr
           <span>Về trang chủ</span>
         </Link>
         <Link href="/" className={styles.brandLink}>
-          <img src="/logo-spells.png" alt="" className={styles.brandLogo} />
+          <OptimizedImage src="/logo-spells.png" alt="" width={64} height={64} sizes="32px" className={styles.brandLogo} />
           <span>The IELTS Spells</span>
         </Link>
       </header>
@@ -689,9 +690,12 @@ export function StudentModernAuth({ initialMode = "login" }: StudentModernAuthPr
             <div className={`${styles.togglePanel} ${styles.toggleLeft}`}>
               <div className={styles.sideLogoWrapper}>
                 <div className={styles.logoAura} aria-hidden="true" />
-                <img
+                <OptimizedImage
                   src="/logo-spells.png"
                   alt="The IELTS Spells Logo"
+                  width={164}
+                  height={164}
+                  sizes="82px"
                   className={styles.sideLogo}
                 />
               </div>
@@ -726,9 +730,12 @@ export function StudentModernAuth({ initialMode = "login" }: StudentModernAuthPr
             <div className={`${styles.togglePanel} ${styles.toggleRight}`}>
               <div className={styles.sideLogoWrapper}>
                 <div className={styles.logoAura} aria-hidden="true" />
-                <img
+                <OptimizedImage
                   src="/logo-spells.png"
                   alt="The IELTS Spells Logo"
+                  width={164}
+                  height={164}
+                  sizes="82px"
                   className={styles.sideLogo}
                 />
               </div>

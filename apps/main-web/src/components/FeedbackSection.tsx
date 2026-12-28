@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import ScrollReveal from "./ScrollReveal";
+import OptimizedImage from "./OptimizedImage";
 import { useLandingSection } from "./LandingContentProvider";
 import { resolveLandingMedia } from "@/lib/landingContent";
 import {
@@ -180,7 +181,9 @@ export default function FeedbackSection() {
               >
                 {/* Poster Container */}
                 <div className="relative aspect-[3/4] overflow-hidden bg-gray-100 p-2">
-                  <img
+                  <OptimizedImage
+                    fill
+                    sizes="(max-width: 768px) 90vw, 340px"
                     data-cms-path={`feedback.items.${item.id}.mediaPath`}
                     data-cms-label="Ảnh thành tích"
                     src={item.image}
@@ -243,7 +246,9 @@ export default function FeedbackSection() {
                       }
                       className="absolute w-full h-full rounded-2xl sm:rounded-3xl overflow-hidden border-4 border-[#FFFDF0] shadow-md group-hover:shadow-xl bg-white transition-all duration-500 ease-out cursor-pointer transform -rotate-12 -translate-x-10 translate-y-3 group-hover:-rotate-[18deg] group-hover:-translate-x-24 group-hover:translate-y-1 hover:!z-50 hover:!scale-105 group/card"
                     >
-                      <img
+                      <OptimizedImage
+                        fill
+                        sizes="270px"
                         src={INTENSIVE_LR_FEEDBACKS[0].image}
                         alt={`Feedback ${INTENSIVE_LR_FEEDBACKS[0].name}`}
                         className="w-full h-full object-cover object-top"
@@ -265,7 +270,9 @@ export default function FeedbackSection() {
                       }
                       className="absolute w-full h-full rounded-2xl sm:rounded-3xl overflow-hidden border-4 border-[#FFFDF0] shadow-md group-hover:shadow-xl bg-white transition-all duration-500 ease-out cursor-pointer transform rotate-12 translate-x-10 translate-y-5 group-hover:rotate-[18deg] group-hover:translate-x-24 group-hover:translate-y-3 hover:!z-50 hover:!scale-105 group/card"
                     >
-                      <img
+                      <OptimizedImage
+                        fill
+                        sizes="270px"
                         src={INTENSIVE_LR_FEEDBACKS[1].image}
                         alt={`Feedback ${INTENSIVE_LR_FEEDBACKS[1].name}`}
                         className="w-full h-full object-cover object-top"
@@ -287,7 +294,9 @@ export default function FeedbackSection() {
                       }
                       className="absolute w-full h-full rounded-2xl sm:rounded-3xl overflow-hidden border-4 border-[#FFFDF0] shadow-lg group-hover:shadow-2xl bg-white transition-all duration-500 ease-out cursor-pointer transform -rotate-4 -translate-y-2 group-hover:-rotate-6 group-hover:-translate-y-8 hover:!z-50 hover:!scale-105 z-10 group/card"
                     >
-                      <img
+                      <OptimizedImage
+                        fill
+                        sizes="270px"
                         src={INTENSIVE_LR_FEEDBACKS[2].image}
                         alt={`Feedback ${INTENSIVE_LR_FEEDBACKS[2].name}`}
                         className="w-full h-full object-cover object-top"
@@ -308,7 +317,9 @@ export default function FeedbackSection() {
                       }
                       className="absolute w-full h-full rounded-2xl sm:rounded-3xl overflow-hidden border-4 border-[#FFFDF0] shadow-2xl bg-white transition-all duration-500 ease-out cursor-pointer transform rotate-2 group-hover:rotate-0 group-hover:scale-105 z-20 hover:!z-50 group/card"
                     >
-                      <img
+                      <OptimizedImage
+                        fill
+                        sizes="270px"
                         src={INTENSIVE_LR_FEEDBACKS[3].image}
                         alt={`Feedback ${INTENSIVE_LR_FEEDBACKS[3].name}`}
                         className="w-full h-full object-cover object-top"
@@ -418,7 +429,9 @@ export default function FeedbackSection() {
                     className="bg-white rounded-3xl overflow-hidden border-2 border-[#F3E8C4] hover:border-[#F5C842] shadow-sm hover:shadow-xl transition-all duration-300 group cursor-pointer p-2 flex flex-col justify-between"
                   >
                     <div className="relative aspect-[3/4] overflow-hidden rounded-2xl bg-gray-50">
-                      <img
+                      <OptimizedImage
+                        fill
+                        sizes="(max-width: 768px) 90vw, 340px"
                         src={fb.image}
                         alt={`Feedback ${fb.name}`}
                         className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500"
@@ -474,7 +487,10 @@ export default function FeedbackSection() {
 
             {/* High-Res Image Container */}
             <div className="w-full h-auto rounded-2xl overflow-hidden bg-[#FEFDF5] border border-[#F3E8C4]">
-              <img
+              <OptimizedImage
+                width={1400}
+                height={1750}
+                sizes="(max-width: 768px) 100vw, 1400px"
                 src={selectedItem.image}
                 alt={selectedItem.title}
                 className="w-full h-auto object-contain rounded-2xl block mx-auto max-h-[80vh]"

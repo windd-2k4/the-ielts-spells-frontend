@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { BookOpen, Microphone, SpinnerGap } from "@phosphor-icons/react";
 import { apiMediaUrl, revokeMediaUrl } from "@/lib/api";
+import OptimizedImage from "@/components/OptimizedImage";
 
 export interface CourseCoverMediaImageProps {
   coverImageUrl?: string | null;
@@ -86,9 +87,11 @@ export function CourseCoverMediaImage({
   if (objectUrl && !hasError) {
     return (
       <div ref={hostRef} className={`relative overflow-hidden ${className}`}>
-        <img
+        <OptimizedImage
           src={objectUrl}
           alt={coverImageAltText || `Ảnh minh họa khóa học ${courseName}`}
+          fill
+          sizes="(max-width: 768px) 100vw, 420px"
           className={imageClassName}
           loading="lazy"
         />

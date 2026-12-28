@@ -1,8 +1,8 @@
 import { apiFetch } from "./api";
 
-export type AiProvider = "GEMINI" | "NVIDIA" | "OPENAI" | "ANTHROPIC" | "OPENROUTER" | `CUSTOM_${string}`;
-export const aiProviders: AiProvider[] = ["OPENAI", "GEMINI", "ANTHROPIC", "OPENROUTER", "NVIDIA"];
-export const aiProviderLabels: Partial<Record<AiProvider, string>> = { OPENAI: "OpenAI", GEMINI: "Google Gemini", ANTHROPIC: "Anthropic", OPENROUTER: "OpenRouter", NVIDIA: "NVIDIA" };
+export type AiProvider = "GEMINI" | "NVIDIA" | "OPENAI" | "ANTHROPIC" | "OPENROUTER" | "BEEKNOEE" | `CUSTOM_${string}`;
+export const aiProviders: AiProvider[] = ["OPENAI", "GEMINI", "ANTHROPIC", "OPENROUTER", "NVIDIA", "BEEKNOEE"];
+export const aiProviderLabels: Partial<Record<AiProvider, string>> = { OPENAI: "OpenAI", GEMINI: "Google Gemini", ANTHROPIC: "Anthropic", OPENROUTER: "OpenRouter", BEEKNOEE: "Beeknoee", NVIDIA: "NVIDIA" };
 export type AiTask = "IMPORT" | "CHAT" | "QUIZ" | "WRITING" | "SPEAKING" | "DICTIONARY" | "SPEAKING_FOLLOW_UP";
 export type AiRoute = { provider: AiProvider; model: string };
 export const aiTaskLabels: Record<AiTask, string> = {
@@ -39,7 +39,7 @@ export const saveAiCredential = (provider: AiProvider, revision: number, keyActi
 export const trialAiSettings = (task: AiTask, configuration: AiUpdate) => apiFetch<AiTrial>(`${path}/trial`, { method: "POST", body: JSON.stringify({ task, configuration }) });
 export const getAiAuditActors = () => apiFetch<{ id: string; name: string }[]>(`${path}/history/actors`);
 export const aiTasks = (Object.keys(aiTaskLabels) as AiTask[]).filter(task => task !== "QUIZ");
-export const providerIds = (data: AiSettings): AiProvider[] => [...aiProviders, ...(Object.keys(data.providers) as AiProvider[]).filter(p => p.startsWith("CUSTOM_"))];
+export const providerIds = (data: AiSettings): AiProvider[] => [...aiProviders.filter(p => data.providers[p]), ...(Object.keys(data.providers) as AiProvider[]).filter(p => p.startsWith("CUSTOM_"))];
 export const providerName = (provider: AiProvider, data?: AiSettings | null) => aiProviderLabels[provider] ?? data?.providers[provider]?.name ?? "Nhà cung cấp tùy chỉnh";
 export type AiCustomProvider = { revision: number; name: string; baseUrl: string; keyAction: "REPLACE" | "KEEP"; apiKey?: string; models: string[] };
 export const saveCustomAiProvider = (input: AiCustomProvider, provider?: AiProvider) => apiFetch<AiSettings>(provider ? `${path}/providers/${provider}/custom` : `${path}/providers/custom`, { method: provider ? "PUT" : "POST", body: JSON.stringify(input) });

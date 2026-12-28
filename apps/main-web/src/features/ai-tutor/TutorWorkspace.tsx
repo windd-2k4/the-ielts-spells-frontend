@@ -10,7 +10,7 @@ import type { TutorContextRef, TutorToolInventory } from "@ielts/contracts";
 import { TutorContextPanel, TutorContextBlocks } from "./TutorContextPanel";
 import { TutorToolSwitch } from "./TutorToolSwitch";
 import { TutorToolActions } from "./TutorToolActions";
-import { availableTutorModel, initializeTutorModel, selectTutorSource } from "./tutorSelection";
+import { spellieQuota, availableTutorModel, initializeTutorModel, selectTutorSource } from "./tutorSelection";
 
 const statusLabels = { PENDING: "Đang chuẩn bị", STREAMING: "Đang trả lời", COMPLETED: "Hoàn thành", CANCELLED: "Đã dừng", FAILED: "Chưa tạo được phản hồi", INTERRUPTED: "Phản hồi gián đoạn" };
 const suggestions = [
@@ -47,13 +47,23 @@ export function TutorWorkspace({ initialContext, embedded = false, compact = fal
     return () => { document.body.style.overflow = previous; historyButton.current?.focus(); };
   }, [mobile]);
   const sources = [...new Set(t.options?.options.map(o => o.source) ?? [])];
-  const source = t.selection.source ?? "SYSTEM";
-  const modelOptions = t.options?.options.filter(o => o.source === source) ?? [];
+  const source = t.selection.source ?? availableTutorModel(t.selection, t.options?.options ?? [])?.source ?? "SYSTEM";
+  const exhausted = source === "SYSTEM" && t.usage?.spellieSystemLimit != null &&
+    (t.usage.spellieSystemUsed ?? 0) >= t.usage.spellieSystemLimit;
+  useEffect(() => {
+    if (!exhausted) return;
+    const now = Date.now();
+    const timer = window.setTimeout(() => {
+      void t.refreshOptions().catch(() => undefined);
+    }, 86_400_000 - now % 86_400_000 + 1000);
+    return () => window.clearTimeout(timer);
+  }, [exhausted, t.refreshOptions]);
   const chosen = availableTutorModel(t.selection, t.options?.options ?? []);
   useEffect(() => {
     const available = t.options?.options;
     if (available) t.setSelection(current => initializeTutorModel(current, available));
   }, [t.options, t.setSelection]);
+  const selectors = <div className={styles.selectors}><label><span className="sr-only">Nguồn AI ưu tiên</span><select aria-label="Nguồn AI ưu tiên" value={source} disabled={!!t.active || t.busy} onChange={e => t.setSelection(selectTutorSource(e.target.value as "SYSTEM" | "PERSONAL", t.options?.options ?? []))}><option value="SYSTEM" disabled={!sources.includes("SYSTEM")}>Khóa hệ thống</option><option value="PERSONAL" disabled={!sources.includes("PERSONAL")}>Khóa cá nhân</option></select></label></div>;
   const lastGeneration = t.history?.messages.slice().reverse().find(m => m.generation)?.generation;
   const contextType = t.history?.context?.reference.type;
   const contextPrompts = !contextType || contextType === "GENERAL" ? null : ["ADAPTIVE_PROFILE", "KNOWLEDGE_COMPONENT", "ADAPTIVE_RECOMMENDATION"].includes(contextType)
@@ -95,7 +105,7 @@ export function TutorWorkspace({ initialContext, embedded = false, compact = fal
       <footer><Link href="/student/settings/ai-connections"><GearSix size={18} />Kết nối AI</Link><p>Trợ lý học tập của Smart IELTS</p></footer>
     </aside>}
     <div className={styles.main}>
-      {!compact && <header className={styles.header}><div className={styles.titleRow}><button ref={historyButton} className={styles.mobileHistory} aria-label="Mở lịch sử hội thoại" aria-expanded={mobile} onClick={() => setMobile(true)}><List size={21} /></button>{!sidebar && <button className={styles.desktopToggle} aria-label="Mở rộng lịch sử" onClick={() => setSidebar(true)}><SidebarSimple size={20} /></button>}<div><h1>{t.history?.conversation.title ?? "Spellie AI Tutor"}</h1><p>{lastGeneration?.model ? `${lastGeneration.provider} · ${lastGeneration.model} · ${lastGeneration.source === "PERSONAL" ? "Khóa cá nhân" : "Khóa hệ thống"}` : "Cùng bạn luyện tiếng Anh, từng cuộc trò chuyện."}</p></div></div>
+      {!compact && <header className={styles.header}><div className={styles.titleRow}><button ref={historyButton} className={styles.mobileHistory} aria-label="Mở lịch sử hội thoại" aria-expanded={mobile} onClick={() => setMobile(true)}><List size={21} /></button>{!sidebar && <button className={styles.desktopToggle} aria-label="Mở rộng lịch sử" onClick={() => setSidebar(true)}><SidebarSimple size={20} /></button>}<div><h1>{t.history?.conversation.title ?? "Spellie AI Tutor"}</h1><p>{lastGeneration?.model ? `${lastGeneration.model} · ${lastGeneration.source === "PERSONAL" ? "Khóa cá nhân" : "Khóa hệ thống"}` : "Cùng bạn luyện tiếng Anh, từng cuộc trò chuyện."}</p></div></div>
         <div className={styles.headerActions}>{t.history && <><button title="Đổi tên" aria-label="Đổi tên hội thoại" disabled={t.busy} onClick={() => void t.rename()}><PencilSimple size={18} /></button><button aria-label={t.history.conversation.archived ? "Khôi phục hội thoại" : "Lưu trữ hội thoại"} title="Lưu trữ / khôi phục" disabled={t.busy || !!t.active} onClick={() => void t.archive()}><Archive size={18} /></button><button aria-label="Xóa hội thoại" title="Xóa" disabled={t.busy || !!t.active} onClick={() => void t.remove()}><Trash size={18} /></button></>}<Link aria-label="Mở cài đặt kết nối AI" href="/student/settings/ai-connections"><GearSix size={19} /></Link></div>
       </header>}
       {!compact && <TutorContextPanel context={t.history?.context} disabled={t.busy || !!t.active} change={t.changeContext} consent={t.contextConsent} setConsent={t.setContextConsent} provider={chosen?.provider} toolsEnabled={t.toolsEnabled} />}
@@ -121,7 +131,7 @@ export function TutorWorkspace({ initialContext, embedded = false, compact = fal
               {m.generation.status !== "COMPLETED" && <p className={styles.partial}>{statusLabels[m.generation.status]}{m.content ? " · Nội dung chưa hoàn tất" : ""}{m.generation.errorCode && m.generation.errorCode !== "CANCELLED" ? ` · ${compact ? "Bạn thử lại sau nhé." : errorLabel(m.generation.errorCode)}` : ""}</p>}
               {!compact && m.generation.contextTruncated && <p className={styles.partial}>Phản hồi dựa trên phần hội thoại gần đây trong giới hạn ngữ cảnh.</p>}
               {m.generation.learningContext && <TutorContextBlocks blocks={m.generation.learningContext.blocks} />}
-              <div className={styles.responseActions}><button aria-label="Sao chép phản hồi" title="Sao chép" disabled={!m.content} onClick={() => void copy(m.id, m.content)}>{copied === m.id ? <Check size={16} /> : <Copy size={16} />}</button><button disabled={t.busy || !!t.active || t.history?.conversation.archived || !chosen} onClick={() => void t.regenerate(m.generation!)}><ArrowClockwise size={16} />{m.generation.status === "FAILED" || m.generation.status === "INTERRUPTED" ? "Thử lại" : "Tạo lại"}</button>{m.generation.status === "COMPLETED" && <><button aria-label="Phản hồi hữu ích" title="Hữu ích" aria-pressed={m.feedback === "HELPFUL"} disabled={t.busy} onClick={() => void t.feedback(m, "HELPFUL")}><ThumbsUp size={16} weight={m.feedback === "HELPFUL" ? "fill" : "regular"} /></button><button aria-label="Phản hồi chưa hữu ích" title="Chưa hữu ích" aria-pressed={m.feedback === "NOT_HELPFUL"} disabled={t.busy} onClick={() => void t.feedback(m, "NOT_HELPFUL")}><ThumbsDown size={16} weight={m.feedback === "NOT_HELPFUL" ? "fill" : "regular"} /></button></>}</div>
+              <div className={styles.responseActions}><button aria-label="Sao chép phản hồi" title="Sao chép" disabled={!m.content} onClick={() => void copy(m.id, m.content)}>{copied === m.id ? <Check size={16} /> : <Copy size={16} />}</button><button disabled={t.busy || !!t.active || t.history?.conversation.archived || exhausted || !chosen} onClick={() => void t.regenerate(m.generation!)}><ArrowClockwise size={16} />{m.generation.status === "FAILED" || m.generation.status === "INTERRUPTED" ? "Thử lại" : "Tạo lại"}</button>{m.generation.status === "COMPLETED" && <><button aria-label="Phản hồi hữu ích" title="Hữu ích" aria-pressed={m.feedback === "HELPFUL"} disabled={t.busy} onClick={() => void t.feedback(m, "HELPFUL")}><ThumbsUp size={16} weight={m.feedback === "HELPFUL" ? "fill" : "regular"} /></button><button aria-label="Phản hồi chưa hữu ích" title="Chưa hữu ích" aria-pressed={m.feedback === "NOT_HELPFUL"} disabled={t.busy} onClick={() => void t.feedback(m, "NOT_HELPFUL")}><ThumbsDown size={16} weight={m.feedback === "NOT_HELPFUL" ? "fill" : "regular"} /></button></>}</div>
             </>}
           </article>)}
         </div>}
@@ -131,11 +141,14 @@ export function TutorWorkspace({ initialContext, embedded = false, compact = fal
         {!compact && <TutorToolSwitch conversation={t.history?.conversation.id} contextKey={t.history?.context?.reference.type} selection={chosen} enabled={t.toolsEnabled} setEnabled={t.setToolsEnabled} disabled={t.busy || !!t.active} metadata={setToolInventory} />}
         {t.options && (!t.options.enabled || !t.options.options.length || !chosen) && <p className={styles.unavailable}>{compact ? "Spellie chưa sẵn sàng trò chuyện. Bạn thử lại hoặc liên hệ trung tâm nhé." : <>{t.options.enabled && t.options.options.length ? "Nguồn hoặc model đang chọn chưa sẵn sàng. " : "Chưa có nguồn AI được phép sử dụng. "}<Link href="/student/settings/ai-connections">Kiểm tra kết nối, consent và hạn mức</Link>.</>}</p>}
         {t.history?.conversation.archived && <p className={styles.unavailable}>Hội thoại đã lưu trữ. Khôi phục để tiếp tục trò chuyện.</p>}
-        <form className={styles.composer} onSubmit={e => { e.preventDefault(); follow.current = true; void t.send(); }}>
-          <label className="sr-only" htmlFor={messageId}>Nhắn Spellie</label><textarea ref={textarea} id={messageId} rows={1} value={t.draft} maxLength={t.options?.maxInputChars ?? 4000} placeholder="Hỏi Spellie về IELTS, từ vựng, ngữ pháp…" onChange={e => t.setDraft(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (!t.busy && !t.active && chosen && t.draft.trim() && ((!t.history?.context && !t.toolsEnabled) || t.contextConsent) && !t.history?.conversation.archived) { follow.current = true; void t.send(); } } }} />
-          <div className={styles.composerBottom}>{!compact && <><div className={styles.selectors}><label><span className="sr-only">Nguồn AI ưu tiên</span><select aria-label="Nguồn AI ưu tiên" value={source} disabled={!!t.active || t.busy} onChange={e => t.setSelection(selectTutorSource(e.target.value as "SYSTEM" | "PERSONAL", t.options?.options ?? []))}><option value="SYSTEM" disabled={!sources.includes("SYSTEM")}>Khóa hệ thống</option><option value="PERSONAL" disabled={!sources.includes("PERSONAL")}>Khóa cá nhân</option></select></label><label><span className="sr-only">Model AI</span><select aria-label="Model AI" value={chosen ? `${chosen.provider}/${chosen.model}` : ""} disabled={!!t.active || t.busy || !chosen} onChange={e => { const next = modelOptions.find(o => `${o.provider}/${o.model}` === e.target.value); if (next) t.setSelection(next); }}><option value="" disabled>Chưa có model</option>{modelOptions.map(o => <option key={`${o.provider}/${o.model}`} value={`${o.provider}/${o.model}`}>{o.model}</option>)}</select></label></div><span className={styles.counter}>{t.draft.length}/{t.options?.maxInputChars ?? 4000}</span></>}{t.active ? <button type="button" className={styles.stop} aria-label="Dừng phản hồi" disabled={t.busy} onClick={() => void t.stop()}><Stop size={18} weight="fill" /></button> : <button type="submit" className={styles.send} aria-label="Gửi tin nhắn" disabled={t.busy || !chosen || !t.draft.trim() || ((!!t.history?.context || t.toolsEnabled) && !t.contextConsent) || !!t.history?.conversation.archived}><PaperPlaneTilt size={20} weight="fill" /></button>}</div>
+        {compact && selectors}
+        <form className={styles.composer} onSubmit={e => { e.preventDefault(); if (exhausted || !chosen) return; follow.current = true; void t.send(); }}>
+          <label className="sr-only" htmlFor={messageId}>Nhắn Spellie</label><textarea ref={textarea} id={messageId} rows={1} value={t.draft} maxLength={t.options?.maxInputChars ?? 4000} placeholder="Hỏi Spellie về IELTS, từ vựng, ngữ pháp…" onChange={e => t.setDraft(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (!exhausted && !t.busy && !t.active && chosen && t.draft.trim() && ((!t.history?.context && !t.toolsEnabled) || t.contextConsent) && !t.history?.conversation.archived) { follow.current = true; void t.send(); } } }} />
+          <div className={styles.composerBottom}>{!compact && <>{selectors}<span className={styles.counter}>{t.draft.length}/{t.options?.maxInputChars ?? 4000}</span></>}{t.active ? <button type="button" className={styles.stop} aria-label="Dừng phản hồi" disabled={t.busy} onClick={() => void t.stop()}><Stop size={18} weight="fill" /></button> : <button type="submit" className={styles.send} aria-label="Gửi tin nhắn" disabled={exhausted || t.busy || !chosen || !t.draft.trim() || ((!!t.history?.context || t.toolsEnabled) && !t.contextConsent) || !!t.history?.conversation.archived}><PaperPlaneTilt size={20} weight="fill" /></button>}</div>
         </form>
-        <div className={styles.composerNote}><span>Spellie có thể nhầm. Hãy kiểm tra lại thông tin quan trọng.</span>{!compact && t.usage && <span>{t.usage.requestsToday}/{t.usage.dailyRequestLimit} lượt nội bộ hôm nay</span>}</div>
+        <div className={styles.composerNote}><strong role="status">{chosen && (source === "PERSONAL" ? "Khóa cá nhân · Không giới hạn câu hỏi" : spellieQuota(t.usage?.spellieSystemUsed, t.usage?.spellieSystemLimit))}</strong>
+          {exhausted && <Link href="/student/settings/ai-connections">Kết nối API key cá nhân</Link>}
+          {!compact && <span>Spellie có thể nhầm. Hãy kiểm tra lại thông tin quan trọng.</span>}</div>
       </footer>
     </div>
   </section>;
@@ -147,7 +160,7 @@ function errorLabel(code: string) {
   if (code === "TOOL_ARGUMENTS_INVALID") return "Thao tác thiếu thông tin hoặc tham số chưa hợp lệ";
   if (code === "CONTEXT_UPDATED") return "Dữ liệu ngữ cảnh đã cập nhật; tải lại hoặc tạo lại phản hồi";
   if (code === "CONTEXT_TOO_LARGE") return "Ngữ cảnh quá dài; chọn phạm vi nhỏ hơn";
-  return ({ SYSTEM_QUOTA_EXCEEDED: "Hết hạn mức hệ thống", PERSONAL_QUOTA_EXCEEDED: "Hết hạn mức cá nhân", INVALID_CREDENTIAL: "Khóa không hợp lệ", PROVIDER_RATE_LIMITED: "Nhà cung cấp đang giới hạn lượt gọi", REQUEST_TIMEOUT: "Quá thời gian phản hồi", MODEL_NOT_SUPPORTED: "Model chưa được phép hoặc không hỗ trợ", ACCESS_DENIED: "Nguồn AI chưa được phép", CANCELLED: "Đã dừng" } as Record<string, string>)[code] ?? "Kết nối nhà cung cấp chưa sẵn sàng";
+  return ({ SPELLIE_LIMIT: "Bạn đã dùng hết 3 câu hệ thống hôm nay. Chọn khóa cá nhân để tiếp tục.", SYSTEM_QUOTA_EXCEEDED: "Hết hạn mức hệ thống", PERSONAL_QUOTA_EXCEEDED: "Hết hạn mức cá nhân", INVALID_CREDENTIAL: "Khóa không hợp lệ", PROVIDER_RATE_LIMITED: "Nhà cung cấp đang giới hạn lượt gọi", REQUEST_TIMEOUT: "Quá thời gian phản hồi", MODEL_NOT_SUPPORTED: "Model chưa được phép hoặc không hỗ trợ", ACCESS_DENIED: "Nguồn AI chưa được phép", CANCELLED: "Đã dừng" } as Record<string, string>)[code] ?? "Kết nối nhà cung cấp chưa sẵn sàng";
 }
 
 function compactError(message: string) {

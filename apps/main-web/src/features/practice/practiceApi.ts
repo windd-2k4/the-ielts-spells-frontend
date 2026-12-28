@@ -18,6 +18,7 @@ export interface PracticeCatalogQuery {
   questionTypes?: string[];
   progress?: PracticeProgressFilter;
   collection?: string;
+  session?: number;
   page?: number;
   size?: number;
 }
@@ -34,6 +35,7 @@ export function getPracticeCatalog(filters: PracticeCatalogQuery) {
   if (filters.query?.trim()) params.set("query", filters.query.trim());
   if (filters.questionTypes?.length) params.set("questionTypes", filters.questionTypes.join(","));
   if (filters.collection) params.set("collection", filters.collection);
+  if (filters.session) params.set("session", String(filters.session));
   return apiFetch<PageResponse<StudentPracticeCatalogItem>>(`/student/practice-tests?${params.toString()}`);
 }
 
@@ -48,6 +50,10 @@ export function getPracticeCollectionCovers() {
   return request;
 }
 
+export function getIntensiveSessions(skill: IeltsSkill) {
+  return apiFetch<Array<{ number: number; count: number }>>(`/student/practice-tests/sessions?skill=${skill}`);
+}
+
 let collectionCoversCache: { expiresAt: number; request: Promise<TestCollectionCover[]> } | null = null;
 
 export function getPracticeAccessStatus() {
@@ -59,15 +65,4 @@ export function redeemPracticeAccessCode(code: string) {
     method: "POST",
     body: JSON.stringify({ code }),
   });
-}
-
-export async function getAllIntensiveCatalog(filters: Omit<PracticeCatalogQuery, "collection" | "page" | "size">) {
-  const items: StudentPracticeCatalogItem[] = [];
-  let page = 0;
-  while (true) {
-    const response = await getPracticeCatalog({ ...filters, collection: "INTENSIVE", page, size: 48 });
-    items.push(...response.content);
-    if (response.last || response.content.length === 0) return items;
-    page += 1;
-  }
 }
