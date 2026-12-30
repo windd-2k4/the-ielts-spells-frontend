@@ -37,7 +37,7 @@ const SOURCE_PRESETS: SourcePreset[] = [
     label: "Mini IELTS — Reading",
     name: "Mini IELTS Reading",
     sourceUrl: "https://mini-ielts.com/reading",
-    crawlerType: "api",
+    crawlerType: "playwright",
     targetSkill: "READING",
     config: {
       pageParameter: "page",
@@ -51,7 +51,7 @@ const SOURCE_PRESETS: SourcePreset[] = [
     label: "Mini IELTS — Listening",
     name: "Mini IELTS Listening",
     sourceUrl: "https://mini-ielts.com/listening",
-    crawlerType: "api",
+    crawlerType: "playwright",
     targetSkill: "LISTENING",
     config: {
       pageParameter: "page",
@@ -383,9 +383,9 @@ export function CrawlSourceModal({ open, initialSource, onClose, onSaved }: Craw
                 onChange={(e) => setCrawlerType(e.target.value)}
                 className="w-full px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:border-indigo-500"
               >
-                <option value="api">Jsoup / Direct HTTP</option>
+                <option value="api">Jsoup / Direct HTTP (HTML tĩnh)</option>
+                <option value="playwright">Playwright (Web render JS / Next.js)</option>
                 <option value="scrapy">Python Crawler</option>
-                <option value="playwright">Node Playwright</option>
                 <option value="rss">RSS Feed</option>
                 <option value="github">GitHub Repo</option>
               </select>
