@@ -76,6 +76,7 @@ export interface RawCrawledTest {
     testType?: string;
     durationMinutes?: number;
     questionCount?: number;
+    warnings?: string[];
     builderContent?: any;
     summary?: {
       passageCount?: number;
@@ -151,7 +152,6 @@ export function CrawlHubWorkspace() {
   const [selectedRawTest, setSelectedRawTest] = useState<RawCrawledTest | null>(null);
   const [modalTab, setModalTab] = useState<"preview" | "json" | "raw">("preview");
   const [isParsing, setIsParsing] = useState(false);
-  const [selectedProvider, setSelectedProvider] = useState<string>("OFFLINE_REGEX");
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   // Fetch Sources
@@ -369,15 +369,20 @@ export function CrawlHubWorkspace() {
     setFeedback(null);
 
     try {
-      const params = new URLSearchParams();
-      if (selectedProvider) params.append("provider", selectedProvider);
-
-      const updated = await apiFetch<RawCrawledTest>(`/admin/crawl-hub/raw-tests/${selectedRawTest.id}/parse?${params.toString()}`, {
+      const updated = await apiFetch<RawCrawledTest>(`/admin/crawl-hub/raw-tests/${selectedRawTest.id}/parse?provider=AUTO`, {
         method: "POST",
       });
 
       setSelectedRawTest(updated);
-      setFeedback({ type: "success", text: "Đã phân tách cấu trúc đề thi bằng AI thành công!" });
+      const usedOfflineFallback = updated.parsedStructure?.warnings?.some((warning) =>
+        warning.toLowerCase().includes("offline")
+      );
+      setFeedback({
+        type: "success",
+        text: usedOfflineFallback
+          ? "AI chưa khả dụng; đã phân tách bằng bộ offline. Hãy kiểm tra kỹ trước khi lưu vào Test Bank."
+          : "Đã phân tách đề bằng AI. Hãy kiểm tra cấu trúc trước khi lưu vào Test Bank.",
+      });
       fetchRawTests();
       fetchStats();
     } catch (err: any) {
@@ -848,7 +853,7 @@ export function CrawlHubWorkspace() {
 
                               <button
                                 type="button"
-                                onClick={() => { setSelectedRawTest(item); setModalTab("preview"); }}
+                                onClick={() => { setFeedback(null); setSelectedRawTest(item); setModalTab("preview"); }}
                                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs transition shadow-2xs"
                                 title="Xem chi tiết đề thi và kiểm tra cấu trúc"
                               >
@@ -1013,7 +1018,7 @@ export function CrawlHubWorkspace() {
 
                         <button
                           type="button"
-                          onClick={() => { setSelectedRawTest(item); setModalTab("preview"); }}
+                          onClick={() => { setFeedback(null); setSelectedRawTest(item); setModalTab("preview"); }}
                           className="py-1.5 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs flex items-center gap-1 transition shadow-2xs"
                         >
                           <Eye size={13} /> Chi tiết
@@ -1223,7 +1228,18 @@ export function CrawlHubWorkspace() {
               <div className="flex items-center gap-2">
                 {selectedRawTest.status !== "imported" && (
                   <button
-                    disabled={importingId === selectedRawTest.id}
+                    type="button"
+                    disabled={isParsing || importingId === selectedRawTest.id}
+                    onClick={handleParseTest}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 font-bold transition hover:bg-indigo-100 disabled:opacity-50"
+                  >
+                    {isParsing ? <SpinnerGap size={14} className="spin" /> : <Sparkle size={14} />}
+                    {isParsing ? "Đang phân tách..." : selectedRawTest.parsedStructure?.builderContent ? "Phân tách lại bằng AI" : "Phân tách bằng AI"}
+                  </button>
+                )}
+                {selectedRawTest.status !== "imported" && (
+                  <button
+                    disabled={isParsing || importingId === selectedRawTest.id}
                     onClick={() => handleImportSingle(selectedRawTest.id)}
                     className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold transition shadow-xs disabled:opacity-50"
                   >
@@ -1240,6 +1256,15 @@ export function CrawlHubWorkspace() {
             </div>
 
             {/* Modal Body Content */}
+            {feedback && (
+              <div role="alert" className={`mx-4 sm:mx-6 mt-3 rounded-lg border px-3 py-2 text-xs ${
+                feedback.type === "error"
+                  ? "border-rose-200 bg-rose-50 text-rose-700"
+                  : "border-emerald-200 bg-emerald-50 text-emerald-700"
+              }`}>
+                {feedback.text}
+              </div>
+            )}
             <div className="p-4 sm:p-6 overflow-y-auto flex-1 bg-slate-50/50">
               {modalTab === "preview" && (
                 selectedRawTest.parsedStructure?.builderContent ? (
