@@ -31,6 +31,8 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { apiFetch } from "../../lib/api";
 import AiImportStructurePreview from "./AiImportStructurePreview";
+import { CrawlSourcePickerModal, type CrawlSelectedResponse } from "./CrawlSourcePickerModal";
+import { CrawlSourceModal } from "./CrawlSourceModal";
 
 export interface CrawlSource {
   id: string;
@@ -112,6 +114,9 @@ export function CrawlHubWorkspace() {
   const [sourceModalOpen, setSourceModalOpen] = useState(false);
   const [editingSource, setEditingSource] = useState<Partial<CrawlSource> | null>(null);
   const [triggeringSourceId, setTriggeringSourceId] = useState<string | null>(null);
+  const [deletingSourceId, setDeletingSourceId] = useState<string | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerSourceId, setPickerSourceId] = useState<string | null>(null);
 
   // Raw Tests Staging State
   const [rawTests, setRawTests] = useState<RawCrawledTest[]>([]);
@@ -199,6 +204,10 @@ export function CrawlHubWorkspace() {
   };
 
   useEffect(() => {
+    fetchSources();
+  }, []);
+
+  useEffect(() => {
     if (activeTab === "sources") {
       fetchSources();
     } else {
@@ -232,34 +241,20 @@ export function CrawlHubWorkspace() {
     }
   };
 
-  // Save Source (Create/Update)
-  const handleSaveSource = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editingSource?.name || !editingSource?.sourceUrl) return;
-
+  // Delete Source
+  const handleDeleteSource = async (src: CrawlSource) => {
+    if (!window.confirm(`Bạn có chắc muốn xóa nguồn "${src.name}"? Các đề đã crawl vào Staging vẫn được giữ nguyên.`)) {
+      return;
+    }
+    setDeletingSourceId(src.id);
     try {
-      const isEdit = Boolean(editingSource.id);
-      const url = isEdit ? `/admin/crawl-hub/sources/${editingSource.id}` : "/admin/crawl-hub/sources";
-      const method = isEdit ? "PUT" : "POST";
-
-      await apiFetch(url, {
-        method,
-        body: JSON.stringify({
-          name: editingSource.name,
-          sourceUrl: editingSource.sourceUrl,
-          crawlerType: editingSource.crawlerType || "api",
-          targetSkill: editingSource.targetSkill || "READING",
-          scheduleCron: editingSource.scheduleCron || "0 0 * * *",
-          isActive: editingSource.isActive ?? true,
-        }),
-      });
-
-      setSourceModalOpen(false);
-      setEditingSource(null);
-      setFeedback({ type: "success", text: isEdit ? "Cập nhật nguồn crawl thành công!" : "Tạo nguồn crawl mới thành công!" });
+      await apiFetch(`/admin/crawl-hub/sources/${src.id}`, { method: "DELETE" });
+      setFeedback({ type: "success", text: `Đã xóa nguồn crawl "${src.name}".` });
       fetchSources();
     } catch (err: any) {
-      setFeedback({ type: "error", text: "Lỗi lưu nguồn crawl: " + err.message });
+      setFeedback({ type: "error", text: "Không thể xóa nguồn crawl: " + err.message });
+    } finally {
+      setDeletingSourceId(null);
     }
   };
 
@@ -424,13 +419,23 @@ export function CrawlHubWorkspace() {
           </p>
         </div>
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-3 shrink-0 flex-wrap">
           <Link
             to="/test-bank"
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 bg-white text-slate-700 font-medium text-xs hover:bg-slate-50 transition shadow-2xs"
           >
             <FileText size={16} /> Về Kho Đề Chính
           </Link>
+          <button
+            type="button"
+            onClick={() => {
+              setPickerSourceId(sources.find((s) => s.isActive)?.id || null);
+              setPickerOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 font-semibold text-xs hover:bg-indigo-100 transition shadow-2xs"
+          >
+            <ListChecks size={16} /> Chọn Bài & Crawl
+          </button>
           <button
             onClick={() => {
               setEditingSource({ name: "", sourceUrl: "", crawlerType: "api", targetSkill: "READING", isActive: true });
@@ -1093,18 +1098,41 @@ export function CrawlHubWorkspace() {
 
                   <div className="flex items-center gap-2 border-t border-slate-100 pt-3">
                     <button
-                      disabled={triggeringSourceId === src.id}
-                      onClick={() => handleTriggerCrawl(src.id)}
-                      className="flex-1 py-1.5 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition"
+                      type="button"
+                      disabled={!src.isActive}
+                      onClick={() => {
+                        setPickerSourceId(src.id);
+                        setPickerOpen(true);
+                      }}
+                      className="flex-1 py-1.5 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition disabled:opacity-40"
                     >
-                      {triggeringSourceId === src.id ? <SpinnerGap size={14} className="spin" /> : <Lightning size={14} />}
-                      {triggeringSourceId === src.id ? "Đang crawl..." : "Crawl Ngay"}
+                      <ListChecks size={14} />
+                      Chọn Bài & Crawl
+                    </button>
+                    <button
+                      type="button"
+                      disabled={triggeringSourceId === src.id || !src.isActive}
+                      onClick={() => handleTriggerCrawl(src.id)}
+                      className="py-1.5 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs flex items-center gap-1 transition disabled:opacity-40"
+                      title="Crawl tự động nhanh các bài mới nhất"
+                    >
+                      {triggeringSourceId === src.id ? <SpinnerGap size={13} className="spin" /> : <Lightning size={13} />}
+                      Nhanh
                     </button>
                     <button
                       onClick={() => { setEditingSource(src); setSourceModalOpen(true); }}
                       className="py-1.5 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs"
                     >
                       Sửa
+                    </button>
+                    <button
+                      type="button"
+                      disabled={deletingSourceId === src.id}
+                      onClick={() => handleDeleteSource(src)}
+                      className="p-1.5 rounded-lg border border-slate-200 text-slate-400 hover:text-rose-600 hover:border-rose-200 hover:bg-rose-50 transition disabled:opacity-40"
+                      title="Xóa nguồn crawl"
+                    >
+                      {deletingSourceId === src.id ? <SpinnerGap size={14} className="spin" /> : <Trash size={14} />}
                     </button>
                   </div>
                 </div>
@@ -1114,90 +1142,26 @@ export function CrawlHubWorkspace() {
         </div>
       )}
 
-      {/* MODAL THÊM / SỬA NGUỒN CRAWL */}
-      {sourceModalOpen && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl w-full max-w-lg p-6 shadow-xl animate-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
-              <h2 className="font-bold text-slate-900 text-base">{editingSource?.id ? "Chỉnh Sửa Nguồn Crawl" : "Thêm Nguồn Crawl Mới"}</h2>
-              <button onClick={() => setSourceModalOpen(false)} className="text-slate-400 hover:text-slate-600"><X size={18} /></button>
-            </div>
-
-            <form onSubmit={handleSaveSource} className="space-y-4 text-xs">
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Tên Nguồn *</label>
-                <input
-                  type="text"
-                  required
-                  value={editingSource?.name || ""}
-                  onChange={(e) => setEditingSource((s) => ({ ...s, name: e.target.value }))}
-                  placeholder="VD: YouPass IELTS Reading Practice"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:border-indigo-500"
-                />
-              </div>
-
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">URL Trang Nguồn *</label>
-                <input
-                  type="url"
-                  required
-                  value={editingSource?.sourceUrl || ""}
-                  onChange={(e) => setEditingSource((s) => ({ ...s, sourceUrl: e.target.value }))}
-                  placeholder="https://youpass.vn/luyen-thi/ielts/reading"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:border-indigo-500"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Loại Engine</label>
-                  <select
-                    value={editingSource?.crawlerType || "api"}
-                    onChange={(e) => setEditingSource((s) => ({ ...s, crawlerType: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:border-indigo-500"
-                  >
-                    <option value="api">YouPass Direct API</option>
-                    <option value="scrapy">Python Crawler</option>
-                    <option value="playwright">Node Playwright</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Kỹ Năng Mục Tiêu</label>
-                  <select
-                    value={editingSource?.targetSkill || "READING"}
-                    onChange={(e) => setEditingSource((s) => ({ ...s, targetSkill: e.target.value as any }))}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:border-indigo-500"
-                  >
-                    <option value="READING">Reading</option>
-                    <option value="LISTENING">Listening</option>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Lịch chạy định kỳ (Cron)</label>
-                <input
-                  type="text"
-                  value={editingSource?.scheduleCron || "0 0 * * *"}
-                  onChange={(e) => setEditingSource((s) => ({ ...s, scheduleCron: e.target.value }))}
-                  placeholder="0 0 * * * (Mỗi ngày)"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:border-indigo-500"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-                <button type="button" onClick={() => setSourceModalOpen(false)} className="px-4 py-2 rounded-lg border border-slate-200 text-slate-700 font-semibold">
-                  Hủy
-                </button>
-                <button type="submit" className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold">
-                  Lưu Cấu Hình
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      {/* MODAL THÊM / SỬA NGUỒN CRAWL (CHUẨN HÓA) */}
+      <CrawlSourceModal
+        open={sourceModalOpen}
+        initialSource={editingSource}
+        onClose={() => {
+          setSourceModalOpen(false);
+          setEditingSource(null);
+        }}
+        onSaved={(saved, isEdit) => {
+          setSourceModalOpen(false);
+          setEditingSource(null);
+          setFeedback({
+            type: "success",
+            text: isEdit
+              ? `Đã cập nhật nguồn crawl "${saved.name}".`
+              : `Đã thêm nguồn crawl mới "${saved.name}".`,
+          });
+          fetchSources();
+        }}
+      />
 
       {/* RICH INSPECTION & PREVIEW MODAL */}
       {selectedRawTest && (
@@ -1307,6 +1271,27 @@ export function CrawlHubWorkspace() {
           </div>
         </div>
       )}
+      {/* MODAL CHỌN NGUỒN -> LỰA BÀI -> CRAWL */}
+      <CrawlSourcePickerModal
+        open={pickerOpen}
+        sources={sources}
+        initialSourceId={pickerSourceId}
+        onClose={() => setPickerOpen(false)}
+        onCrawled={(result: CrawlSelectedResponse) => {
+          setPickerOpen(false);
+          setFeedback({
+            type: "success",
+            text: `Đã crawl thành công ${result.crawledCount}/${result.requestedCount} bài từ "${result.source.name}" vào kho Staging${
+              result.skippedIncompleteCount > 0 ? ` (bỏ qua ${result.skippedIncompleteCount} bài chưa đủ nội dung)` : ""
+            }.`,
+          });
+          setActiveTab("staging");
+          setPage(0);
+          fetchSources();
+          fetchRawTests();
+          fetchStats();
+        }}
+      />
     </div>
   );
 }
