@@ -143,6 +143,7 @@ export function CrawlHubWorkspace() {
   // Multi-Selection State
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isBatchOperating, setIsBatchOperating] = useState(false);
+  const [batchParseProgress, setBatchParseProgress] = useState<{ done: number; total: number; title: string } | null>(null);
 
   // Individual Row Actions Loading State
   const [importingId, setImportingId] = useState<string | null>(null);
@@ -312,6 +313,48 @@ export function CrawlHubWorkspace() {
     fetchStats();
   };
 
+  // Parse selected, non-imported tests one at a time so each result can be reviewed.
+  const handleBatchParse = async () => {
+    if (isBatchOperating) return;
+    const candidates = rawTests.filter((test) => selectedIds.has(test.id) && test.status !== "imported" && !test.importedTestId);
+    if (candidates.length === 0) return;
+    if (!window.confirm(`Phân tách ${candidates.length} đề đã chọn bằng AI? Các đề sẽ vẫn ở Staging để bạn kiểm tra trước khi lưu Bản Nháp.`)) return;
+
+    setIsBatchOperating(true);
+    setFeedback(null);
+    const completedIds = new Set<string>();
+    const failedTitles: string[] = [];
+    let offlineCount = 0;
+
+    try {
+      for (const [index, test] of candidates.entries()) {
+        setBatchParseProgress({ done: index, total: candidates.length, title: test.title });
+        try {
+          const updated = await apiFetch<RawCrawledTest>(`/admin/crawl-hub/raw-tests/${test.id}/parse?provider=AUTO`, {
+            method: "POST",
+          });
+          completedIds.add(test.id);
+          if (updated.parsedStructure?.warnings?.some((warning) => warning.toLowerCase().includes("offline"))) offlineCount++;
+          setRawTests((prev) => prev.map((item) => item.id === test.id ? updated : item));
+          setSelectedRawTest((prev) => prev?.id === test.id ? updated : prev);
+        } catch (err) {
+          failedTitles.push(`${test.title}: ${err instanceof Error ? err.message : "Không thể phân tách"}`);
+        }
+        setBatchParseProgress({ done: index + 1, total: candidates.length, title: test.title });
+      }
+    } finally {
+      setIsBatchOperating(false);
+      setBatchParseProgress(null);
+      setSelectedIds((prev) => new Set([...prev].filter((id) => !completedIds.has(id))));
+      setFeedback({
+        type: failedTitles.length > 0 ? "error" : "success",
+        text: `Phân tách xong ${completedIds.size}/${candidates.length} đề${offlineCount ? `; ${offlineCount} đề dùng bộ dự phòng, cần kiểm tra kỹ` : ""}.${failedTitles.length ? ` Lỗi: ${failedTitles.slice(0, 2).join("; ")}${failedTitles.length > 2 ? ` và ${failedTitles.length - 2} đề khác` : ""}. Các đề lỗi vẫn được chọn để thử lại.` : " Kiểm tra cấu trúc trước khi lưu Bản Nháp."}`,
+      });
+      fetchRawTests();
+      fetchStats();
+    }
+  };
+
   // Delete Single Raw Test
   const handleDeleteSingle = async (testId: string, title: string) => {
     if (!window.confirm(`Bạn có chắc muốn xóa đề "${title}" khỏi kho Staging không?`)) {
@@ -394,6 +437,7 @@ export function CrawlHubWorkspace() {
 
   // Selection helpers
   const handleToggleSelectAll = () => {
+    if (isBatchOperating) return;
     if (selectedIds.size === rawTests.length && rawTests.length > 0) {
       setSelectedIds(new Set());
     } else {
@@ -402,6 +446,7 @@ export function CrawlHubWorkspace() {
   };
 
   const handleToggleSelectItem = (id: string) => {
+    if (isBatchOperating) return;
     setSelectedIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
@@ -676,10 +721,20 @@ export function CrawlHubWorkspace() {
             <div className="rounded-xl border border-indigo-200 bg-indigo-50/90 p-3 flex flex-wrap items-center justify-between gap-3 text-xs shadow-xs animate-in fade-in duration-200">
               <div className="flex items-center gap-2 text-indigo-950 font-bold">
                 <CheckSquare size={18} className="text-indigo-600" />
-                <span>Đã chọn {selectedIds.size} đề thi trong kho Staging</span>
+                <span>{batchParseProgress ? `Đang phân tách ${batchParseProgress.done}/${batchParseProgress.total}: ${batchParseProgress.title}` : `Đã chọn ${selectedIds.size} đề thi trong kho Staging`}</span>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  disabled={isBatchOperating || !rawTests.some((test) => selectedIds.has(test.id) && test.status !== "imported" && !test.importedTestId)}
+                  onClick={handleBatchParse}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold transition shadow-xs disabled:opacity-50"
+                  title="Phân tách các đề đã chọn chưa vào Test Bank, mỗi lần một đề"
+                >
+                  {batchParseProgress ? <SpinnerGap size={14} className="spin" /> : <Sparkle size={14} />}
+                  {batchParseProgress ? `Đang xử lý ${batchParseProgress.done}/${batchParseProgress.total}` : "Phân tách bằng AI các đề đã chọn"}
+                </button>
                 <button
                   disabled={isBatchOperating}
                   onClick={handleBatchImport}
@@ -698,8 +753,9 @@ export function CrawlHubWorkspace() {
                 </button>
 
                 <button
+                  disabled={isBatchOperating}
                   onClick={() => setSelectedIds(new Set())}
-                  className="px-2.5 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 font-medium"
+                  className="px-2.5 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 font-medium disabled:opacity-50"
                 >
                   Bỏ chọn
                 </button>
@@ -730,6 +786,7 @@ export function CrawlHubWorkspace() {
                         <input
                           type="checkbox"
                           checked={selectedIds.size === rawTests.length && rawTests.length > 0}
+                          disabled={isBatchOperating}
                           onChange={handleToggleSelectAll}
                           className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                         />
@@ -756,6 +813,7 @@ export function CrawlHubWorkspace() {
                             <input
                               type="checkbox"
                               checked={isSelected}
+                              disabled={isBatchOperating}
                               onChange={() => handleToggleSelectItem(item.id)}
                               className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                             />
@@ -928,6 +986,7 @@ export function CrawlHubWorkspace() {
                             <input
                               type="checkbox"
                               checked={isSelected}
+                              disabled={isBatchOperating}
                               onChange={() => handleToggleSelectItem(item.id)}
                               className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                             />
