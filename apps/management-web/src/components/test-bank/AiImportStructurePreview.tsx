@@ -39,6 +39,7 @@ type PreviewGroup = {
   instructions: string;
   wordLimitRule?: string;
   sharedOptions: Array<{ id: string; code: string; label: string; text: string }>;
+  illustration?: { fileUrl: string; altText: string };
   gapFillTemplate?: string;
   questions: PreviewQuestion[];
 };
@@ -170,6 +171,10 @@ function readGroups(value: unknown, sectionId: string): PreviewGroup[] {
       instructions,
       wordLimitRule,
       sharedOptions,
+      illustration: isRecord(group.illustration) && typeof group.illustration.fileUrl === "string"
+        && /^(https:\/\/|\/api\/)/i.test(group.illustration.fileUrl)
+        ? { fileUrl: group.illustration.fileUrl, altText: plainText(group.illustration.altText) }
+        : undefined,
       gapFillTemplate,
       questions,
     };
@@ -199,7 +204,8 @@ function readSections(skill: TestSkill, content: Record<string, unknown>): Previ
         eyebrow: `Listening Part ${no}`,
         title: plainText(part.title) || `Part ${no}`,
         body: typeof part.transcriptHtml === "string" ? part.transcriptHtml : "",
-        audioUrl: typeof part.audioUrl === "string" ? part.audioUrl : undefined,
+        audioUrl: index === 0 && content.audioMode === "FULL_AUDIO" && typeof content.fullAudioUrl === "string"
+          ? content.fullAudioUrl : typeof part.audioUrl === "string" ? part.audioUrl : undefined,
         groups: readGroups(part.questionGroups, id),
       };
     });
@@ -320,6 +326,10 @@ export default function AiImportStructurePreview({ skill, builderContent, questi
                   </div>
 
                   {/* Instructions & Diagram Images */}
+                  {group.illustration && (
+                    <img src={group.illustration.fileUrl} alt={group.illustration.altText || group.title}
+                      className="mx-auto max-w-full h-auto rounded-lg" referrerPolicy="no-referrer" />
+                  )}
                   {group.instructions && (
                     <div className="mt-3 rounded-lg bg-slate-50 border border-slate-200 p-3 text-xs text-slate-700 leading-relaxed">
                       <div dangerouslySetInnerHTML={{ __html: group.instructions }} className="prose-sm max-w-none whitespace-pre-wrap [&_img]:max-h-72 [&_img]:mx-auto [&_img]:rounded-lg [&_img]:border [&_img]:border-slate-300 [&_img]:shadow-sm" />
