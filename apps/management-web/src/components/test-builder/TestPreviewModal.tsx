@@ -448,27 +448,43 @@ function QuestionInput({ question, group, response, disabled, onChange }: {
 
 type BankItem = NonNullable<QuestionGroupItem["sharedOptions"]>[number];
 
-function bankDrag(option: BankItem, disabled: boolean) {
+function bankDrag(option: BankItem, disabled: boolean, group: QuestionGroupItem, answer: (id: string, value: string[]) => void) {
+  if (disabled) return {};
   return {
-    draggable: !disabled,
-    onDragStart(event: React.DragEvent) {
-      event.dataTransfer.setData("application/x-ielts-option", option.id);
-      event.dataTransfer.effectAllowed = "copy";
-    },
-  };
-}
-
-function bankDrop(group: QuestionGroupItem, disabled: boolean, select: (values: string[]) => void) {
-  if (disabled || !group.sharedOptions?.length) return {};
-  return {
-    onDragOver(event: React.DragEvent) {
-      if (event.dataTransfer.types.includes("application/x-ielts-option")) event.preventDefault();
-    },
-    onDrop(event: React.DragEvent) {
-      const id = event.dataTransfer.getData("application/x-ielts-option");
-      if (!group.sharedOptions?.some(option => option.id === id)) return;
-      event.preventDefault();
-      select([id]);
+    style: { touchAction: "none", userSelect: "none" } as const,
+    onPointerDown(event: React.PointerEvent<HTMLElement>) {
+      if (!event.isPrimary || event.button !== 0) return;
+      const source = event.currentTarget;
+      source.setPointerCapture(event.pointerId);
+      const ghost = source.cloneNode(true) as HTMLElement;
+      Object.assign(ghost.style, {
+        position: "fixed", pointerEvents: "none", zIndex: "99999", display: "none",
+        background: "white", border: "1px solid #AD4C64", padding: "6px", maxWidth: "240px",
+      });
+      ghost.setAttribute("aria-hidden", "true");
+      document.body.appendChild(ghost);
+      const move = (e: PointerEvent) => {
+        ghost.style.display = "block";
+        ghost.style.left = String(e.clientX + 10) + "px";
+        ghost.style.top = String(e.clientY + 10) + "px";
+      };
+      const cleanup = () => {
+        ghost.remove();
+        source.removeEventListener("pointermove", move);
+        source.removeEventListener("pointerup", drop);
+        source.removeEventListener("lostpointercapture", cleanup);
+        source.removeEventListener("pointercancel", cleanup);
+      };
+      const drop = (e: PointerEvent) => {
+        cleanup();
+        const target = document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-answer-drop]");
+        const question = group.questions.find(q => q.id === target?.getAttribute("data-answer-drop"));
+        if (question) answer(question.id, [option.id]);
+      };
+      source.addEventListener("pointermove", move);
+      source.addEventListener("pointerup", drop);
+      source.addEventListener("lostpointercapture", cleanup);
+      source.addEventListener("pointercancel", cleanup);
     },
   };
 }
@@ -499,7 +515,7 @@ function GapTemplate({ group, responses, review, showAnswers, showExplanations, 
       if (!question) return <strong key={`missing-${part.offset}`} className="text-[#B42335]">[[{part.slot}]]</strong>;
       if (bank?.length) {
         const choose = (values: string[]) => onAnswer(question.id, values);
-        return <span key={question.id} id={`preview-question-${question.id}`} {...bankDrop(group, review, choose)}
+        return <span key={question.id} id={`preview-question-${question.id}`} data-answer-drop={question.id}
           className="mx-1 inline-flex max-w-full items-center gap-1 align-middle">
           <strong className="text-xs text-[#AD4C64]">{question.number}</strong>
           <select aria-label={`Trả lời câu ${question.number}`} disabled={review}
@@ -520,7 +536,7 @@ function GapTemplate({ group, responses, review, showAnswers, showExplanations, 
     : [];
   return <div className="mt-4 rounded-2xl border border-[#DED7DA] bg-[#FFFCFC] p-4 sm:p-5">
     {contentTitle ? <h4 className="mb-4 border-b border-[#DED7DA] pb-3 text-center font-display text-base font-extrabold text-[#292528]">{contentTitle}</h4> : null}
-    {group.typeFormat === "FLOW_CHART_COMPLETION" ? <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_180px]"><div>{parseFlowChartSteps(template).map((step, index, steps) => <div key={index}><div data-flow-step className="rounded-md border border-[#DED7DA] px-3 py-2 text-center text-sm leading-9">{step.title ? <strong className="block">{step.title}</strong> : null}{renderGaps(step.body)}</div>{index < steps.length - 1 ? <div aria-hidden="true" className="flex h-6 items-center justify-center text-[#AD4C64]"><ArrowDown size={18} /></div> : null}</div>)}</div>{(group.sharedOptions?.length ?? 0) > 0 ? <aside aria-label="Danh sách lựa chọn" className="order-first grid content-start gap-2 sm:grid-cols-2 md:order-none md:grid-cols-1">{group.sharedOptions?.map(option => <div key={option.id} {...bankDrag(option, review)} className="w-fit cursor-grab rounded border border-[#DED7DA] px-2 py-1 text-sm"><strong>{option.code}</strong> {option.text}</div>)}</aside> : null}</div> : tableRows.length > 1 ? <div className="overflow-x-auto"><table className="w-full border-collapse text-left text-sm">
+    {group.typeFormat === "FLOW_CHART_COMPLETION" ? <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_180px]"><div>{parseFlowChartSteps(template).map((step, index, steps) => <div key={index}><div data-flow-step className="rounded-md border border-[#DED7DA] px-3 py-2 text-center text-sm leading-9">{step.title ? <strong className="block">{step.title}</strong> : null}{renderGaps(step.body)}</div>{index < steps.length - 1 ? <div aria-hidden="true" className="flex h-6 items-center justify-center text-[#AD4C64]"><ArrowDown size={18} /></div> : null}</div>)}</div>{(group.sharedOptions?.length ?? 0) > 0 ? <aside aria-label="Danh sách lựa chọn" className="order-first grid content-start gap-2 sm:grid-cols-2 md:order-none md:grid-cols-1">{group.sharedOptions?.map(option => <div key={option.id} {...bankDrag(option, review, group, onAnswer)} className="w-fit cursor-grab rounded border border-[#DED7DA] px-2 py-1 text-sm"><strong>{option.code}</strong> {option.text}</div>)}</aside> : null}</div> : tableRows.length > 1 ? <div className="overflow-x-auto"><table className="w-full border-collapse text-left text-sm">
       <thead><tr>{tableRows[0].map((cell, index) => <th key={index} scope="col" className="border border-[#DED7DA] bg-[#F2ECEE] px-3 py-2">{renderGaps(cell)}</th>)}</tr></thead>
       <tbody>{tableRows.slice(1).map((row, index) => <tr key={index}>{row.map((cell, cellIndex) => <td key={cellIndex} className="border border-[#DED7DA] px-3 py-2 leading-9">{renderGaps(cell)}</td>)}</tr>)}</tbody>
     </table></div> : <div className="whitespace-pre-wrap text-[15px] leading-9 text-[#292528]">{renderGaps(template)}</div>}
@@ -631,7 +647,7 @@ function QuestionGroup({ group, responses, review, showAnswers, showExplanations
 
   return <section className="border-b border-[#DED7DA] pb-7 last:border-0">
     <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-display text-base font-bold text-[#292528]">{group.title}</h3><p className="mt-1 max-w-3xl text-sm leading-6 text-[#6F676C]">{group.instructions || "Chưa có hướng dẫn."}</p>{group.wordLimitRule && <p className="mt-1 text-xs font-bold text-[#AD4C64]">{group.wordLimitRule}</p>}</div><span className="rounded-lg bg-[#F2ECEE] px-2.5 py-1 text-[10px] font-bold text-[#6F676C]">{readingQuestionTypeLabels[group.typeFormat]}</span></div>
-    {!isDiagramGrid && group.typeFormat !== "FLOW_CHART_COMPLETION" && group.sharedOptions?.length ? <div className="mt-4 grid gap-2 rounded-xl bg-[#F2ECEE] p-4 sm:grid-cols-2">{group.sharedOptions.map((option) => <p key={option.id} {...bankDrag(option, review)} className="cursor-grab rounded-lg bg-white px-2 py-1 text-sm"><strong className="text-[#AD4C64]">{option.code}.</strong> {option.text}</p>)}</div> : null}
+    {!isDiagramGrid && group.typeFormat !== "FLOW_CHART_COMPLETION" && group.sharedOptions?.length ? <div className="mt-4 grid gap-2 rounded-xl bg-[#F2ECEE] p-4 sm:grid-cols-2">{group.sharedOptions.map((option) => <p key={option.id} {...bankDrag(option, review, group, onAnswer)} className="cursor-grab rounded-lg bg-white px-2 py-1 text-sm"><strong className="text-[#AD4C64]">{option.code}.</strong> {option.text}</p>)}</div> : null}
     {group.illustration && <figure className="mt-4"><AuthenticatedMediaImage fileUrl={group.illustration.fileUrl} alt={group.illustration.altText} className="mx-auto max-h-[520px] max-w-full rounded-xl object-contain" />{group.illustration.altText && <figcaption className="mt-2 text-center text-xs text-[#6F676C]">{group.illustration.altText}</figcaption>}</figure>}
     {isDiagramGrid ? (
       <DiagramRadioGrid group={group} responses={responses} review={review} showAnswers={showAnswers} showExplanations={showExplanations} onAnswer={onAnswer} />
@@ -719,7 +735,7 @@ function QuestionGroup({ group, responses, review, showAnswers, showExplanations
         })()}
       </div>
     ) : (
-      <div className="mt-4 space-y-4">{group.questions.map((question) => <article key={question.id} {...bankDrop(group, review, values => onAnswer(question.id, values))} id={`preview-question-${question.id}`} className="rounded-2xl bg-[#F7F5F4] p-4"><div className="flex items-start gap-3"><span className="grid size-8 shrink-0 place-items-center rounded-lg bg-[#AD4C64] text-xs font-bold text-white">{question.number}</span><div className="min-w-0 flex-1"><p className="text-sm font-semibold leading-6 text-[#292528]">{question.prompt || "Câu hỏi chưa có nội dung."}</p><QuestionInput question={question} group={group} response={responses[question.id] ?? []} disabled={review} onChange={(value) => onAnswer(question.id, value)} />{review && <ReviewFeedback question={question} group={group} response={responses[question.id] ?? []} showAnswer={showAnswers} showExplanation={showExplanations} />}</div></div></article>)}</div>
+      <div className="mt-4 space-y-4">{group.questions.map((question) => <article key={question.id} data-answer-drop={question.id} id={`preview-question-${question.id}`} className="rounded-2xl bg-[#F7F5F4] p-4"><div className="flex items-start gap-3"><span className="grid size-8 shrink-0 place-items-center rounded-lg bg-[#AD4C64] text-xs font-bold text-white">{question.number}</span><div className="min-w-0 flex-1"><p className="text-sm font-semibold leading-6 text-[#292528]">{question.prompt || "Câu hỏi chưa có nội dung."}</p><QuestionInput question={question} group={group} response={responses[question.id] ?? []} disabled={review} onChange={(value) => onAnswer(question.id, value)} />{review && <ReviewFeedback question={question} group={group} response={responses[question.id] ?? []} showAnswer={showAnswers} showExplanation={showExplanations} />}</div></div></article>)}</div>
     )}
   </section>;
 }
