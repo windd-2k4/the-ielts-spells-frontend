@@ -134,6 +134,7 @@ function readQuestions(value: unknown): QuestionCardItem[] {
       || question.solutionVisibility === "STUDENT_AFTER_SUBMIT"
       ? question.solutionVisibility
       : "STUDENT_AFTER_SUBMIT",
+    evidenceSpans: readEvidenceSpans(question.evidenceSpans, question.passageSpan, id),
     passageSpan: readPassageSpan(question.passageSpan),
     reviewAudioTimestamp: typeof question.reviewAudioTimestamp === "string" ? question.reviewAudioTimestamp : undefined,
     linkedAudioTimestamp: typeof question.linkedAudioTimestamp === "string" ? question.linkedAudioTimestamp : undefined,
@@ -671,7 +672,7 @@ function QuestionGroup({ group, responses, review, showAnswers, showExplanations
 }
 
 function QuestionNavigator({ questions, responses, activeId, onSelect }: { questions: QuestionCardItem[]; responses: ResponseMap; activeId?: string; onSelect: (question: QuestionCardItem) => void }) {
-  return <nav aria-label="Điều hướng câu hỏi" className="border-t border-[#DED7DA] bg-white p-3 lg:border-l lg:border-t-0"><p className="mb-2 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-[#6F676C]"><ListNumbers size={15} /> Câu hỏi</p><div className="flex flex-wrap gap-1.5 lg:grid lg:grid-cols-2">{questions.map((question) => <button key={question.id} type="button" onClick={() => onSelect(question)} aria-label={`Đi tới câu ${question.number}${responses[question.id]?.length ? ", đã trả lời" : ""}`} className={`grid size-9 place-items-center rounded-lg border text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#C85F78] ${activeId === question.id ? "border-[#AD4C64] bg-[#AD4C64] text-white" : responses[question.id]?.length ? "border-emerald-300 bg-emerald-50 text-emerald-800" : "border-[#DED7DA] bg-white text-[#6F676C] hover:border-[#C85F78]"}`}>{question.number}</button>)}</div></nav>;
+  return <nav aria-label="Điều hướng câu hỏi" className="flex shrink-0 items-center gap-3 overflow-x-auto border-t border-[#DED7DA] bg-white p-2"><p className="hidden shrink-0 items-center gap-1.5 @3xl:flex text-[10px] font-bold uppercase tracking-wide text-[#6F676C]"><ListNumbers size={15} /> Câu hỏi</p><div className="flex shrink-0 gap-1.5">{questions.map((question) => <button key={question.id} type="button" onClick={() => onSelect(question)} aria-label={`Đi tới câu ${question.number}${responses[question.id]?.length ? ", đã trả lời" : ""}`} className={`grid size-9 place-items-center rounded-lg border text-xs font-bold transition focus:outline-none focus:ring-2 focus:ring-[#C85F78] ${activeId === question.id ? "border-[#AD4C64] bg-[#AD4C64] text-white" : responses[question.id]?.length ? "border-emerald-300 bg-emerald-50 text-emerald-800" : "border-[#DED7DA] bg-white text-[#6F676C] hover:border-[#C85F78]"}`}>{question.number}</button>)}</div></nav>;
 }
 
 function AuthenticatedAudio({ fileUrl, filename }: { fileUrl?: string; filename?: string }) {
@@ -697,10 +698,79 @@ function ReadingPreview({ test, responses, review, showAnswers, showExplanations
   const [activeId, setActiveId] = useState(passages[0]?.id ?? "");
   const [activeQuestionId, setActiveQuestionId] = useState<string>();
   const passage = passages.find((item) => item.id === activeId) ?? passages[0];
+  const [reading, setReading] = useState(true);
+  const article = useRef<HTMLDivElement>(null);
+  const selected = passage?.questionGroups.flatMap(group => group.questions).find(q => q.id === activeQuestionId);
+  const evidence = review && showExplanations && selected?.solutionVisibility !== "TEACHER_ONLY" ? selected?.evidenceSpans : undefined;
+  const html = useMemo(() => ({ __html: passage?.content ?? "" }), [passage]);
+  useEffect(() => {
+    const el = article.current;
+    if (!el || !evidence?.length) return;
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const nodes: { node: Text; offset: number }[] = [];
+    let text = "";
+    while (walker.nextNode()) {
+      const node = walker.currentNode as Text;
+      nodes.push({ node, offset: text.length });
+      text += node.data;
+    }
+    const ranges = evidence.flatMap(({ quote, start }) => {
+      if (!quote?.trim()) return [];
+      const offset = start != null && text.startsWith(quote, start) ? start : text.indexOf(quote);
+      if (offset < 0 || (offset !== start && text.lastIndexOf(quote) !== offset)) return [];
+      return [{ start: offset, end: offset + quote.length }];
+    }).sort((a, b) => b.start - a.start);
+    const marks: HTMLElement[] = [];
+    for (const { node, offset } of nodes) {
+      for (const range of ranges) {
+        const from = Math.max(0, range.start - offset);
+        const to = Math.min(node.length, range.end - offset);
+        if (to <= from) continue;
+        const match = document.createRange();
+        match.setStart(node, from);
+        match.setEnd(node, to);
+        const mark = document.createElement("mark");
+        mark.className = "bg-amber-200 text-inherit";
+        match.surroundContents(mark);
+        marks.push(mark);
+      }
+    }
+    marks[0]?.scrollIntoView({ block: "center" });
+    return () => {
+      for (const mark of marks) mark.replaceWith(...mark.childNodes);
+      el.normalize();
+    };
+  }, [html, evidence, reading]);
   if (!passage) return <EmptyPreview skill="Reading" />;
   const questions = passage.questionGroups.flatMap((group) => group.questions);
-  function selectQuestion(question: QuestionCardItem) { setActiveQuestionId(question.id); scrollToQuestion(question.id); }
-  return <div className="flex min-h-0 flex-1 flex-col"><nav aria-label="Passage" className="flex shrink-0 gap-1 overflow-x-auto border-b border-[#DED7DA] bg-[#F2ECEE] px-3 pt-2">{passages.map((item) => <button key={item.id} type="button" onClick={() => setActiveId(item.id)} aria-current={item.id === passage.id ? "page" : undefined} className={`min-h-10 shrink-0 rounded-t-xl px-4 text-xs font-bold ${item.id === passage.id ? "bg-white text-[#AD4C64]" : "text-[#6F676C]"}`}>Passage {item.passageNo}</button>)}</nav><div className="min-h-0 flex-1 overflow-y-auto lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_88px] lg:overflow-hidden"><section className="p-5 lg:overflow-y-auto lg:border-r lg:border-[#DED7DA]"><p className="text-xs font-bold uppercase tracking-wide text-[#AD4C64]">Reading Passage {passage.passageNo}</p><h2 className="mt-1 font-display text-xl font-bold text-[#292528]">{passage.title}</h2>{passage.content ? <div className="prose mt-5 max-w-none text-[15px] leading-7 text-[#292528]" dangerouslySetInnerHTML={{ __html: passage.content }} /> : <p className="mt-5 rounded-xl border border-dashed border-[#DED7DA] p-4 text-sm text-[#6F676C]">Passage chưa có nội dung.</p>}</section><section className="space-y-7 p-5 lg:overflow-y-auto">{passage.questionGroups.length ? passage.questionGroups.map((group) => <QuestionGroup key={group.id} group={group} responses={responses} review={review} showAnswers={showAnswers} showExplanations={showExplanations} onAnswer={onAnswer} />) : <p className="rounded-xl border border-dashed border-[#DED7DA] p-4 text-sm text-[#6F676C]">Passage chưa có câu hỏi.</p>}</section><QuestionNavigator questions={questions} responses={responses} activeId={activeQuestionId} onSelect={selectQuestion} /></div></div>;
+  function selectQuestion(question: QuestionCardItem) {
+    setActiveQuestionId(question.id);
+    setReading(false);
+    const group = passage.questionGroups.find(g => g.questions.includes(question));
+    requestAnimationFrame(() => scrollToQuestion(document.getElementById(`preview-question-${question.id}`) ? question.id : group?.questions[0]?.id ?? question.id));
+  }
+  return <div className="@container flex min-h-0 flex-1 flex-col">
+    <nav aria-label="Passage" className="flex shrink-0 gap-1 overflow-x-auto border-b border-[#DED7DA] bg-[#F7F5F4] px-2 pt-1">
+      {passages.map(item => <button key={item.id} type="button" onClick={() => {
+        setActiveId(item.id);
+        setActiveQuestionId(undefined);
+        setReading(true);
+      }} aria-current={item === passage ? "page" : undefined} className={`min-h-10 shrink-0 rounded-t-xl px-3 text-xs font-bold ${item === passage ? "bg-white text-[#AD4C64]" : "text-[#6F676C]"}`}>Passage {item.passageNo}</button>)}
+    </nav>
+    <div className="flex shrink-0 border-b text-sm font-bold @3xl:hidden">
+      {["Bài đọc", "Câu hỏi"].map((label, i) => <button type="button" key={label} aria-pressed={reading === !i} className="min-h-10 flex-1 aria-pressed:bg-[#AD4C64] aria-pressed:text-white" onClick={() => setReading(!i)}>{label}</button>)}
+    </div>
+    <div key={passage.id} className="grid min-h-0 flex-1 grid-rows-1 @3xl:grid-cols-2">
+      <section aria-label="Bài đọc" className={`min-w-0 overflow-y-auto overscroll-contain border-r border-[#DED7DA] p-4 [overflow-wrap:anywhere] @3xl:block @3xl:p-6 ${reading ? "" : "hidden"}`}>
+        <h2 className="font-display text-xl font-bold text-[#292528]">{passage.title}</h2>
+        {passage.content ? <div ref={article} className="prose mt-4 max-w-none text-base leading-7 text-[#292528] [&_img]:h-auto [&_img]:max-w-full [&_p]:mb-4" dangerouslySetInnerHTML={html} /> : <p>Passage chưa có nội dung.</p>}
+      </section>
+      <section aria-label="Câu hỏi" className={`min-w-0 space-y-7 overflow-y-auto overscroll-contain p-4 [overflow-wrap:anywhere] @3xl:block @3xl:p-6 ${reading ? "hidden" : ""}`}>
+        {passage.questionGroups.length ? passage.questionGroups.map(group => <QuestionGroup key={group.id} group={group} responses={responses} review={review} showAnswers={showAnswers} showExplanations={showExplanations} onAnswer={onAnswer} />) : <p>Passage chưa có câu hỏi.</p>}
+      </section>
+    </div>
+    <QuestionNavigator questions={questions} responses={responses} activeId={activeQuestionId} onSelect={selectQuestion} />
+  </div>;
 }
 
 function ListeningPreview({ test, responses, review, showAnswers, showExplanations, onAnswer }: { test: TestBankItem; responses: ResponseMap; review: boolean; showAnswers: boolean; showExplanations: boolean; onAnswer: (id: string, value: string[]) => void }) {
@@ -1008,6 +1078,6 @@ export default function TestPreviewModal({ test, onClose }: Props) {
 
   return <div className="fixed inset-0 z-50 flex min-h-0 flex-col bg-[#181518]/90 p-3 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="preview-title">
     <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3 shadow-xl sm:px-5"><div className="min-w-0"><p className="text-[10px] font-bold uppercase tracking-wider text-[#AD4C64]">Bản xem trước học viên</p><div className="flex flex-wrap items-center gap-2"><h1 id="preview-title" className="truncate font-display text-sm font-bold text-[#292528]">{test.title}</h1><span className="rounded-lg bg-emerald-50 px-2 py-1 text-[10px] font-bold text-emerald-800">{test.skill} · {previewItemCount} {test.skill === "WRITING" ? "task" : "câu"}</span></div><p className="mt-0.5 text-[10px] text-[#6F676C]">Dữ liệu từ draft hiện tại · không tạo lượt làm bài</p></div><div className="flex flex-wrap items-center gap-2"><div className="hidden rounded-xl bg-[#F2ECEE] p-1 sm:flex">{([{ value: "DESKTOP", icon: Desktop, label: "Desktop" }, { value: "TABLET", icon: DeviceTablet, label: "Tablet" }, { value: "MOBILE", icon: DeviceMobile, label: "Mobile" }] as const).map(({ value, icon: Icon, label }) => <button key={value} type="button" onClick={() => setDevice(value)} aria-label={label} aria-pressed={device === value} className={`grid size-9 place-items-center rounded-lg transition focus:outline-none focus:ring-2 focus:ring-[#C85F78] ${device === value ? "bg-white text-[#AD4C64] shadow-sm" : "text-[#6F676C]"}`}><Icon size={18} /></button>)}</div><div className="flex rounded-xl border border-[#DED7DA] bg-white p-1"><button type="button" onClick={() => setMode("TAKE")} aria-pressed={!review} className={`min-h-9 rounded-lg px-3 text-xs font-bold ${!review ? "bg-[#AD4C64] text-white" : "text-[#6F676C]"}`}>Làm bài</button><button type="button" onClick={() => setMode("REVIEW")} aria-pressed={review} className={`min-h-9 rounded-lg px-3 text-xs font-bold ${review ? "bg-[#AD4C64] text-white" : "text-[#6F676C]"}`}>Xem lại</button></div>{review && <div className="hidden items-center gap-3 border-l border-[#DED7DA] pl-3 md:flex"><label className="flex items-center gap-1.5 text-xs font-semibold text-[#6F676C]"><input type="checkbox" checked={showAnswers} onChange={(event) => setShowAnswers(event.target.checked)} className="accent-[#C85F78]" />{showAnswers ? <Eye size={15} /> : <EyeSlash size={15} />} {test.skill === "WRITING" ? "Bài mẫu" : "Đáp án"}</label>{test.skill !== "WRITING" && <label className="flex items-center gap-1.5 text-xs font-semibold text-[#6F676C]"><input type="checkbox" checked={showExplanations} onChange={(event) => setShowExplanations(event.target.checked)} className="accent-[#C85F78]" />Giải thích</label>}</div>}<button type="button" onClick={onClose} aria-label="Đóng xem trước" className="grid size-10 place-items-center rounded-xl bg-[#F2ECEE] text-[#292528] transition hover:bg-rose-50 hover:text-[#B42335] focus:outline-none focus:ring-2 focus:ring-[#C85F78]"><X size={20} /></button></div></header>
-    <main className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-2 sm:p-4"><div className={`flex min-h-0 flex-col overflow-hidden bg-white shadow-2xl transition-[width,height] duration-200 ${device === "DESKTOP" ? test.skill === "LISTENING" ? "h-full w-full rounded-[20px]" : "preview-desktop rounded-[20px]" : device === "TABLET" ? "preview-tablet" : "preview-mobile"}`}><div className="flex min-h-14 shrink-0 items-center justify-between gap-3 border-b border-[#DED7DA] bg-white px-4"><div className="min-w-0"><p className="truncate font-display text-sm font-bold text-[#AD4C64]">{test.title}</p><p className="text-[10px] text-[#6F676C]">{test.skill === "SPEAKING" ? `${previewItemCount} câu luyện nói` : `${previewAnsweredCount}/${previewItemCount} ${test.skill === "WRITING" ? "task đã làm" : "câu đã trả lời"}`}</p></div><div className="flex items-center gap-3"><span className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold tabular-nums ${remainingSeconds <= 300 ? "bg-rose-50 text-[#B42335]" : "bg-[#F2ECEE] text-[#292528]"}`}><Timer size={15} /> {formatDuration(remainingSeconds)}</span>{!review && test.skill !== "SPEAKING" && <button type="button" onClick={() => setMode("REVIEW")} className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[#AD4C64] px-3 text-xs font-bold text-white transition hover:bg-[#943b52] focus:outline-none focus:ring-2 focus:ring-[#C85F78]"><span className="hidden sm:inline">Nộp bài xem trước</span><ArrowRight size={16} /></button>}</div></div>{coverImage && <figure className="shrink-0 border-b border-[#DED7DA] bg-[#F7F5F4] p-3 sm:p-4"><AuthenticatedMediaImage fileUrl={coverImage.fileUrl} alt={coverImage.altText} className="mx-auto max-h-44 w-full max-w-4xl rounded-xl bg-white object-contain" /></figure>}{test.skill === "READING" ? <ReadingPreview test={test} responses={responses} review={review} showAnswers={showAnswers} showExplanations={showExplanations} onAnswer={updateAnswer} /> : test.skill === "LISTENING" ? <ListeningPreview test={test} responses={responses} review={review} showAnswers={showAnswers} showExplanations={showExplanations} onAnswer={updateAnswer} /> : test.skill === "WRITING" ? <WritingPreview test={test} responses={writingResponses} review={review} showAnswers={showAnswers} onChange={updateWritingAnswer} /> : test.skill === "SPEAKING" ? <SpeakingPreview test={test} /> : <GenericPreview test={test} />}</div></main>
+    <main className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-2 sm:p-4"><div className={`flex min-h-0 flex-col overflow-hidden bg-white shadow-2xl transition-[width,height] duration-200 ${device === "DESKTOP" ? (test.skill === "LISTENING" || test.skill === "READING") ? "h-full w-full rounded-[20px]" : "preview-desktop rounded-[20px]" : device === "TABLET" ? "preview-tablet" : "preview-mobile"}`}><div className="flex min-h-14 shrink-0 items-center justify-between gap-3 border-b border-[#DED7DA] bg-white px-4"><div className="min-w-0"><p className="truncate font-display text-sm font-bold text-[#AD4C64]">{test.title}</p><p className="text-[10px] text-[#6F676C]">{test.skill === "SPEAKING" ? `${previewItemCount} câu luyện nói` : `${previewAnsweredCount}/${previewItemCount} ${test.skill === "WRITING" ? "task đã làm" : "câu đã trả lời"}`}</p></div><div className="flex items-center gap-3"><span className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold tabular-nums ${remainingSeconds <= 300 ? "bg-rose-50 text-[#B42335]" : "bg-[#F2ECEE] text-[#292528]"}`}><Timer size={15} /> {formatDuration(remainingSeconds)}</span>{!review && test.skill !== "SPEAKING" && <button type="button" onClick={() => setMode("REVIEW")} className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[#AD4C64] px-3 text-xs font-bold text-white transition hover:bg-[#943b52] focus:outline-none focus:ring-2 focus:ring-[#C85F78]"><span className="hidden sm:inline">Nộp bài xem trước</span><ArrowRight size={16} /></button>}</div></div>{coverImage && <figure className="shrink-0 border-b border-[#DED7DA] bg-[#F7F5F4] p-3 sm:p-4"><AuthenticatedMediaImage fileUrl={coverImage.fileUrl} alt={coverImage.altText} className="mx-auto max-h-44 w-full max-w-4xl rounded-xl bg-white object-contain" /></figure>}{test.skill === "READING" ? <ReadingPreview test={test} responses={responses} review={review} showAnswers={showAnswers} showExplanations={showExplanations} onAnswer={updateAnswer} /> : test.skill === "LISTENING" ? <ListeningPreview test={test} responses={responses} review={review} showAnswers={showAnswers} showExplanations={showExplanations} onAnswer={updateAnswer} /> : test.skill === "WRITING" ? <WritingPreview test={test} responses={writingResponses} review={review} showAnswers={showAnswers} onChange={updateWritingAnswer} /> : test.skill === "SPEAKING" ? <SpeakingPreview test={test} /> : <GenericPreview test={test} />}</div></main>
   </div>;
 }
