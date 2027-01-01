@@ -180,15 +180,11 @@ function cleanTextNodes(root: HTMLElement) {
 }
 
 function textOffsetAtNode(root: HTMLElement, target: Node, targetOffset: number) {
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  let total = 0;
-  let current = walker.nextNode();
-  while (current) {
-    if (current === target) return total + targetOffset;
-    total += current.textContent?.length ?? 0;
-    current = walker.nextNode();
-  }
-  return total;
+  // Element boundary offsets count children, while text offsets count UTF-16 units.
+  const prefix = document.createRange();
+  prefix.selectNodeContents(root);
+  prefix.setEnd(target, targetOffset);
+  return prefix.toString().length;
 }
 
 function rangeFromTextOffsets(root: HTMLElement, start: number, end: number) {
@@ -586,7 +582,7 @@ export default function ReadingRichTextEditor({
 
   useEffect(() => {
     setPendingEvidence(null);
-  }, [captureQuestionNo]);
+  }, [captureQuestionNo, captureEvidenceMode, passageId]);
 
   useEffect(() => {
     const editor = editorRef.current;
@@ -608,15 +604,19 @@ export default function ReadingRichTextEditor({
     // CSS Highlight API decorates the live editor without replacing DOM nodes or
     // collapsing the teacher's active text selection.
     highlightRegistry.set(highlightName, new HighlightConstructor(...resolved.map((item) => item.range)));
-    if (evidenceFocusRequest) {
+    let frame: number | undefined;
+    if (evidenceFocusRequest && !captureQuestionNo) {
       const requested = evidenceFocusId
         ? resolved.find((item) => item.evidence.id === evidenceFocusId)
         : resolved[0];
       const element = requested?.range.startContainer.parentElement;
-      window.requestAnimationFrame(() => element?.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" }));
+      frame = window.requestAnimationFrame(() => element?.scrollIntoView({ behavior: "instant", block: "center", inline: "nearest" }));
     }
-    return () => highlightRegistry.delete(highlightName);
-  }, [displayedEvidence, evidenceFocusId, evidenceFocusRequest, passageId, value]);
+    return () => {
+      if (frame !== undefined) window.cancelAnimationFrame(frame);
+      highlightRegistry.delete(highlightName);
+    };
+  }, [captureQuestionNo, displayedEvidence, evidenceFocusId, evidenceFocusRequest, passageId, value]);
 
   function handlePaste(event: ClipboardEvent<HTMLDivElement>) {
     event.preventDefault();
@@ -639,17 +639,17 @@ export default function ReadingRichTextEditor({
     }
   }
 
-  function handleMouseUp() {
-    rememberSelection();
+  const captureSelection = useCallback(() => {
     if (!captureQuestionNo) return;
     const editor = editorRef.current;
     const selection = window.getSelection();
-    if (!editor || !selection || selection.rangeCount === 0 || selection.isCollapsed) {
+    if (!editor || !selection || selection.rangeCount === 0) return;
+    let range = selection.getRangeAt(0);
+    if (!isRangeInsideEditor(range, editor)) return;
+    if (selection.isCollapsed) {
       setPendingEvidence(null);
       return;
     }
-    let range = selection.getRangeAt(0);
-    if (!isRangeInsideEditor(range, editor)) return;
 
     const mode: EvidenceMode = captureEvidenceMode === "WHOLE_PARAGRAPH"
       ? "WHOLE_PARAGRAPH"
@@ -691,7 +691,13 @@ export default function ReadingRichTextEditor({
       label: captureEvidenceLabel?.trim() || null,
       mode,
     });
-  }
+  }, [captureQuestionNo, captureEvidenceMode, captureEvidenceLabel]);
+
+  useEffect(() => {
+    if (!captureQuestionNo) return;
+    document.addEventListener("selectionchange", captureSelection);
+    return () => document.removeEventListener("selectionchange", captureSelection);
+  }, [captureQuestionNo, captureSelection]);
 
   return (
     <div className="min-w-0 space-y-3 overflow-x-hidden">
@@ -851,18 +857,18 @@ export default function ReadingRichTextEditor({
 
       {captureQuestionNo && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-amber-950 shadow-sm" role="status">
-          <div className="min-w-0">
+          <div className="min-w-0 basis-full">
             <p className="text-xs font-extrabold">Đang gắn vị trí đáp án cho Câu {captureQuestionNo}</p>
             <p className="mt-0.5 text-[11px] leading-5 text-amber-900/80">
               {captureEvidenceMode === "WHOLE_PARAGRAPH"
                 ? "Bôi một phần trong đoạn cần đối chiếu. Hệ thống sẽ lưu cả đoạn văn đó."
                 : "Bôi đoạn văn chứa bằng chứng, sau đó xác nhận vị trí đã chọn."}
             </p>
-            {pendingEvidence && (
-              <p className="mt-1 max-w-2xl truncate text-[11px] font-semibold text-[#743447]">
+            <div className="mt-1 h-5">
+              {pendingEvidence && <p className="max-w-2xl truncate text-[11px] font-semibold text-[#743447]" title={pendingEvidence.quote}>
                 {pendingEvidence.mode === "WHOLE_PARAGRAPH" ? "Đoạn văn: " : "Trích dẫn: "}“{pendingEvidence.quote}”
-              </p>
-            )}
+              </p>}
+            </div>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -909,7 +915,7 @@ export default function ReadingRichTextEditor({
         autoCapitalize="sentences"
         onFocus={rememberSelection}
         onKeyUp={rememberSelection}
-        onMouseUp={handleMouseUp}
+        onMouseUp={captureSelection}
         onInput={syncContent}
         onBlur={syncContent}
         onPaste={handlePaste}
