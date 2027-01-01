@@ -354,7 +354,9 @@ function formatDuration(seconds: number) {
 }
 
 function scrollToQuestion(questionId: string) {
-  document.getElementById(`preview-question-${questionId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+  const target = document.getElementById(`preview-review-${questionId}`)
+    ?? document.getElementById(`preview-question-${questionId}`);
+  target?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 function SolutionFeedback({ question }: { question: QuestionCardItem }) {
@@ -480,7 +482,7 @@ function GapTemplate({ group, responses, review, showAnswers, showExplanations, 
       <thead><tr>{tableRows[0].map((cell, index) => <th key={index} scope="col" className="border border-[#DED7DA] bg-[#F2ECEE] px-3 py-2">{renderGaps(cell)}</th>)}</tr></thead>
       <tbody>{tableRows.slice(1).map((row, index) => <tr key={index}>{row.map((cell, cellIndex) => <td key={cellIndex} className="border border-[#DED7DA] px-3 py-2 leading-9">{renderGaps(cell)}</td>)}</tr>)}</tbody>
     </table></div> : <div className="whitespace-pre-wrap text-[15px] leading-9 text-[#292528]">{renderGaps(template)}</div>}
-    {review && <div className="mt-5 grid gap-3 border-t border-[#DED7DA] pt-4">{group.questions.map((question) => <div key={question.id}><p className="text-xs font-bold text-[#292528]">Câu {question.number}: {responses[question.id]?.[0] || "Chưa trả lời"}</p><ReviewFeedback question={question} group={group} response={responses[question.id] ?? []} showAnswer={showAnswers} showExplanation={showExplanations} /></div>)}</div>}
+    {review && <div className="mt-5 grid gap-3 border-t border-[#DED7DA] pt-4">{group.questions.map((question) => <div key={question.id} id={`preview-review-${question.id}`}><p className="text-xs font-bold text-[#292528]">Câu {question.number}: {responses[question.id]?.[0] || "Chưa trả lời"}</p><ReviewFeedback question={question} group={group} response={responses[question.id] ?? []} showAnswer={showAnswers} showExplanation={showExplanations} /></div>)}</div>}
   </div>;
 }
 
@@ -747,7 +749,11 @@ function ReadingPreview({ test, responses, review, showAnswers, showExplanations
     setActiveQuestionId(question.id);
     setReading(false);
     const group = passage.questionGroups.find(g => g.questions.includes(question));
-    requestAnimationFrame(() => scrollToQuestion(document.getElementById(`preview-question-${question.id}`) ? question.id : group?.questions[0]?.id ?? question.id));
+    requestAnimationFrame(() => {
+      const hasTarget = document.getElementById(`preview-review-${question.id}`)
+        ?? document.getElementById(`preview-question-${question.id}`);
+      scrollToQuestion(hasTarget ? question.id : group?.questions[0]?.id ?? question.id);
+    });
   }
   return <div className="@container flex min-h-0 flex-1 flex-col">
     <nav aria-label="Passage" className="flex shrink-0 gap-1 overflow-x-auto border-b border-[#DED7DA] bg-[#F7F5F4] px-2 pt-1">
@@ -765,7 +771,7 @@ function ReadingPreview({ test, responses, review, showAnswers, showExplanations
         <h2 className="font-display text-xl font-bold text-[#292528]">{passage.title}</h2>
         {passage.content ? <div ref={article} className="prose mt-4 max-w-none text-base leading-7 text-[#292528] [&_img]:h-auto [&_img]:max-w-full [&_p]:mb-4" dangerouslySetInnerHTML={html} /> : <p>Passage chưa có nội dung.</p>}
       </section>
-      <section aria-label="Câu hỏi" className={`min-w-0 space-y-7 overflow-y-auto overscroll-contain p-4 [overflow-wrap:anywhere] @3xl:block @3xl:p-6 ${reading ? "hidden" : ""}`}>
+      <section aria-label="Câu hỏi" className={`min-w-0 space-y-7 overflow-y-auto overscroll-contain p-4 [overflow-wrap:break-word] [&_td:first-child]:min-w-[5rem] @3xl:block @3xl:p-6 ${reading ? "hidden" : ""}`}>
         {passage.questionGroups.length ? passage.questionGroups.map(group => <QuestionGroup key={group.id} group={group} responses={responses} review={review} showAnswers={showAnswers} showExplanations={showExplanations} onAnswer={onAnswer} />) : <p>Passage chưa có câu hỏi.</p>}
       </section>
     </div>
